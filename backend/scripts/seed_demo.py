@@ -40,11 +40,13 @@ import base64
 import random
 import struct
 import zlib
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from pydantic import SecretStr
 from sqlalchemy import select, update
 
+from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models import Team, User
 from app.models.enums import (
@@ -161,9 +163,15 @@ def _answers(tpl, row) -> list[SurveyAnswerIn]:
     return out
 
 
+def _tz() -> ZoneInfo:
+    """앱이 날짜를 읽는 시간대(Settings.timezone, 기본 Asia/Seoul). 실행 기기의 시간대를 쓰면 UTC 인 CI 에서
+    한국 월요일 0~9시에 '이번 주 일요일' 이 어제가 되어, 화면(서울 기준)에는 이번 주 일정이 지난 일정으로 보였다."""
+    return ZoneInfo(get_settings().timezone)
+
+
 def next_sunday(today: date | None = None) -> date:
-    """이번 주 일요일 (오늘이 일요일이면 오늘)."""
-    today = today or datetime.now(UTC).astimezone().date()
+    """이번 주 일요일 (오늘이 일요일이면 오늘). 오늘은 앱 시간대 기준."""
+    today = today or datetime.now(_tz()).date()
     return today + timedelta(days=(6 - today.weekday()) % 7)
 
 
@@ -425,7 +433,7 @@ def main() -> None:
         # 5) 앞으로의 일정 — 이번 주 ~ 3주 뒤는 응답 완료(배정 전), 4주 뒤는 응답 수집 중 (한 달 동안 매주 '이번 주 일정' 이 있다)
         def upcoming(weeks_ahead: int, *, responded: bool, guests: list[str]) -> None:
             day = sunday + timedelta(days=7 * weeks_ahead)
-            deadline = datetime.combine(day - timedelta(days=1), time(22, 0)).astimezone()
+            deadline = datetime.combine(day - timedelta(days=1), time(22, 0), tzinfo=_tz())  # 토요일 22시 (서울)
             ev = event_service.create_event(
                 db, team, manager,
                 EventCreate(
