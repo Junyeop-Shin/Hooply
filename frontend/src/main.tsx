@@ -13,6 +13,10 @@ import { ToastHost } from './components/toast'
 import { ConfirmHost } from './components/confirm-sheet'
 import { LoadingHost } from './components/loading'
 import { reloadForNewVersion } from './lib/stale-chunk'
+import { API_ORIGIN } from './lib/env'
+
+// 무료 서버는 잠들어 있으면 깨는 데 1분쯤 걸린다 — 로그인 화면을 보는 동안 미리 깨운다 (docs/10 C-10). 결과는 보지 않는다
+fetch(`${API_ORIGIN}/health`, { mode: 'no-cors' }).catch(() => {})
 
 // 미리 불러오기(modulepreload · CSS)가 예전 파일 이름으로 실패할 때도 새 버전을 받는다 (lazy 화면은 App.tsx 에서)
 window.addEventListener('vite:preloadError', (e) => { if (reloadForNewVersion()) e.preventDefault() })

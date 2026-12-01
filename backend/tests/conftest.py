@@ -5,18 +5,47 @@
 왜 SQLite나 별도 테스트 DB를 쓰지 않는가:
 - 스키마가 JSONB, 부분 유니크 인덱스, CHECK 제약 등 PostgreSQL 전용 기능을 쓴다 (6장).
   SQLite로 바꿔치기하면 제약 위반이 테스트에서 잡히지 않는다.
-- 접속 정보는 앱과 같은 `Settings.database_url`을 쓴다. 즉 **테스트는 개발 DB를 비운다.**
-  테이블은 `alembic upgrade head`로 미리 만들어져 있어야 한다 (테스트가 스키마를 만들지
-  않는다).
+- 접속 정보는 앱의 `Settings.database_url` 에서 DB 이름만 `<이름>_test` 로 바꿔 쓴다(hoops → hoops_test).
+  그래서 테스트가 테이블을 비워도 로컬 개발 DB 의 데모 데이터는 남는다 (docs/10 C-2). 테스트 DB 가 없으면
+  만들고, 시작할 때 `alembic upgrade head` 로 스키마를 맞춘다.
 
 이 파일의 픽스처는 모든 테스트 모듈에서 인자 이름만으로 주입된다.
 """
 
+import os
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import create_engine, make_url, text
 
-from app.db.session import engine
+
+def _use_test_database() -> None:
+    """앱 모듈을 불러오기 전에 DATABASE_URL 을 테스트 DB 로 바꾸고, 없으면 만든 뒤 마이그레이션한다."""
+    from alembic.config import Config
+
+    from alembic import command
+    from app.core.config import get_settings
+
+    url = make_url(get_settings().database_url)
+    if not url.database.endswith("_test"):
+        url = url.set(database=f"{url.database}_test")
+    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        if not conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": url.database}):
+            conn.execute(text(f'CREATE DATABASE "{url.database}"'))
+    admin.dispose()
+    os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+    get_settings.cache_clear()
+    here = Path(__file__).resolve().parents[1]
+    cfg = Config(str(here / "alembic.ini"))
+    cfg.set_main_option("script_location", str(here / "alembic"))
+    command.upgrade(cfg, "head")
+
+
+_use_test_database()
+
+from app.db.session import engine  # 테스트 DB 로 바꾼 뒤에 엔진을 만든다
 from app.db.survey_seed import seed_active_survey
 from app.main import app
 from app.models import Base
@@ -32,6 +61,12 @@ def approval_off():
 
     get_settings().team_approval_required = False
     get_settings().rate_limit_enabled = False  # 픽스처가 가입·로그인을 수십 번 부른다. 제한 자체는 test_account_security 가 켜서 검증
+    # 비밀번호 해시 강도를 낮춘다 — 운영 강도(12)는 한 번에 0.4초라 팀원 12명을 가입시키는 픽스처가 느렸다 (docs/10 C-1)
+    from passlib.context import CryptContext
+
+    from app.core import security
+
+    security._pwd = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds=4)
     yield
 
 

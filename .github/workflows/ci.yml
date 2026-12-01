@@ -37,8 +37,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -57,14 +57,15 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npx tsc -b
+      - run: npm run lint  # oxlint — 오류만 실패, 경고는 손댈 때 줄인다 (docs/10 C-3)
       - run: npx vitest run
       - run: npx vite build
 
@@ -91,13 +92,13 @@ jobs:
       # 화면 테스트는 한 분 안에 여러 계정으로 로그인한다. 로그인 횟수 제한은 백엔드 테스트(test_account_security)가 검증한다
       RATE_LIMIT_ENABLED: "false"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -132,7 +133,7 @@ jobs:
         run: |
           echo "== api =="; tail -n 80 /tmp/api.log || true
           echo "== web =="; tail -n 40 /tmp/web.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report

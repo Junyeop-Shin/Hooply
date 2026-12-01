@@ -1,6 +1,7 @@
 """FastAPI 앱 팩토리 — 라우터·CORS·에러 핸들러 조립과 OpenAPI 메타데이터 (7.1절 공통 규약)."""
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -140,8 +141,13 @@ OPENAPI_TAGS = [
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    # 시작할 때 만료 토큰 · 탈퇴 30일 지난 계정의 감사 로그 개인정보를 한 번 치운다. 이후에는 토큰 경로에서 한 시간에 한 번
-    # (auth_service.maybe_cleanup_tokens)
+    # 시작할 때 만료 토큰 · 탈퇴 30일 지난 계정의 감사 로그 개인정보 · 오래된 AI 결과를 한 번 치운다. 이후에는 토큰 경로에서
+    # 한 시간에 한 번(auth_service.maybe_cleanup_tokens). 잠에서 깬 서버가 첫 요청을 기다리게 하지 않도록 뒤에서 한다 (docs/10 C-6)
+    threading.Thread(target=_startup_cleanup, name="startup-cleanup", daemon=True).start()
+    yield
+
+
+def _startup_cleanup() -> None:
     try:
         from app.db.session import SessionLocal
         from app.llm.llm_guard import cleanup_old_results
@@ -153,7 +159,6 @@ async def _lifespan(app: FastAPI):
             logging.getLogger("hooply").info("오래된 AI 결과 청소: %s건", cleanup_old_results(db))
     except Exception:
         logging.getLogger("hooply").exception("시작 시 토큰 청소 실패")
-    yield
 
 
 def create_app() -> FastAPI:

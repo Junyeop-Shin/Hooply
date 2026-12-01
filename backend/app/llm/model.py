@@ -6,12 +6,17 @@ LangChain 의 `init_chat_model("<공급자>:<모델명>")` 한 곳에서만 모�
 키가 없거나 LLM_ENABLED=false 면 None 을 돌려주고, 호출하는 쪽은 규칙 문장(폴백)을 쓴다 (NFR-02).
 """
 
+from __future__ import annotations
+
 import os
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
-from langchain_core.language_models import BaseChatModel
-from langchain_core.runnables import Runnable
 from pydantic import BaseModel
+
+if TYPE_CHECKING:  # LangChain 은 처음 부를 때(_build) 불러온다 — 서버가 뜰 때 약 4초 · 메모리를 아끼려고 (docs/10 C-5)
+    from langchain_core.language_models import BaseChatModel
+    from langchain_core.runnables import Runnable
 
 from app.core.config import get_settings
 

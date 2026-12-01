@@ -221,8 +221,28 @@ def submit(db: Session, event: Event, me: Player, body: PostGameSurveyIn) -> Pos
 def share_message(db: Session, event: Event) -> ShareMessage:
     responded, total = progress(db, event)
     link = f"{get_settings().frontend_base_url.rstrip('/')}/events/{event.id}/vote"
-    text = f"[HOOPLY] {event.event_date.month}/{event.event_date.day} 경기 어땠어요?\n다음에 같이 뛰고 싶은 사람에게 투표해 주세요 (30초)\n{link}"
+    result = _result_line(db, event)
+    text = (
+        f"[HOOPLY] {event.event_date.month}/{event.event_date.day} 경기 어땠어요?\n"
+        + (f"결과: {result}\n" if result else "")
+        + f"다음에 같이 뛰고 싶은 사람에게 투표해 주세요 (30초)\n{link}"
+    )
     return ShareMessage(text=text, link=link, responded=responded, total=total, open=is_open(event), opens_at=opens_at(event))
+
+
+def _result_line(db: Session, event: Event) -> str | None:
+    """경기 기록이 있으면 결과 한 줄 — 팀원이 들어와 볼 이유가 된다 (docs/10 F-8). 2팀은 합계 점수, 3팀은 팀별 승수."""
+    from app.services import (
+        quarter_service,  # quarter_service 가 이 모듈을 불러온다 — 순환을 피해 여기서
+    )
+
+    s = quarter_service.list_quarters(db, event).summary
+    if not s.quarter_count:
+        return None
+    if len(s.squads) == 2:
+        a, b = s.squads
+        return f"{a.squad_name} {a.points_for} : {b.points_for} {b.squad_name} · {s.quarter_count}쿼터"
+    return " · ".join(f"{t.squad_name} {t.wins}승" for t in s.squads) + f" · {s.quarter_count}쿼터"
 
 
 # ---------------------------------------------------------------------------

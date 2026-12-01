@@ -68,6 +68,8 @@ def test_vote_opens_when_quarters_saved(client, club):
     assert r.status_code == 200, r.text
     assert client.get(f"{API}/events/{eid}", headers=p1).json()["survey_open"] is True
     assert client.get(f"{API}/events/{eid}/post-game-survey", headers=p1).status_code == 200
+    # 독려 메시지에 그날 결과 한 줄 (docs/10 F-8)
+    assert "결과: 블랙 10 : 8 화이트 · 1쿼터" in client.get(f"{API}/events/{eid}/post-game-survey/share-message", headers=m).json()["text"]
 
 
 # 검증: 같은 팀 최대 2 + 상대 팀 최대 2 (배정 없으면 합계 4), 본인 400, BEST_PERFORMER 400, 빈 제출 가능, 재제출 409
@@ -188,6 +190,7 @@ def test_share_message(client, club, past_event):
     assert r.status_code == 200
     body = r.json()
     assert f"/events/{past_event}/vote" in body["link"] and body["link"] in body["text"] and "투표" in body["text"]
+    assert "결과:" not in body["text"]  # 경기 기록이 없으면 결과 줄도 없다
     assert body["responded"] == 0 and body["total"] == 12 and body["open"] is True
 
 
