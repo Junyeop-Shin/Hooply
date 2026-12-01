@@ -131,4 +131,18 @@ describe('EventCreatePage', () => {
     expect(input('마감 시각')).toHaveValue('22:00')
     expect(input('마감 시각')).toBeEnabled()
   })
+
+  it('반복을 고르면 같은 일정을 매주 하나씩 만든다 (날짜 · 응답 마감 +7일씩, docs/10 F-5)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(eventsApi.create).mockClear()
+    renderPage()
+    await user.type(input('날짜'), '2026-12-06')
+    await user.type(input('응답 마감 (선택)'), '2026-12-05')
+    await user.selectOptions(screen.getByLabelText('반복'), '3')
+    await user.click(screen.getByRole('button', { name: '등록하고 응답 받기' }))
+    await vi.waitFor(() => expect(eventsApi.create).toHaveBeenCalledTimes(3))
+    const calls = vi.mocked(eventsApi.create).mock.calls.map(([, body]) => body)
+    expect(calls.map((b) => b.event_date)).toEqual(['2026-12-06', '2026-12-13', '2026-12-20'])
+    expect(calls.map((b) => b.rsvp_deadline)).toEqual(['2026-12-05', '2026-12-12', '2026-12-19'].map((d) => new Date(`${d}T22:00`).toISOString()))
+  })
 })

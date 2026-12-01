@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { errorMessage as errMsg } from '../api/client'
+import { ApiError, errorMessage as errMsg } from '../api/client'
 import { eventsApi } from '../api/events'
 import { peerApi } from '../api/peer'
 import { announceShare, shareText } from '../lib/kakao'
@@ -42,6 +42,8 @@ export function EventCreatePage() {
   const qc = useQueryClient()
   const [f, setF] = useState(EMPTY_EVENT)
   const [prefilled, setPrefilled] = useState(false)
+  // 매주 같은 일정을 한 번에 — 팀원이 미리 응답할 수 있고 매니저의 매주 일이 하나 준다 (docs/10 F-5). 등록할 때만
+  const [weeks, setWeeks] = useState(1)
   // 시작 시각을 바꾸면 종료도 같은 간격만큼 따라온다. 기본 2시간이고, 종료를 직접 고치거나 지난 일정을 채우면
   // 그 길이를 기억해 이후 시작 변경에도 유지한다 (3시간짜리 모임이 2시간으로 줄어들지 않게)
   const [durationMin, setDurationMin] = useState(DEFAULT_DURATION_MIN)
@@ -113,8 +115,25 @@ export function EventCreatePage() {
     const c = payload()
     return { ...c, title: c.title ?? null, start_time: c.start_time ?? null, end_time: c.end_time ?? null, venue: c.venue ?? null, rsvp_deadline: c.rsvp_deadline ?? null, memo: c.memo ?? null }
   }
+  // k주 뒤의 같은 일정 — 날짜와 응답 마감을 7일씩 민다
+  const shifted = (k: number): EventCreateInput => {
+    const plus = (d: string) => localISODate(new Date(new Date(`${d}T00:00:00`).getTime() + k * 7 * 86_400_000))
+    const c = payload()
+    return { ...c, event_date: plus(f.event_date), rsvp_deadline: f.rsvp_date ? new Date(`${plus(f.rsvp_date)}T${f.rsvp_time || '22:00'}`).toISOString() : undefined }
+  }
+  const createWeeks = async () => {
+    const first = await eventsApi.create(id, payload())
+    for (let k = 1; k < weeks; k++) {
+      // 중간에 실패하면 이미 만든 일정은 남는다 — 몇 개를 만들었는지 알려 준다
+      try { await eventsApi.create(id, shifted(k)) } catch (e) {
+        qc.invalidateQueries({ queryKey: ['events', 'team', id] })
+        throw new ApiError(0, { code: 'PARTIAL', message: `${k}주치는 만들었는데 ${k + 1}주째부터 못 만들었어요. ${errMsg(e, '')}`.trim(), details: [] })
+      }
+    }
+    return first
+  }
   const m = useMutation({
-    mutationFn: () => (editId !== null ? eventsApi.update(editId, patchPayload()) : eventsApi.create(id, payload())),
+    mutationFn: () => (editId !== null ? eventsApi.update(editId, patchPayload()) : createWeeks()),
     // 등록은 새 화면으로 바꿔치기, 수정은 들어온 일정 화면으로 한 칸 되감는다 — 뒤로가 수정 화면이나 같은 일정으로 가지 않게
     onSuccess: (ev) => {
       invalidateEvent(qc, ev.id, ev.team_id)
@@ -162,6 +181,16 @@ export function EventCreatePage() {
           </div>
           <p className="-mt-2 px-1 text-xs text-muted">마감 뒤에는 팀원이 응답을 바꿀 수 없어요. 매니저는 대신 바꿀 수 있어요.</p>
           <Field label="메모 (선택)" value={f.memo} onChange={set('memo')} placeholder="회비, 준비물, 주차 안내 등" />
+          {editId === null && (
+            <div>
+              <label htmlFor="event-weeks" className="mb-1.5 block text-sm font-medium text-ink">반복</label>
+              <select id="event-weeks" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} aria-describedby="event-weeks-desc" className="block min-h-11 w-full rounded-xl border border-line-field bg-surface px-3.5 text-base text-ink">
+                <option value={1}>이번 한 번만</option>
+                {[2, 3, 4, 6, 8].map((n) => <option key={n} value={n}>{n}주 동안 매주</option>)}
+              </select>
+              {weeks > 1 && <p id="event-weeks-desc" className="mt-1 px-1 text-xs text-muted">같은 요일 · 시간 · 장소로 {weeks}개를 만들어요. 응답 마감도 일주일씩 뒤로 가요.</p>}
+            </div>
+          )}
           {m.isError && <Alert>{errMsg(m.error, editId !== null ? '일정을 고치지 못했어요.' : '일정을 만들지 못했어요.')}</Alert>}
         </Content>
         <BottomAction><div data-tutorial="FIRST_EVENT"><Button type="submit" full loading={m.isPending} disabled={!f.event_date || (editId !== null && !prefilled)}>{editId !== null ? '고친 내용 저장' : '등록하고 응답 받기'}</Button></div></BottomAction>
