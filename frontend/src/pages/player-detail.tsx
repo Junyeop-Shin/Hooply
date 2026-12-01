@@ -29,7 +29,7 @@ export function PlayerDetailPage() {
   if (!q.data) return <Screen><TopBar title="실력 자세히 보기" back={`/teams/${teamId}/members`} /><Content><LoadError message={errorMessage(q.error, '실력 정보를 불러오지 못했어요.')} onRetry={() => q.refetch()} retrying={q.isFetching} /></Content></Screen>
   const s = q.data
   const p = s.player
-  const signed = (v: string | null | undefined) => (v === null || v === undefined ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(1)}`)
+  const signed = (v: string | number | null | undefined) => (v === null || v === undefined ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(1)}`)
   const conf = s.skill_confidence === null ? 0 : Number(s.skill_confidence)
   const wins = s.margin_trend.reduce((a, m) => a + m.wins, 0)
 
@@ -56,7 +56,7 @@ export function PlayerDetailPage() {
           <p className="mt-1 text-xs text-muted">이 사람이 뛰면 팀이 한 쿼터에 이만큼 더 얻어요. 0점이 팀 평균이에요.</p>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
             <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">시작 점수</p><p className="font-bold text-ink">{signed(s.prior_overall)}</p><p className="text-[10px] text-faint">{s.prior_source ? PRIOR_LABEL[s.prior_source] ?? s.prior_source : '—'}</p></div>
-            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">경기 반영 후</p><p className="font-bold text-ink">{signed(s.skill_overall)}</p><p className="text-[10px] text-faint">{s.skill_overall === null ? '아직 반영 전' : `경기로 ${signed(s.cumulative_residual)}`}</p></div>
+            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">경기 반영 후</p><p className="font-bold text-ink">{signed(s.skill_overall)}</p><p className="text-[10px] text-faint">{s.skill_overall === null ? '아직 반영 전' : `시작보다 ${signed(Number(s.skill_overall) - Number(s.prior_overall ?? 0))}`}</p></div>
             <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">정보 충분도</p><p className="font-bold text-ink">{Math.round(conf * 100)}%</p><p className="text-[10px] text-faint">{conf < 0.3 ? '아직 부족' : conf < 0.6 ? '보통' : '충분'}</p></div>
           </div>
         </Card>
@@ -84,7 +84,7 @@ export function PlayerDetailPage() {
                 <p className="text-sm font-semibold text-ink">경기 기록</p>
                 <p className="text-xs text-muted">{s.quarters_played === 0 ? '출전 기록이 없어요' : `출전 ${s.quarters_played}쿼터 · 이긴 쿼터 ${wins}개 · 예상 점수 차보다 더 낸 점수를 쌓아 반영해요 (처음 두 일정은 빼요)`}</p>
               </div>
-              <span className={`text-sm font-bold ${Number(s.cumulative_residual ?? 0) < 0 ? 'text-danger-ink' : 'text-ink'}`}>{signed(s.cumulative_residual)}</span>
+              <span className="shrink-0 text-right"><span className="block text-[10px] text-faint">더 낸 점수 합계</span><span className={`text-sm font-bold ${Number(s.cumulative_residual ?? 0) < 0 ? 'text-danger-ink' : 'text-ink'}`}>{signed(s.cumulative_residual)}</span></span>
             </Card>
             <Card className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">

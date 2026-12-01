@@ -393,12 +393,12 @@ function PlayerRow({ p, isMe, right, ownerRow }: { p: PlayerCard | PlayerCardDet
         </p>
         <p className="text-xs text-muted">
           {p.playable_positions.length ? p.playable_positions.join(' · ') : '포지션 미입력'}
-          {detailed && detailed.skill_overall != null && <span className="ml-2 text-muted">실력 점수 {detailed.skill_overall}</span>}
-          {detailed && <span className="ml-2 text-muted">참석 {detailed.attended_events}회</span>}
+          {detailed && detailed.skill_overall != null && <span className="ml-2 whitespace-nowrap text-muted">실력 점수 {detailed.skill_overall}</span>}
+          {detailed && <span className="ml-2 whitespace-nowrap text-muted">참석 {detailed.attended_events}회</span>}
         </p>
       </div>
       {detailed && <GradeDot grade={p.skill_grade} />}
-      <div className="flex shrink-0 justify-end">{right ?? <RoleBadge role={p.role} />}</div>
+      <div className="flex shrink-0 justify-end">{right ?? (p.role === 'MANAGER' && <RoleBadge role={p.role} />)}</div>
     </Card>
   )
 }
@@ -538,6 +538,11 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
     <Screen>
       <TopBar title="팀원 관리" back={`/teams/${id}`} />
       <Content>
+        {/* 매니저 도구 바로가기 — 팀원 · 게스트 목록 맨 아래까지 내려가지 않게 (docs/10 X-3). 설명이 있는 카드는 아래에 그대로 */}
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" className="text-sm" onClick={() => nav(`/teams/${id}/ranking`)}>실력 정렬</Button>
+          <Button variant="secondary" className="text-sm" onClick={() => nav(`/teams/${id}/records/new`)}>지난 기록 추가</Button>
+        </div>
         <section>
           <SectionTitle action={
             <div className="-my-2 flex">

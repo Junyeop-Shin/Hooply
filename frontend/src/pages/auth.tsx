@@ -119,7 +119,7 @@ function KakaoWelcome({ initialName }: { initialName: string }) {
     try {
       await authApi.deleteMe()
       logout()
-      nav('/login', { replace: true, state: { notice: "방금 만든 카카오 계정은 지웠어요. 이메일로 로그인한 뒤 내 정보에서 '카카오 연결'을 눌러 주세요. 그다음부터는 카카오로 로그인할 수 있어요." } })
+      nav('/login', { replace: true, state: { notice: "방금 만든 카카오 계정은 지웠어요. 이메일로 로그인한 뒤 내 정보에서 '카카오 연결하기'를 눌러 주세요. 그다음부터는 카카오로 로그인할 수 있어요." } })
     } catch (ex) { setErr(errorMessage(ex, '계정을 정리하지 못했어요.')); setBusy(null) }
   }
   return (

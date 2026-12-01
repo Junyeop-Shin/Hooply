@@ -86,7 +86,7 @@ export function ProfilePage() {
                     <p className="text-sm font-semibold text-ink">내 실력 등급</p>
                     <p className="text-xs text-muted">
                       {current.skill_grade
-                        ? '이 팀 회원들 사이의 위치예요(상위 10% A · 20% B · 40% C · 20% D · 10% E). 설문 · 매니저가 정한 순서에서 출발해 경기 기록이 쌓일수록 경기 결과 쪽으로 옮겨 가요. 나만 볼 수 있어요.'
+                        ? '이 팀 회원들 사이의 위치예요(상위 10%가 A). 나만 볼 수 있어요.'
                         : '설문과 경기 기록이 쌓이면 등급이 생겨요.'}
                     </p>
                     <Link to="/help#privacy" className="mt-0.5 inline-flex min-h-11 items-center text-xs font-semibold text-brand-ink underline underline-offset-2">등급은 어떻게 정해지나요?</Link>
@@ -175,7 +175,7 @@ function AccountCard({ user: u }: { user: UserDetail }) {
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {u.identities.map((i) => <Badge key={i.provider} tone={i.provider === 'KAKAO' ? 'warn' : 'navy'}>{i.provider === 'KAKAO' ? '카카오' : '이메일'}</Badge>)}
             {!u.identities.some((i) => i.provider === 'KAKAO') && (
-              <button onClick={() => startKakao('link', (m) => toast(m, 'error'))} className="-my-3 flex min-h-11 items-center"><span className="rounded-full bg-[#FEE500] px-2.5 py-0.5 text-xs font-semibold text-[#191919]">카카오 연결</span></button>
+              <button onClick={() => startKakao('link', (m) => toast(m, 'error'))} className="-my-2 min-h-11 rounded-xl bg-[#FEE500] px-3 text-sm font-semibold text-[#191919]">카카오 연결하기</button>
             )}
             {u.global_role === 'ADMIN' && <Badge tone="court">관리자</Badge>}
             {u.height_cm && <Badge>{u.height_cm}cm</Badge>}

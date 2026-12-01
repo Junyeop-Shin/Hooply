@@ -79,6 +79,9 @@ export function HomePage() {
   // 가입한 사람)은 건너뛰고 응답을 받는 다음 일정을 올린다. 그런 일정뿐이면 가장 가까운 것을 그대로 둔다
   const next = upcoming.upcoming.find((e) => e.rsvp_open || e.my_attendance === 'ATTEND') ?? upcoming.upcoming[0]
   const later = upcoming.upcoming.filter((e) => e.id !== next?.id)
+  // 여러 주를 미리 만들어 두면 목록이 길어져 아래 "내 팀"이 밀린다 — 다음 3개만, 나머지는 눌러서 (docs/10 U-7)
+  const [showAll, setShowAll] = useState(false)
+  const shownLater = showAll ? later : later.slice(0, 3)
   const displayName = me.data ? (me.data.nickname ?? me.data.name) : ''
   const { event: unrecorded, skip: skipUnrecorded } = useUnrecorded(teamList.filter((t) => t.role === 'MANAGER').map((t) => t.team_id))
 
@@ -129,7 +132,10 @@ export function HomePage() {
             {upcoming.error && <div className="mb-2"><LoadError message={errorMessage(upcoming.error, '일정을 불러오지 못했어요.')} onRetry={upcoming.retry} retrying={upcoming.retrying} /></div>}
             {upcoming.isLoading || teams.isLoading ? <Spinner /> : later.length ? (
               <div className="space-y-2">
-                {later.map((e) => <EventRow key={e.id} e={e} teamName={teamList.length > 1 ? nameOf(e.team_id) : undefined} />)}
+                {shownLater.map((e) => <EventRow key={e.id} e={e} teamName={teamList.length > 1 ? nameOf(e.team_id) : undefined} />)}
+                {later.length > shownLater.length && (
+                  <button type="button" onClick={() => setShowAll(true)} className="min-h-11 w-full rounded-xl text-sm font-semibold text-muted">일정 {later.length - shownLater.length}개 더 보기</button>
+                )}
               </div>
             ) : upcoming.error || teams.isError ? null : (
               <EmptyState title="예정된 일정이 없어요" desc={isManagerSomewhere ? '팀 화면에서 일정을 등록해 주세요.' : '매니저가 일정을 올리면 여기에 보여요.'} />

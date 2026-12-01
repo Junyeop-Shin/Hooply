@@ -203,7 +203,7 @@ function MarginRow({ e, dim = false }: { e: MonthlyMarginEntry; dim?: boolean })
       <Avatar name={e.player.display_name} src={e.player.profile_image_url} size="sm" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-ink">{e.player.display_name}</p>
-        <p className="text-[11px] text-muted">출전 {e.quarters}쿼터 · {e.wins}승 {e.quarters - e.wins}패 · 합계 {fmtSigned(Number(e.total_margin))}</p>
+        <p className="text-[11px] text-muted"><span className="whitespace-nowrap">출전 {e.quarters}쿼터</span> · <span className="whitespace-nowrap">{e.wins}승 {e.quarters - e.wins}패</span> · <span className="whitespace-nowrap">합계 {fmtSigned(Number(e.total_margin))}</span></p>
       </div>
       <span className={`text-sm font-bold ${v > 0 ? 'text-ok-ink' : v < 0 ? 'text-danger-ink' : 'text-muted'}`}>{fmtSigned(v)}</span>
     </div>
