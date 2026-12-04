@@ -6,6 +6,8 @@ import { queryClient } from './queryClient'
 // 숫자 · 영문 라벨용 글꼴(좁고 굵은 숫자체). 앱에 함께 실어 외부 요청이 없고, 라틴 글자만 22KB씩 두 굵기 (docs/11 규칙 2)
 import '@fontsource/barlow-condensed/latin-600.css'
 import '@fontsource/barlow-condensed/latin-700.css'
+// 본문 글꼴 Pretendard — 유니코드 범위별로 92조각 나눈 판이라 화면에 실제로 나온 글자의 조각만 받는다(한 조각 수십 KB, 받으면 캐시). 받기 전에는 기기 글꼴로 먼저 보인다(font-display: swap) (docs/10 U-15)
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import './index.css'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
