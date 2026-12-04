@@ -1,8 +1,11 @@
 """FastAPI 앱 팩토리 — 라우터·CORS·에러 핸들러 조립과 OpenAPI 메타데이터 (7.1절 공통 규약)."""
 
 import logging
+import subprocess
+import sys
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -139,8 +142,42 @@ OPENAPI_TAGS = [
 ]
 
 
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def migrate_if_behind() -> bool:
+    """DB 스키마가 최신 리비전보다 뒤면 `alembic upgrade head` 를 돌린다. 돌렸으면 True (docs/10 C-7).
+
+    전에는 뜰 때마다 alembic 을 별도 프로세스로 먼저 돌렸다(파이썬 · 모델 import · DB 접속을 한 번 더).
+    이제는 앱이 이미 가진 접속으로 버전 한 줄만 읽고, 배포로 리비전이 바뀐 첫 기동에서만 돌린다.
+    alembic 은 별도 프로세스로 — env.py 의 logging 설정이 앱 로거를 끄지 않게.
+    """
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import text
+    from sqlalchemy.exc import ProgrammingError
+
+    from app.db.session import engine
+
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    try:
+        with engine.connect() as conn:
+            current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    except ProgrammingError:  # 빈 DB — alembic_version 표가 아직 없다
+        current = None
+    if current == head:
+        return False
+    logging.getLogger("hooply").info("DB 스키마 %s → %s 마이그레이션", current, head)
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND_DIR, check=True)
+    return True
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
+    # 스키마가 뒤처졌으면 요청을 받기 전에 맞춘다 — 실패하면 지금처럼 서버가 뜨지 않는다 (docs/10 C-7)
+    migrate_if_behind()
     # 시작할 때 만료 토큰 · 탈퇴 30일 지난 계정의 감사 로그 개인정보 · 오래된 AI 결과를 한 번 치운다. 이후에는 토큰 경로에서
     # 한 시간에 한 번(auth_service.maybe_cleanup_tokens). 잠에서 깬 서버가 첫 요청을 기다리게 하지 않도록 뒤에서 한다 (docs/10 C-6)
     threading.Thread(target=_startup_cleanup, name="startup-cleanup", daemon=True).start()
