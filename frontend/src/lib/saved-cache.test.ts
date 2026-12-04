@@ -49,6 +49,20 @@ describe('기기에 남긴 화면 (docs/10 C-9)', () => {
     expect(localStorage.getItem(SAVED_CACHE_KEY)).toBeNull()
   })
 
+  it('모으는 1초 안에 페이지를 떠나도 마지막 변경을 남긴다 (닫은 안내가 새로고침 뒤 되살아나지 않게)', () => {
+    vi.useFakeTimers()
+    const a = new QueryClient()
+    const stop = startSavingCache(a, () => true)
+    a.setQueryData(['me'], { tutorial_state: 'ACTIVE' })
+    vi.advanceTimersByTime(1100)
+    a.setQueryData(['me'], { tutorial_state: 'CLOSED' })
+    window.dispatchEvent(new Event('pagehide'))  // 1초가 지나기 전에 새로고침
+    stop()
+    const b = new QueryClient()
+    restoreSavedCache(b)
+    expect(b.getQueryData(['me'])).toEqual({ tutorial_state: 'CLOSED' })
+  })
+
   it('보고 있는 값이 기기에서 꺼낸 것이면 알린다 — 새로 받으면 사라진다', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } })
     qc.setQueryData(['events', 9], { id: 9 }, { updatedAt: BOOT_AT - 5 * 60_000 })

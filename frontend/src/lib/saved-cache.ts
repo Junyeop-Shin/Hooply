@@ -47,10 +47,16 @@ export function startSavingCache(qc: QueryClient, loggedIn: () => boolean) {
       else localStorage.setItem(SAVED_CACHE_KEY, raw)
     } catch { /* 저장소가 꽉 찼거나 없음 — 남기지 않아도 앱은 그대로 돈다 */ }
   }
-  return qc.getQueryCache().subscribe((e) => {
+  // 모으는 1초 안에 새로고침하거나 앱을 닫으면 마지막 변경(시작 안내 닫기 등)을 잃고, 다음에 열 때 그 전 값이 되살아난다 — 떠날 때 바로 남긴다
+  const flush = () => { if (timer) { clearTimeout(timer); save() } }
+  const onHidden = () => { if (document.visibilityState === 'hidden') flush() }
+  window.addEventListener('pagehide', flush)
+  document.addEventListener('visibilitychange', onHidden)
+  const unsubscribe = qc.getQueryCache().subscribe((e) => {
     if (e.type !== 'updated' && e.type !== 'removed') return
     if (!timer) timer = setTimeout(save, 1000)
   })
+  return () => { unsubscribe(); window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', onHidden) }
 }
 
 /** 지금 화면에 보이는 값 중 기기에서 꺼낸(아직 새로 받지 못한) 것이 있나, 그걸 다시 받는 중인가 */
