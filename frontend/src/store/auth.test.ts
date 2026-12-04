@@ -39,3 +39,14 @@ describe('auth store — 화면 초안', () => {
     expect(sessionStorage.getItem('assign-draft-1')).toBeNull()
   })
 })
+
+describe('auth store — 기기에 남긴 화면 (docs/10 C-9)', () => {
+  it('로그인 · 로그아웃은 남겨 둔 화면 데이터를 지운다 (다른 계정에 보이지 않게)', () => {
+    localStorage.setItem('hooply-cache-v1', '{}')
+    useAuthStore.getState().logout()
+    expect(localStorage.getItem('hooply-cache-v1')).toBeNull()
+    localStorage.setItem('hooply-cache-v1', '{}')
+    useAuthStore.getState().login({ access_token: 'a', refresh_token: 'r', token_type: 'bearer' })
+    expect(localStorage.getItem('hooply-cache-v1')).toBeNull()
+  })
+})
