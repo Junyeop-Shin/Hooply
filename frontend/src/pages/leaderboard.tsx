@@ -12,6 +12,7 @@ import { teamsApi } from '../api/teams'
 import type { LeaderboardMetric } from '../api/types'
 import { Avatar, Card, GradeDot, LoadError, Spinner } from '../components/ui'
 import { Content, Screen, TopBar } from '../components/layout'
+import { CourtLines } from '../components/court-lines'
 
 const LABEL: Record<LeaderboardMetric, string> = { attendance: '참석률', quarters: '출전 쿼터', residual: '기여 점수' }
 const HELP: Record<LeaderboardMetric, string> = {
@@ -35,10 +36,28 @@ export function LeaderboardPage() {
   const q = useQuery({ queryKey: ['team', id, 'leaderboard', metric, period], queryFn: () => teamsApi.leaderboard(id, metric, period || undefined) })
   const metrics: LeaderboardMetric[] = isManager ? ['attendance', 'quarters', 'residual'] : ['attendance', 'quarters']
   const months = periods.data?.items ?? []
+  const fmt = (v: number) => (metric === 'attendance' ? `${Math.round(v * 100)}%` : metric === 'quarters' ? `${v}` : `${v > 0 ? '+' : ''}${v.toFixed(1)}`)
+  const myId = team.data?.my_player_id ?? null
+  const mine = q.data?.items.find((e) => e.player.id === myId)
 
   return (
     <Screen>
-      <TopBar title="리더보드" back={`/teams/${id}`} />
+      <TopBar tone="navy" title="리더보드" back={`/teams/${id}`} />
+      {/* 머리(히어로) — 고른 지표 · 기간에서 내 순위를 숫자체로 크게 (docs/11 규칙 2 · 3) */}
+      <div className="relative overflow-hidden bg-bar px-4 pb-4 text-bar-ink">
+        <CourtLines className="-right-16 -top-10 w-56" />
+        <div className="relative flex items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-bar-sub">내 순위 · {LABEL[metric]} · {period ? monthLabel(period) : '전체'}</p>
+            {mine ? (
+              <p className="flex items-baseline gap-1 text-sm text-bar-sub"><span className="font-display text-[44px] font-bold leading-none text-bar-ink">{mine.rank}</span>위 <span className="ml-1">/ {q.data!.items.length}명</span></p>
+            ) : (
+              <p className="mt-1 text-sm font-semibold">{q.isLoading ? '…' : '아직 순위가 없어요'}</p>
+            )}
+          </div>
+          {mine && <p className="pb-1 font-display text-3xl font-bold leading-none text-bar-accent">{fmt(Number(mine.value))}</p>}
+        </div>
+      </div>
       <div role="tablist" className="grid border-b border-line bg-surface" style={{ gridTemplateColumns: `repeat(${metrics.length}, 1fr)` }}>
         {metrics.map((m) => (
           <button key={m} role="tab" aria-selected={metric === m} onClick={() => setMetric(m)} className={`min-h-11 text-sm font-semibold ${metric === m ? 'border-b-2 border-court-500 text-brand-ink' : 'text-muted'}`}>{LABEL[m]}</button>
@@ -62,18 +81,17 @@ export function LeaderboardPage() {
           <Card className="divide-y divide-line p-0">
             {q.data!.items.map((e) => {
               const v = Number(e.value)
+              const me = e.player.id === myId
               return (
-                <div key={e.player.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className={`w-6 text-center text-sm font-black ${e.rank <= 3 ? 'text-brand-ink' : 'text-faint'}`}>{e.rank}</span>
+                <div key={e.player.id} className={`flex items-center gap-3 px-4 py-2.5 ${me ? 'bg-brand-soft' : ''}`}>
+                  <span className={`w-7 text-center font-display text-xl font-bold ${e.rank <= 3 ? 'text-brand-ink' : 'text-faint'}`}>{e.rank}</span>
                   <Avatar name={e.player.display_name} src={e.player.profile_image_url} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-ink">{e.player.display_name}</p>
+                    <p className="truncate text-sm font-semibold text-ink">{e.player.display_name}{me && <span className="ml-1 text-xs font-bold text-brand-ink">나</span>}</p>
                     <p className="text-[11px] text-muted">{e.detail}</p>
                   </div>
                   {isManager && metric === 'residual' && <GradeDot grade={e.player.skill_grade} />}
-                  <span className={`text-sm font-bold ${metric === 'residual' ? (v > 0 ? 'text-ok-ink' : v < 0 ? 'text-danger-ink' : 'text-muted') : 'text-ink'}`}>
-                    {metric === 'attendance' ? `${Math.round(v * 100)}%` : metric === 'quarters' ? `${v}` : `${v > 0 ? '+' : ''}${v.toFixed(1)}`}
-                  </span>
+                  <span className={`font-display text-lg font-bold ${metric === 'residual' ? (v > 0 ? 'text-ok-ink' : v < 0 ? 'text-danger-ink' : 'text-muted') : 'text-ink'}`}>{fmt(v)}</span>
                 </div>
               )
             })}

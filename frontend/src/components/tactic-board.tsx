@@ -196,7 +196,7 @@ export const TacticBoard = memo(function TacticBoard({
         {k === null || !play.steps[k] ? (
           <span className="text-muted">끝났어요 — ▶ 을 누르면 처음부터 다시 재생해요</span>
         ) : (
-          <><span className="mr-1.5 font-bold text-brand-ink">{k + 1}/{n}</span>{play.steps[k].caption}</>
+          <><span className="mr-1.5 font-display text-base font-bold text-brand-ink">{k + 1}/{n}</span>{play.steps[k].caption}</>
         )}
         {defNote && <span className="mt-0.5 block text-xs text-info-ink">수비: {defNote}</span>}
       </p>

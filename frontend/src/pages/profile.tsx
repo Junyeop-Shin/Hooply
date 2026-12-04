@@ -12,10 +12,11 @@ import { toAvatarDataUrl } from '../lib/image'
 import { peerApi } from '../api/peer'
 import { MarginTrend, QuarterList } from '../components/stats'
 import { surveyApi } from '../api/survey'
-import { SELF_RANK_LABEL, type Position, type UserDetail } from '../api/types'
+import { SELF_RANK_LABEL, type Position, type TeamProfileSummary, type UserDetail } from '../api/types'
 import { useAuthStore } from '../store/auth'
-import { Alert, Avatar, Badge, Button, Card, EmptyState, Field, GradeDot, LoadError, SectionTitle, Spinner } from '../components/ui'
+import { Alert, Avatar, Badge, Button, Card, EmptyState, Field, LoadError, SectionTitle, Spinner } from '../components/ui'
 import { Content, Screen, TabBar, TopBar } from '../components/layout'
+import { CourtLines } from '../components/court-lines'
 import { startKakao } from './auth'
 
 import { useMe } from '../lib/me'
@@ -37,7 +38,8 @@ export function ProfilePage() {
   const current = teams.find((t) => t.team_id === chosen) ?? teams[0]
   return (
     <Screen>
-      <TopBar title="내 프로필" />
+      <TopBar tone="navy" title="내 프로필" />
+      {u && <ProfileHero teams={teams} current={current} primaryTeamId={u.primary_team_id} onChoose={setChosen} />}
       <Content>
         {me.isLoading ? <Spinner page /> : !u ? (
           <LoadError message={errorMessage(me.error, '내 정보를 불러오지 못했어요.')} onRetry={() => me.refetch()} retrying={me.isFetching} />
@@ -66,32 +68,9 @@ export function ProfilePage() {
               </div>
             </section>
 
-            {teams.length > 1 && (
-              <div className="flex gap-1.5 overflow-x-auto px-1">
-                {teams.map((t) => (
-                  <button key={t.team_id} onClick={() => setChosen(t.team_id)} aria-pressed={current?.team_id === t.team_id} className={`min-h-11 shrink-0 rounded-full px-3 text-xs font-semibold ${current?.team_id === t.team_id ? 'bg-inverse text-on-inverse' : 'bg-sunken text-muted'}`}>
-                    {t.team_name}{u?.primary_team_id === t.team_id ? ' (기본)' : ''}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {current && (
               <section className="space-y-2">
                 <SectionTitle>{teams.length > 1 ? `${current.team_name} 설정` : '팀별 설정'}</SectionTitle>
-                {/* 내 등급은 나에게만 보인다. 다른 사람 카드에는 등급이 실리지 않는다 (9.2절 표시 정책) */}
-                <Card className="flex items-center gap-3">
-                  <GradeDot grade={current.skill_grade} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-ink">내 실력 등급</p>
-                    <p className="text-xs text-muted">
-                      {current.skill_grade
-                        ? '이 팀 팀원 사이의 위치예요(상위 10%가 A). 나만 볼 수 있어요.'
-                        : '설문과 경기 기록이 쌓이면 등급이 생겨요.'}
-                    </p>
-                    <Link to="/help#privacy" className="mt-0.5 inline-flex min-h-11 items-center text-xs font-semibold text-brand-ink underline underline-offset-2">등급은 어떻게 정해지나요?</Link>
-                  </div>
-                </Card>
                 <Card className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-muted">이 팀에서 내 실력 위치</p>
@@ -126,6 +105,54 @@ export function ProfilePage() {
       </Content>
       <TabBar />
     </Screen>
+  )
+}
+
+/**
+ * 머리(히어로) — 고른 팀에서 내 등급 · 참석 · 출전 · 이긴 쿼터를 숫자체로 크게 (docs/11 규칙 2 · 3).
+ * 팀이 여럿이면 팀 고르기 칩도 여기에 — 칩을 바꾸면 머리 숫자와 아래 팀별 설정 · 기록이 함께 바뀐다.
+ * 등급은 나에게만 보인다. 다른 사람 카드에는 등급이 실리지 않는다 (9.2절 표시 정책)
+ */
+function ProfileHero({ teams, current, primaryTeamId, onChoose }: { teams: TeamProfileSummary[]; current: TeamProfileSummary | undefined; primaryTeamId: number | null; onChoose: (id: number) => void }) {
+  const q = useQuery({ queryKey: ['stats', current?.player_id], queryFn: () => peerApi.stats(current!.player_id), enabled: !!current })
+  const s = q.data
+  const stat = (label: string, v: number | undefined, tail?: string) => (
+    <div><p className="font-display text-[28px] font-bold leading-none text-bar-ink">{v ?? '–'}{tail && <span className="text-base text-bar-sub">{tail}</span>}</p><p className="mt-1 text-[11px] text-bar-sub">{label}</p></div>
+  )
+  return (
+    <div className="relative overflow-hidden bg-bar px-4 pb-4 text-bar-ink">
+      <CourtLines className="-right-16 -top-10 w-56" />
+      {teams.length > 1 && (
+        <div className="relative -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1">
+          {teams.map((t) => (
+            <button key={t.team_id} onClick={() => onChoose(t.team_id)} aria-pressed={current?.team_id === t.team_id} className={`min-h-11 shrink-0 rounded-full px-3 text-xs font-semibold ${current?.team_id === t.team_id ? 'bg-bar-accent text-on-bar-accent' : 'bg-white/10 text-bar-sub'}`}>
+              {t.team_name}{primaryTeamId === t.team_id ? ' (기본)' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+      {!current ? (
+        <p className="relative text-sm text-bar-sub">팀에 가입하면 내 등급과 기록이 여기에 보여요.</p>
+      ) : (
+        <>
+          <div className="relative flex items-end gap-5">
+            <div className="shrink-0">
+              <p className="text-[11px] font-semibold text-bar-sub">내 등급</p>
+              <p className={`font-display text-[56px] font-bold leading-none ${current.skill_grade ? 'text-bar-accent' : 'text-bar-sub'}`}>{current.skill_grade ?? '–'}</p>
+            </div>
+            <div className="grid flex-1 grid-cols-3 gap-2 pb-1 text-center">
+              {stat('참석 일정', s?.events_attended)}
+              {stat('출전 쿼터', s?.quarters_played)}
+              {stat('이긴 쿼터', s ? s.margin_trend.reduce((a, m) => a + m.wins, 0) : undefined)}
+            </div>
+          </div>
+          <p className="relative mt-3 text-xs text-bar-sub">
+            {current.skill_grade ? `${current.team_name} 팀원 사이의 위치예요(상위 10%가 A). 나만 볼 수 있어요.` : '설문과 경기 기록이 쌓이면 등급이 생겨요.'}{' '}
+            <Link to="/help#privacy" className="inline-flex min-h-11 items-center font-semibold text-court-300 underline underline-offset-2">등급은 어떻게 정해지나요?</Link>
+          </p>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -299,11 +326,6 @@ function RecordsSection({ teamName, playerId, many }: { teamName: string; player
         <EmptyState title="아직 경기 기록이 없어요" desc={`참석 ${s.events_attended}회 · 매니저가 경기를 기록하면 여기에 보여요.`} />
       ) : (
         <div className="space-y-2">
-          <Card className="grid grid-cols-3 text-center">
-            <div><p className="text-2xl font-black text-ink">{s.events_attended}</p><p className="text-[11px] text-muted">참석 일정</p></div>
-            <div><p className="text-2xl font-black text-ink">{s.quarters_played}</p><p className="text-[11px] text-muted">출전 쿼터</p></div>
-            <div><p className="text-2xl font-black text-brand-ink">{s.margin_trend.reduce((a, m) => a + m.wins, 0)}<span className="text-sm text-faint">/{s.quarters_played}</span></p><p className="text-[11px] text-muted">이긴 쿼터</p></div>
-          </Card>
           <MarginTrend points={s.margin_trend} />
           <QuarterList records={s.recent_quarters} />
         </div>

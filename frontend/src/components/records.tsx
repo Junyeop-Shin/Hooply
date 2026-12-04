@@ -38,7 +38,7 @@ export function RecordsTab({ teamId, myPlayerId, newMonth }: { teamId: number; m
     <div className="space-y-5">
       <FirstTimeTip id="records" />
       <TrendSection playerId={myPlayerId} />
-      <MonthlyMarginSection teamId={teamId} newMonth={newMonth} />
+      <MonthlyMarginSection teamId={teamId} myPlayerId={myPlayerId} newMonth={newMonth} />
       <BadgeSection />
     </div>
   )
@@ -124,7 +124,7 @@ export function TrendChart({ points }: { points: MarginPoint[] }) {
 
 const collapsedKey = (teamId: number) => `hooply:margin-rank-collapsed:${teamId}`
 
-function MonthlyMarginSection({ teamId, newMonth }: { teamId: number; newMonth: boolean }) {
+function MonthlyMarginSection({ teamId, myPlayerId, newMonth }: { teamId: number; myPlayerId: number | null; newMonth: boolean }) {
   const nav = useNavigate()
   const today = localISODate()
   const thisMonth = today.slice(0, 7)
@@ -176,11 +176,11 @@ function MonthlyMarginSection({ teamId, newMonth }: { teamId: number; newMonth: 
             </p>
             {v.items.length > 0 && (
               <div className="divide-y divide-line border-t border-line">
-                {v.items.filter((e) => e.eligible).map((e) => <MarginRow key={e.player.id} e={e} />)}
+                {v.items.filter((e) => e.eligible).map((e) => <MarginRow key={e.player.id} e={e} me={e.player.id === myPlayerId} />)}
                 {v.items.some((e) => !e.eligible) && (
                   <>
                     <p className="bg-surface-2 px-4 py-1.5 text-[11px] font-semibold text-muted">순위 밖 · {v.threshold_quarters}쿼터보다 적게 뛴 사람</p>
-                    {v.items.filter((e) => !e.eligible).map((e) => <MarginRow key={e.player.id} e={e} dim />)}
+                    {v.items.filter((e) => !e.eligible).map((e) => <MarginRow key={e.player.id} e={e} me={e.player.id === myPlayerId} dim />)}
                   </>
                 )}
               </div>
@@ -195,17 +195,17 @@ function MonthlyMarginSection({ teamId, newMonth }: { teamId: number; newMonth: 
   )
 }
 
-function MarginRow({ e, dim = false }: { e: MonthlyMarginEntry; dim?: boolean }) {
+function MarginRow({ e, me, dim = false }: { e: MonthlyMarginEntry; me: boolean; dim?: boolean }) {
   const v = Number(e.avg_margin)
   return (
-    <div className={`flex items-center gap-3 px-4 py-2.5 ${dim ? 'opacity-60' : ''}`}>
-      <span className={`w-6 text-center text-sm font-black ${e.rank !== null && e.rank <= 3 ? 'text-brand-ink' : 'text-faint'}`}>{e.rank ?? '–'}</span>
+    <div className={`flex items-center gap-3 px-4 py-2.5 ${dim ? 'opacity-60' : ''} ${me ? 'bg-brand-soft' : ''}`}>
+      <span className={`w-7 text-center font-display text-xl font-bold ${e.rank !== null && e.rank <= 3 ? 'text-brand-ink' : 'text-faint'}`}>{e.rank ?? '–'}</span>
       <Avatar name={e.player.display_name} src={e.player.profile_image_url} size="sm" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-ink">{e.player.display_name}</p>
+        <p className="truncate text-sm font-semibold text-ink">{e.player.display_name}{me && <span className="ml-1 text-xs font-bold text-brand-ink">나</span>}</p>
         <p className="text-[11px] text-muted"><span className="whitespace-nowrap">출전 {e.quarters}쿼터</span> · <span className="whitespace-nowrap">{e.wins}승 {e.quarters - e.wins}패</span> · <span className="whitespace-nowrap">합계 {fmtSigned(Number(e.total_margin))}</span></p>
       </div>
-      <span className={`text-sm font-bold ${v > 0 ? 'text-ok-ink' : v < 0 ? 'text-danger-ink' : 'text-muted'}`}>{fmtSigned(v)}</span>
+      <span className={`font-display text-lg font-bold ${v > 0 ? 'text-ok-ink' : v < 0 ? 'text-danger-ink' : 'text-muted'}`}>{fmtSigned(v)}</span>
     </div>
   )
 }

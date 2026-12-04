@@ -51,13 +51,13 @@ export function PlayerDetailPage() {
         <Card>
           <div className="flex items-baseline justify-between">
             <p className="text-sm font-bold text-ink">실력 점수</p>
-            <p className="text-2xl font-black text-ink">{signed(s.skill_overall ?? s.prior_overall)}<span className="ml-1 text-xs font-normal text-muted">점</span></p>
+            <p className="font-display text-4xl font-bold leading-none text-ink">{signed(s.skill_overall ?? s.prior_overall)}<span className="ml-1 font-sans text-xs font-normal text-muted">점</span></p>
           </div>
           <p className="mt-1 text-xs text-muted">이 사람이 뛰면 팀이 한 쿼터에 이만큼 더 얻어요. 0점이 팀 평균이에요.</p>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">시작 점수</p><p className="font-bold text-ink">{signed(s.prior_overall)}</p><p className="text-[10px] text-faint">{s.prior_source ? PRIOR_LABEL[s.prior_source] ?? s.prior_source : '—'}</p></div>
-            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">경기 반영 후</p><p className="font-bold text-ink">{signed(s.skill_overall)}</p><p className="text-[10px] text-faint">{s.skill_overall === null ? '아직 반영 전' : `시작보다 ${signed(Number(s.skill_overall) - Number(s.prior_overall ?? 0))}`}</p></div>
-            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">정보 충분도</p><p className="font-bold text-ink">{Math.round(conf * 100)}%</p><p className="text-[10px] text-faint">{conf < 0.3 ? '아직 부족' : conf < 0.6 ? '보통' : '충분'}</p></div>
+            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">시작 점수</p><p className="font-display text-lg font-bold text-ink">{signed(s.prior_overall)}</p><p className="text-[10px] text-faint">{s.prior_source ? PRIOR_LABEL[s.prior_source] ?? s.prior_source : '—'}</p></div>
+            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">경기 반영 후</p><p className="font-display text-lg font-bold text-ink">{signed(s.skill_overall)}</p><p className="text-[10px] text-faint">{s.skill_overall === null ? '아직 반영 전' : `시작보다 ${signed(Number(s.skill_overall) - Number(s.prior_overall ?? 0))}`}</p></div>
+            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">정보 충분도</p><p className="font-display text-lg font-bold text-ink">{Math.round(conf * 100)}%</p><p className="text-[10px] text-faint">{conf < 0.3 ? '아직 부족' : conf < 0.6 ? '보통' : '충분'}</p></div>
           </div>
         </Card>
 
@@ -70,21 +70,21 @@ export function PlayerDetailPage() {
                 <p className="text-sm font-semibold text-ink">가입 설문</p>
                 <p className="text-xs text-muted">{s.prior_source === 'SURVEY' ? '구력 · 슛 거리 · 드리블 · 수비 이해도와 이 팀에서 본인이 고른 실력 위치를 합쳐 정했어요' : s.prior_source === 'MANAGER' ? '데려온 사람이 고른 실력 단계를 팀 안 순위로 바꿔 정했어요' : '설문 응답이 없어 팀 평균에서 시작했어요'}</p>
               </div>
-              <span className="text-sm font-bold text-ink">{signed(s.prior_overall)}</span>
+              <span className="font-display text-lg font-bold text-ink">{signed(s.prior_overall)}</span>
             </Card>
             <Card className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-ink">매니저가 매긴 순서</p>
                 <p className="text-xs text-muted">{s.manager_rank ? `${s.manager_rank.total}명 중 ${s.manager_rank.rank_no}번째 · 설문과 반반으로 섞어 시작 점수를 정해요` : '아직 순서에 들어가지 않았어요 (설문만 반영)'}</p>
               </div>
-              {s.manager_rank && <span className="text-sm font-bold text-ink">{s.manager_rank.rank_no}<span className="text-xs font-normal text-faint">/{s.manager_rank.total}</span></span>}
+              {s.manager_rank && <span className="font-display text-lg font-bold text-ink">{s.manager_rank.rank_no}<span className="text-xs font-normal text-faint">/{s.manager_rank.total}</span></span>}
             </Card>
             <Card className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-ink">경기 기록</p>
                 <p className="text-xs text-muted">{s.quarters_played === 0 ? '출전 기록이 없어요' : `출전 ${s.quarters_played}쿼터 · 이긴 쿼터 ${wins}개 · 예상 점수 차보다 더 낸 점수를 쌓아 반영해요 (처음 두 일정은 빼요)`}</p>
               </div>
-              <span className="shrink-0 text-right"><span className="block text-[10px] text-faint">더 낸 점수 합계</span><span className={`text-sm font-bold ${Number(s.cumulative_residual ?? 0) < 0 ? 'text-danger-ink' : 'text-ink'}`}>{signed(s.cumulative_residual)}</span></span>
+              <span className="shrink-0 text-right"><span className="block text-[10px] text-faint">더 낸 점수 합계</span><span className={`font-display text-lg font-bold ${Number(s.cumulative_residual ?? 0) < 0 ? 'text-danger-ink' : 'text-ink'}`}>{signed(s.cumulative_residual)}</span></span>
             </Card>
             <Card className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
