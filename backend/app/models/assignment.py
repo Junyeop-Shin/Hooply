@@ -59,7 +59,7 @@ class AssignmentRun(CreatedAtMixin, Base):
     id: Mapped[BigPK]
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
     executed_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)  # 실행한 매니저
-    team_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)  # 팀 수 T — 2 또는 3 (assignment_service.MAX_TEAMS, 3팀은 참석 15명 초과)
+    team_count: Mapped[int] = mapped_column(SmallInteger, nullable=False)  # 팀 수 T — 2 또는 3 (assignment_search.MAX_TEAMS, 3팀은 참석 15명 초과)
     # 요청 body 의 strategies 와 9.5절 가중치(w_skill 등) 등 실행 파라미터. 가중치 튜닝 이력 추적용
     params: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)  # 가중치
     # 실행 시점 참석자 목록 [{player_id, display_name, skill, positions, is_guest, ...}]

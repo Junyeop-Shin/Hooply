@@ -17,7 +17,7 @@ vi.mock('../api/events', () => ({ eventsApi: { list: vi.fn() } }))
 import { authApi } from '../api/auth'
 import { eventsApi } from '../api/events'
 import { teamsApi } from '../api/teams'
-import { TeamJoinPage } from './team'
+import { TeamJoinPage } from './team-join'
 
 const day = (plus: number) => localISODate(new Date(Date.now() + plus * 86_400_000))
 const event = (over: Partial<EventView>): EventView => ({ id: 12, team_id: 3, title: '일요 정기전', event_date: day(7), start_time: '10:00:00', end_time: '12:00:00', status: 'OPEN', rsvp_open: true, ...over } as EventView)

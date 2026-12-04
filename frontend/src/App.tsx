@@ -26,10 +26,10 @@ const page = <T extends Record<string, unknown>, K extends keyof T>(load: () => 
 
 const ForgotPasswordPage = page(() => import('./pages/password'), 'ForgotPasswordPage')
 const ResetPasswordPage = page(() => import('./pages/password'), 'ResetPasswordPage')
-const MembersPage = page(() => import('./pages/team'), 'MembersPage')
-const TeamCreatePage = page(() => import('./pages/team'), 'TeamCreatePage')
+const MembersPage = page(() => import('./pages/team-members'), 'MembersPage')
+const TeamCreatePage = page(() => import('./pages/team-join'), 'TeamCreatePage')
 const TeamDetailPage = page(() => import('./pages/team'), 'TeamDetailPage')
-const TeamJoinPage = page(() => import('./pages/team'), 'TeamJoinPage')
+const TeamJoinPage = page(() => import('./pages/team-join'), 'TeamJoinPage')
 const QuartersPage = page(() => import('./pages/quarters'), 'QuartersPage')
 const VotePage = page(() => import('./pages/vote'), 'VotePage')
 const PlayerDetailPage = page(() => import('./pages/player-detail'), 'PlayerDetailPage')
