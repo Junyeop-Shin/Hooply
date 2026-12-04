@@ -11,7 +11,7 @@ import pytest
 from app.models import Player
 from app.models.enums import PlayerKind, Position
 from app.schemas.assignment import AssignmentRunRequest, ConstraintSet, PinConstraint
-from app.services import assignment_service as a
+from app.services import assignment_search as a
 
 POS = list(Position)
 

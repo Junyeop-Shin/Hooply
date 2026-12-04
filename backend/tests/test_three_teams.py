@@ -14,7 +14,7 @@ import pytest
 
 from app.models.enums import Strategy
 from app.schemas.assignment import AssignmentRunRequest, ConstraintSet, PinConstraint
-from app.services import assignment_service as a
+from app.services import assignment_search as a
 from tests.test_ranking_assignment import _event_with_attendance, club  # noqa: F401
 from tests.test_scoring_equivalence import _roster
 

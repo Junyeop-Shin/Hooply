@@ -29,8 +29,8 @@ from app.models.enums import Position
 from app.schemas.ai import AiExplanation, AiMessage, AiTacticItem, AiTactics
 from app.services import tactic_service
 from app.services.ai_insight import ROLE_KO, Insight, analyze
+from app.services.assignment_explain import STRATEGY_LABEL
 from app.services.assignment_service import (
-    STRATEGY_LABEL,
     adopted_candidate,
     constraints_of,
     players_of,
