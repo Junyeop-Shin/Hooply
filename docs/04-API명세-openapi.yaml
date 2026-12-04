@@ -3572,6 +3572,7 @@ components:
       - ATTEND
       - ABSENT
       - PENDING
+      - WAITLIST
     AttendanceSummary:
       properties:
         attend:
@@ -3579,6 +3580,8 @@ components:
         absent:
           type: integer
         pending:
+          type: integer
+        waitlist:
           type: integer
         guest_count:
           type: integer
@@ -3909,6 +3912,11 @@ components:
           type: string
           maxLength: 1000
           nullable: true
+        capacity:
+          type: integer
+          maximum: 100.0
+          minimum: 1.0
+          nullable: true
       type: object
       required:
       - event_date
@@ -4035,6 +4043,11 @@ components:
           type: string
           maxLength: 1000
           nullable: true
+        capacity:
+          type: integer
+          maximum: 100.0
+          minimum: 1.0
+          nullable: true
       type: object
     EventView:
       properties:
@@ -4067,6 +4080,14 @@ components:
           nullable: true
         attend_count:
           type: integer
+        capacity:
+          type: integer
+          nullable: true
+        waitlist_count:
+          type: integer
+        my_waitlist_no:
+          type: integer
+          nullable: true
         my_attendance:
           $ref: '#/components/schemas/AttendanceStatus'
           nullable: true
@@ -4971,6 +4992,10 @@ components:
           type: integer
         attended_events:
           type: integer
+        last_seen_at:
+          type: string
+          format: date-time
+          nullable: true
       type: object
       required:
       - id

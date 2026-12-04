@@ -279,6 +279,8 @@ Table of Contents
 | FR-64 | 확정 뒤 참석으로 바뀐 사람은 "아직 팀이 없는 사람"으로 떠서 매니저가 추천 팀에 넣고(다른 사람의 팀은 그대로, 묶기 · 갈라놓기 · 미리 배치를 지킴), 불참으로 바뀐 사람은 자동으로 빠진다. 경기 기록 전까지 | MANAGER | F7 | S-10, S-14 | `POST /events/{id}/assignment/adopted:add` |
 | FR-65 | 게스트 이름을 치면 팀에 왔던 게스트가 앞글자 일치(자모 단위)로 최근 온 순 자동완성된다 | PLAYER | F13 | S-11 | `GET /events/{id}/guests/suggest?q=` |
 | FR-66 | 매니저는 응답을 받는 일정을 카카오톡으로 알린다 — 일시 · 장소 · 참석/미응답 인원과 일정 주소. 미응답 팀원이 10명 이하면 이름을 모두 적고(아직 아무도 응답하지 않았으면 적지 않는다), 본문은 카카오톡 상한 200자를 넘지 않는다 | MANAGER | F4, F19 | S-10 | — (화면이 받은 값으로 문구를 만든다) |
+| FR-67 | 매니저는 일정에 정원(1~100, 선택)을 정할 수 있다. 차면 본인 "참석" 은 대기가 되고 순번이 보인다. 참석자가 빠지면(불참 · 응답 취소 · 게스트 취소) 먼저 대기한 사람부터, 정원을 늘리거나 없애면 빈자리만큼 참석으로 올라간다. 대기 중에 참석을 다시 눌러도 순번을 잃지 않는다. 팀원이 부른 게스트도 정원을 지키고, 매니저 대리 등록은 넘길 수 있다 | MANAGER, PLAYER | F4 | S-04, S-09, S-10 | `POST/PATCH /events…` `capacity`, `PUT /events/{id}/attendance` → `WAITLIST` |
+| FR-68 | 로그인한 사용자의 마지막 접속 시각을 10분 단위로 남기고, 매니저는 팀원 관리 화면에서 본다(도움말에 밝힌다) | SYSTEM, MANAGER | F3 | S-08 | `GET /teams/{id}/players` `last_seen_at` (매니저 뷰) |
 
 ### 전술 · AI 요구사항 (FR-38~61, 정본 `docs/07-AI전술-요구사항.md`)
 
@@ -414,7 +416,7 @@ S-09 일정 등록 → 카카오톡으로 일정 알리기 → (팀원 참석 �
 
 # 6\. 데이터 모델 (ERD)
 
-PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이그레이션 **0001~0028**. 컬럼 단위 정의는 `docs/03-데이터모델.md` 가 정본이다(모델 메타데이터에서 추출). 이 장은 설계 원칙과 구조를 요약한다.
+PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이그레이션 **0001~0029**. 컬럼 단위 정의는 `docs/03-데이터모델.md` 가 정본이다(모델 메타데이터에서 추출). 이 장은 설계 원칙과 구조를 요약한다.
 
 ## 6\.1 설계 원칙
 
@@ -1097,7 +1099,7 @@ POST /api/v1/events/{event_id}/assignments
 | 레이어 | 선택 | 선정 이유 · 쓰임 |
 | --- | --- | --- |
 | **Backend** | **FastAPI** (Python 3.12) | ① 알고리즘 코드(NumPy)와 같은 언어 ② **Pydantic 스키마가 곧 OpenAPI 명세** → `docs/04-API명세-openapi.yaml` 을 코드에서 생성 ③ 구조가 명시적 |
-| ORM / 마이그레이션 | SQLAlchemy 2.0 \+ Alembic | ERD 를 코드로, 스키마 이력 0001~0028. 배포할 때 `alembic upgrade head` 를 먼저 돌린다. CI 는 `alembic check` 로 모델과 마이그레이션이 어긋나지 않았는지 확인한다 |
+| ORM / 마이그레이션 | SQLAlchemy 2.0 \+ Alembic | ERD 를 코드로, 스키마 이력 0001~0029. 배포할 때 `alembic upgrade head` 를 먼저 돌린다. CI 는 `alembic check` 로 모델과 마이그레이션이 어긋나지 않았는지 확인한다 |
 | 검증 | Pydantic v2 | Request/Response 스키마, 비밀번호는 `SecretStr` |
 | **Database** | **PostgreSQL** — 운영 **Neon**(18), 로컬 Docker(16) | JSONB(배정 파라미터 · 전술 본문 · AI 결과), 부분 유니크 인덱스, ENUM 타입 |
 | 인증 | JWT(python\-jose) \+ passlib(bcrypt), 카카오 OAuth | refresh 회전 · 폐기 목록, 토큰 세대(비밀번호 변경 · 재설정 시 다른 기기 로그아웃), 로그인 경로 요청 제한. 운영 환경에서 기본 JWT 키면 서버가 시작을 거부한다 |

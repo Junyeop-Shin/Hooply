@@ -188,7 +188,12 @@ function useQuickRsvp(e: EventView) {
       qc.setQueriesData<Page<EventView>>({ queryKey: lists }, (old) => !old || !Array.isArray(old.items) ? old : {
         ...old,
         items: old.items.map((x) => x.id !== e.id || !('my_attendance' in x) ? x
-          : { ...x, my_attendance: status, attend_count: x.attend_count + (status === 'ATTEND' ? 1 : 0) - (x.my_attendance === 'ATTEND' ? 1 : 0) }),
+          : (() => {
+            // 정원이 찼으면 참석이 대기가 된다 — 이미 대기 중이면 그대로 (순번은 서버 응답으로)
+            const full = x.capacity !== null && x.attend_count >= x.capacity && x.my_attendance !== 'ATTEND'
+            const next = status === 'ATTEND' && (x.my_attendance === 'WAITLIST' || full) ? 'WAITLIST' : status
+            return { ...x, my_attendance: next, attend_count: x.attend_count + (next === 'ATTEND' ? 1 : 0) - (x.my_attendance === 'ATTEND' ? 1 : 0) }
+          })()),
       })
       return { prev }
     },
@@ -229,7 +234,8 @@ function NextEvent({ e, teamName }: { e: EventView; teamName?: string }) {
       {e.rsvp_open ? (
         <div role="group" aria-label="참석 응답" className="mt-4 grid grid-cols-2 gap-2">
           {(['ATTEND', 'ABSENT'] as const).map((st) => {
-            const on = mine === st
+            const waiting = st === 'ATTEND' && mine === 'WAITLIST'
+            const on = mine === st || waiting
             return (
               <button
                 key={st} type="button" aria-pressed={on}
@@ -238,16 +244,19 @@ function NextEvent({ e, teamName }: { e: EventView; teamName?: string }) {
                   on ? (st === 'ATTEND' ? 'border-bar-accent bg-bar-accent text-on-bar-accent' : 'border-bar-ink bg-bar-ink text-bar') : 'border-white/50 text-bar-ink'
                 }`}
               >
-                {st === 'ATTEND' ? '참석' : '불참'}
+                {waiting ? `대기${e.my_waitlist_no ? ` ${e.my_waitlist_no}번` : ''}` : st === 'ATTEND' ? '참석' : '불참'}
               </button>
             )
           })}
         </div>
       ) : (
         // 응답이 닫힌 일정 — 내 응답만 알린다. 아래의 "참석 N명"(전체 인원)과 헷갈리지 않게 "내 응답"을 붙인다
-        <p className="mt-3"><span className={`inline-flex rounded-md px-2.5 py-1 text-xs font-bold ${mine === 'ATTEND' ? 'bg-bar-accent text-on-bar-accent' : 'bg-white/10 text-bar-sub'}`}>{mine === 'ATTEND' ? '내 응답 · 참석' : mine === 'ABSENT' ? '내 응답 · 불참' : '응답 마감'}</span></p>
+        <p className="mt-3"><span className={`inline-flex rounded-md px-2.5 py-1 text-xs font-bold ${mine === 'ATTEND' ? 'bg-bar-accent text-on-bar-accent' : 'bg-white/10 text-bar-sub'}`}>{mine === 'ATTEND' ? '내 응답 · 참석' : mine === 'WAITLIST' ? `내 응답 · 대기${e.my_waitlist_no ? ` ${e.my_waitlist_no}번` : ''}` : mine === 'ABSENT' ? '내 응답 · 불참' : '응답 마감'}</span></p>
       )}
-      <p className="mt-3 text-[13px] text-bar-sub">참석 {e.attend_count}명{e.rsvp_open && mine !== 'ATTEND' && mine !== 'ABSENT' ? ' · 아직 응답 전이에요' : ''}</p>
+      <p className="mt-3 text-[13px] text-bar-sub">
+        참석 {e.attend_count}{e.capacity !== null ? `/${e.capacity}` : ''}명{e.waitlist_count > 0 ? ` · 대기 ${e.waitlist_count}` : ''}
+        {e.rsvp_open && mine === 'PENDING' ? ' · 아직 응답 전이에요' : e.rsvp_open && mine !== 'ATTEND' && mine !== 'WAITLIST' && e.capacity !== null && e.attend_count >= e.capacity ? ' · 정원이 차서 참석하면 대기예요' : ''}
+      </p>
     </div>
   )
 }
@@ -274,8 +283,8 @@ export function EventRow({ e, teamName, withDetail, past }: { e: EventView; team
         {e.my_squad_name && !withDetail && <p className="text-xs font-semibold text-brand-ink">배정 확정 · {e.my_squad_name}{e.my_assigned_position ? ` ${e.my_assigned_position}` : ''}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        {e.status === 'CANCELED' ? <Badge>취소됨</Badge> : my === 'ATTEND' ? <Badge tone="success">참석</Badge> : my === 'ABSENT' ? <Badge>불참</Badge> : <Badge tone={open ? 'strong' : 'neutral'}>미응답</Badge>}
-        <span className="text-[11px] text-muted">{e.attend_count}명</span>
+        {e.status === 'CANCELED' ? <Badge>취소됨</Badge> : my === 'ATTEND' ? <Badge tone="success">참석</Badge> : my === 'WAITLIST' ? <Badge tone="strong">대기</Badge> : my === 'ABSENT' ? <Badge>불참</Badge> : <Badge tone={open ? 'strong' : 'neutral'}>미응답</Badge>}
+        <span className="text-[11px] text-muted">{e.attend_count}{e.capacity !== null ? `/${e.capacity}` : ''}명</span>
       </div>
     </Card>
   )

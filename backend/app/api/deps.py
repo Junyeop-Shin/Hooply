@@ -27,11 +27,12 @@ ADMIN "가상 매니저": 전역 ADMIN이 소속되지 않은 팀의 리소스�
 있으면 "이 팀의 실제 참가자가 아님"으로 해석해야 한다 (예: `teams.get_team`의 `my_player_id`).
 """
 
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, Path
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core import errors
@@ -67,7 +68,21 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or user.deleted_at is not None or user.token_version != version:
         raise errors.TokenExpired()  # 세대가 다르면 비밀번호를 바꾸기 전에 받은 토큰 (다른 기기 로그아웃)
+    _touch_last_seen(db, user)
     return user
+
+
+LAST_SEEN_STEP = timedelta(minutes=10)
+
+
+def _touch_last_seen(db: Session, user: User) -> None:
+    """마지막 접속을 남긴다 — 요청마다 쓰지 않고 10분이 지났을 때만 (쓰기 한 번 · 커밋 한 번)."""
+    now = datetime.now(UTC)
+    if user.last_seen_at is not None and now - user.last_seen_at < LAST_SEEN_STEP:
+        return
+    db.execute(update(User).where(User.id == user.id).values(last_seen_at=now))
+    db.commit()
+    user.last_seen_at = now
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

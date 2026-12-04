@@ -175,6 +175,7 @@ class AttendanceStatus(StrEnum):
     ATTEND = "ATTEND"  # 참석. 배정 대상 (팀 수 × 5 이상이어야 배정 실행 가능)
     ABSENT = "ABSENT"  # 불참
     PENDING = "PENDING"  # 미응답 (기본값). 홈 화면에 미응답 배지로 표시
+    WAITLIST = "WAITLIST"  # 대기. 정원(events.capacity)이 찬 뒤 참석을 누른 사람. 자리가 나면 먼저 온 순서로 ATTEND (0029)
 
 
 class ConstraintType(StrEnum):

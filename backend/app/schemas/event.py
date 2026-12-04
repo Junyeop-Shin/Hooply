@@ -31,6 +31,10 @@ class EventCreate(BaseModel):
         default=None, description="참석 응답 마감 시각. 지나면 본인 응답은 422 RSVP_CLOSED (매니저 대리 응답은 가능)"
     )
     memo: str | None = Field(default=None, max_length=1000, description="공지 메모 (회비, 준비물 등). 1000자까지")
+    capacity: int | None = Field(
+        default=None, ge=1, le=100,
+        description="정원(선택). 차면 본인 '참석' 은 대기(WAITLIST)가 되고, 참석자가 빠지면 먼저 대기한 사람부터 참석으로 올라간다. 매니저 대리 등록은 넘길 수 있다",
+    )
 
     @field_validator("rsvp_deadline")
     @classmethod
@@ -68,6 +72,9 @@ class EventView(ORMModel):
     status: str = Field(description="OPEN(응답 받는 중) / CLOSED(마감) / DONE(경기 끝) / CANCELED")
     memo: str | None
     attend_count: int = Field(default=0, description="현재 ATTEND 응답 수 (게스트 포함)")
+    capacity: int | None = Field(default=None, description="정원. None 이면 제한 없음")
+    waitlist_count: int = Field(default=0, description="대기(WAITLIST) 인원")
+    my_waitlist_no: int | None = Field(default=None, description="호출자가 대기 중이면 몇 번인지 (1부터)")
     my_attendance: AttendanceStatus | None = Field(
         default=None, description="호출자의 응답. 아직 안 했으면 PENDING, 이 팀 참가자가 아니면 None"
     )
@@ -91,8 +98,15 @@ class AttendanceUpdate(BaseModel):
     - `PUT /events/{id}/attendances/{player_id}` — 매니저가 대신 응답. 게스트 참석 등록이 주 용도.
     """
 
-    status: AttendanceStatus = Field(description="ATTEND / ABSENT / PENDING(응답 취소)")
+    status: AttendanceStatus = Field(description="ATTEND / ABSENT / PENDING(응답 취소). 정원이 찼으면 ATTEND 가 대기(WAITLIST)로 저장된다 — WAITLIST 를 직접 보낼 수는 없다")
     note: str | None = Field(default=None, max_length=200, description="'늦게 감' 같은 짧은 메모 (200자까지)")
+
+    @field_validator("status")
+    @classmethod
+    def _no_waitlist(cls, v: AttendanceStatus) -> AttendanceStatus:
+        if v == AttendanceStatus.WAITLIST:
+            raise ValueError("대기는 정원이 찼을 때 서버가 정해요. 참석(ATTEND)을 보내 주세요.")
+        return v
 
 
 class AttendanceView(BaseModel):
@@ -124,6 +138,7 @@ class AttendanceSummary(BaseModel):
     attend: int = Field(description="참석 응답 수 (게스트 포함)")
     absent: int = Field(description="불참 응답 수")
     pending: int = Field(description="미응답 수")
+    waitlist: int = Field(default=0, description="대기 수 (정원이 찬 뒤 참석을 누른 사람)")
     guest_count: int = Field(default=0, description="참석 게스트 수")
     position_counts: dict[Position, int] = Field(description="포지션별 인원 — 사람당 가장 선호하는 포지션 하나만 (참석자 중)")
     handler_count: int = Field(description="1번(PG) 가능자 수")
@@ -169,7 +184,14 @@ class EventGuestUpdate(BaseModel):
     preferred_position: Position | None = None
     playable_positions: list[Position] | None = None
     team_lock_request: bool | None = Field(default=None, description="None 이면 변경 없음")
-    status: AttendanceStatus | None = Field(default=None, description="참석/불참 변경. None 이면 유지")
+    status: AttendanceStatus | None = Field(default=None, description="참석/불참 변경. None 이면 유지. WAITLIST 는 보낼 수 없다")
+
+    @field_validator("status")
+    @classmethod
+    def _no_waitlist(cls, v: AttendanceStatus | None) -> AttendanceStatus | None:
+        if v == AttendanceStatus.WAITLIST:
+            raise ValueError("대기는 정원이 찼을 때 서버가 정해요. 참석(ATTEND)을 보내 주세요.")
+        return v
 
 
 class LockSuggestion(BaseModel):

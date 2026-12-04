@@ -9,7 +9,8 @@ export type TeamRole = 'MANAGER' | 'PLAYER'
 export type TeamStatus = 'PENDING' | 'ACTIVE' | 'ARCHIVED'
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 export type SkillGrade = 'A' | 'B' | 'C' | 'D' | 'E'
-export type AttendanceStatus = 'ATTEND' | 'ABSENT' | 'PENDING'
+/** WAITLIST — 정원이 찬 뒤 참석을 누른 사람 (서버가 정한다, 보낼 수는 없다) */
+export type AttendanceStatus = 'ATTEND' | 'ABSENT' | 'PENDING' | 'WAITLIST'
 export type EventStatus = 'OPEN' | 'CLOSED' | 'DONE' | 'CANCELED'
 /** 팀 가입 후 묻는 "이 동호회에서 내 실력 위치" (구 설문 E3) */
 export type SelfRankLevel = 'TOP10' | 'TOP30' | 'MID' | 'BOT30' | 'BOT10'
@@ -118,6 +119,8 @@ export interface PlayerCardDetailed extends PlayerCard {
   avg_margin: string | null
   quarters_played: number
   attended_events: number
+  /** 회원의 마지막 접속 (10분 단위). 게스트 · 기록 전이면 null */
+  last_seen_at: string | null
 }
 
 // --- 온보딩 설문 (survey-feature-spec) ---
@@ -201,6 +204,11 @@ export interface EventView {
   status: EventStatus
   memo: string | null
   attend_count: number
+  /** 정원. null 이면 제한 없음 */
+  capacity: number | null
+  waitlist_count: number
+  /** 내가 대기 중이면 몇 번인지 (1부터) */
+  my_waitlist_no: number | null
   my_attendance: AttendanceStatus | null
   rsvp_open: boolean
   my_role: TeamRole | null
@@ -224,6 +232,7 @@ export interface EventCreateInput {
   venue?: string
   rsvp_deadline?: string
   memo?: string
+  capacity?: number
 }
 
 /** 일정 수정 — 보낸 칸만 바뀐다. null 은 그 칸을 지운다(날짜는 지울 수 없다) */
@@ -247,6 +256,7 @@ export interface AttendanceSummary {
   attend: number
   absent: number
   pending: number
+  waitlist: number
   guest_count: number
   position_counts: Record<Position, number>
   handler_count: number

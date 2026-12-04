@@ -26,7 +26,8 @@ const event = (over: Partial<EventView> = {}): EventView => ({
   id: 7, team_id: 1, title: '일요 정기전', event_date: tomorrow, start_time: '10:00:00', end_time: '12:00:00', venue: '서초 사회체육관',
   rsvp_deadline: null, status: 'OPEN', memo: null, attend_count: 5, my_attendance: null, rsvp_open: true, my_role: 'PLAYER',
   adopted_candidate_id: null, run_count: 0, my_squad_name: null, my_assigned_position: null, quarter_count: 0,
-  survey_open: false, my_survey_submitted: false, survey_responded: 0, survey_total: 0, ...over,
+  survey_open: false, my_survey_submitted: false, survey_responded: 0, survey_total: 0,
+  capacity: null, waitlist_count: 0, my_waitlist_no: null, ...over,
 })
 const page = (items: EventView[]): Page<EventView> => ({ items, meta: { page: 1, size: 50, total: items.length, has_next: false } })
 
@@ -75,6 +76,21 @@ describe('HomePage — 다음 일정에 바로 응답', () => {
     expect(eventsApi.respond).not.toHaveBeenCalled()
     await userEvent.click(within(group).getByRole('button', { name: '불참' }))
     expect(eventsApi.respond).toHaveBeenCalledWith(7, 'ABSENT')
+  })
+
+  it('정원이 찼으면 참석을 누르는 즉시 대기로 보이고, 서버가 준 순번을 버튼에 적는다 (docs/10 F-10)', async () => {
+    let answer!: (v: AttendanceView) => void
+    vi.mocked(eventsApi.list).mockResolvedValue(page([event({ capacity: 5, attend_count: 5 })]))
+    vi.mocked(eventsApi.respond).mockReturnValue(new Promise((r) => { answer = r }))
+    renderHome()
+    expect(await screen.findByText(/정원이 차서 참석하면 대기예요/)).toBeInTheDocument()
+    await userEvent.click(within(await rsvp()).getByRole('button', { name: '참석' }))
+    expect(await within(await rsvp()).findByRole('button', { name: '대기' })).toHaveAttribute('aria-pressed', 'true')
+
+    vi.mocked(eventsApi.list).mockResolvedValue(page([event({ capacity: 5, attend_count: 5, waitlist_count: 1, my_attendance: 'WAITLIST', my_waitlist_no: 1 })]))
+    answer({} as AttendanceView)
+    expect(await within(await rsvp()).findByRole('button', { name: '대기 1번' })).toBeInTheDocument()
+    expect(screen.getByText(/참석 5\/5명 · 대기 1/)).toBeInTheDocument()
   })
 
   it('응답이 마감된 일정에는 버튼 없이 상태만 보인다', async () => {

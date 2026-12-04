@@ -140,6 +140,9 @@ def update_event(db: Session, event: Event, body: EventUpdate) -> Event:
         and event.status == EventStatus.CLOSED and assignment_service.adopted_candidate(db, event) is None
     ):
         event.status = EventStatus.OPEN
+    if "capacity" in body.model_fields_set:
+        db.flush()
+        promote_waitlist(db, event)  # 정원을 늘리거나 없애면 빈자리만큼 대기에서 올라온다 (줄여도 이미 참석한 사람은 그대로)
     if event.event_date != old_date:
         # 쿼터 재생 순서(첫 2회 게이트 포함)가 날짜에 따라 달라지므로 다시 계산
         from app.services import rating_service
@@ -255,13 +258,14 @@ def _bulk_stats(db: Session, event_ids: list[int], me: Player | None) -> dict[in
     if not event_ids:
         return {}
     out: dict[int, dict] = {eid: {
-        "attend_count": 0, "my_status": None, "adopted_candidate_id": None, "my_squad_name": None, "my_position": None,
+        "attend_count": 0, "waitlist_count": 0, "my_status": None, "adopted_candidate_id": None, "my_squad_name": None, "my_position": None,
         "run_count": 0, "quarter_count": 0, "survey_total": 0, "survey_responded": 0, "my_survey_submitted": False,
     } for eid in event_ids}
     # 팀 단위 지표 5개를 (event_id, 지표 이름, 값) 행으로 한 번에 받는다 — 운영 DB 왕복이 한 번이면 된다
     lit = literal_column
     metrics = union_all(
         select(EventAttendance.event_id, lit("'attend'"), func.count()).where(EventAttendance.event_id.in_(event_ids), EventAttendance.status == AttendanceStatus.ATTEND).group_by(EventAttendance.event_id),
+        select(EventAttendance.event_id, lit("'waitlist'"), func.count()).where(EventAttendance.event_id.in_(event_ids), EventAttendance.status == AttendanceStatus.WAITLIST).group_by(EventAttendance.event_id),
         select(EventAttendance.event_id, lit("'survey_total'"), func.count()).join(Player, Player.id == EventAttendance.player_id)
         .where(EventAttendance.event_id.in_(event_ids), EventAttendance.status == AttendanceStatus.ATTEND, Player.kind == PlayerKind.MEMBER).group_by(EventAttendance.event_id),
         select(PostGameSurvey.event_id, lit("'survey_responded'"), func.count()).where(PostGameSurvey.event_id.in_(event_ids)).group_by(PostGameSurvey.event_id),
@@ -270,7 +274,7 @@ def _bulk_stats(db: Session, event_ids: list[int], me: Player | None) -> dict[in
         select(AssignmentRun.event_id, lit("'runs'"), func.count()).where(AssignmentRun.event_id.in_(event_ids)).group_by(AssignmentRun.event_id),
         select(Quarter.event_id, lit("'quarters'"), func.count()).where(Quarter.event_id.in_(event_ids)).group_by(Quarter.event_id),
     )
-    key = {"attend": "attend_count", "survey_total": "survey_total", "survey_responded": "survey_responded", "adopted": "adopted_candidate_id", "runs": "run_count", "quarters": "quarter_count"}
+    key = {"attend": "attend_count", "waitlist": "waitlist_count", "survey_total": "survey_total", "survey_responded": "survey_responded", "adopted": "adopted_candidate_id", "runs": "run_count", "quarters": "quarter_count"}
     for eid, name, value in db.execute(metrics).all():
         out[eid][key[name]] = value
     if me is not None and me.id:
@@ -307,6 +311,8 @@ def event_view(db: Session, event: Event, me: Player | None, *, stats: dict | No
         id=event.id, team_id=event.team_id, title=event.title, event_date=event.event_date,
         start_time=event.start_time, end_time=event.end_time, venue=event.venue, rsvp_deadline=event.rsvp_deadline,
         status=event.status, memo=event.memo, attend_count=st["attend_count"], my_attendance=st["my_status"],
+        capacity=event.capacity, waitlist_count=st["waitlist_count"],
+        my_waitlist_no=_waitlist_no(db, event.id, me.id) if me and st["my_status"] == AttendanceStatus.WAITLIST else None,
         rsvp_open=rsvp_open(event), my_role=me.role if me else None,
         adopted_candidate_id=st["adopted_candidate_id"], run_count=st["run_count"],
         my_squad_name=st["my_squad_name"], my_assigned_position=st["my_position"].value if st["my_position"] else None,
@@ -350,35 +356,95 @@ def respond(
     if not history and not rsvp_open(event):
         raise errors.RsvpClosed()
     row = _get_row(db, event.id, me.id) or EventAttendance(event_id=event.id, player_id=me.id)
-    row.status = status
     row.note = note
-    row.responded_at = datetime.now(UTC)
     row.registered_by = None
-    db.add(row)
+    _apply_status(db, event, row, status, over_capacity=False)
     db.commit()
     return row
 
 
 def set_attendance(
     db: Session, event: Event, player: Player, status: AttendanceStatus, note: str | None, by: User,
-    lock_request_player_id: int | None = None, keep_lock: bool = True,
+    lock_request_player_id: int | None = None, keep_lock: bool = True, over_capacity: bool = True,
 ) -> EventAttendance:
-    """매니저/등록자 대리 등록. RSVP 마감과 무관. flush 까지 (commit 은 호출자)."""
+    """매니저/등록자 대리 등록. RSVP 마감과 무관. flush 까지 (commit 은 호출자).
+
+    `over_capacity` — 매니저는 정원을 넘겨 참석으로 넣을 수 있다. False 면 정원이 찼을 때 대기로.
+    """
     if player.team_id != event.team_id or player.status != PlayerStatus.ACTIVE:
         raise errors.NotFound("이 팀 사람이 아니에요.")
     row = _get_row(db, event.id, player.id) or EventAttendance(event_id=event.id, player_id=player.id)
-    row.status = status
     if note is not None:
         row.note = note
-    row.responded_at = datetime.now(UTC)
     row.registered_by = by.id
     if not keep_lock or lock_request_player_id is not None:
         row.team_lock_request_player_id = lock_request_player_id
+    _apply_status(db, event, row, status, over_capacity=over_capacity)
+    return row
+
+
+def _apply_status(db: Session, event: Event, row: EventAttendance, status: AttendanceStatus, *, over_capacity: bool) -> None:
+    """응답 상태를 바꾼다 — 정원이 찼으면 참석 대신 대기, 참석에서 빠지면 확정 팀에서 빼고 대기 1번을 올린다. flush 까지."""
+    was = row.status
+    if status == AttendanceStatus.ATTEND and not over_capacity:
+        if was == AttendanceStatus.WAITLIST:
+            return  # 이미 대기 중 — 다시 눌러도 순번을 잃지 않는다
+        if was != AttendanceStatus.ATTEND and _is_full(db, event):
+            status = AttendanceStatus.WAITLIST
+    row.status = status
+    row.responded_at = datetime.now(UTC)
     db.add(row)
     db.flush()
-    if status != AttendanceStatus.ATTEND:
-        _drop_from_adopted(db, event, player.id)
-    return row
+    if was == AttendanceStatus.ATTEND and status != AttendanceStatus.ATTEND:
+        _drop_from_adopted(db, event, row.player_id)  # 확정 팀에 있던 사람만 (참석이던 사람)
+        promote_waitlist(db, event)
+
+
+def _lock_event(db: Session, event: Event) -> None:
+    """정원 계산을 일정마다 차례로 — 두 사람이 마지막 한 자리에 동시에 참석해 정원을 넘지 않게."""
+    db.execute(select(Event.id).where(Event.id == event.id).with_for_update())
+
+
+def _attend_count(db: Session, event_id: int) -> int:
+    return db.scalar(
+        select(func.count()).select_from(EventAttendance)
+        .where(EventAttendance.event_id == event_id, EventAttendance.status == AttendanceStatus.ATTEND)
+    ) or 0
+
+
+def _is_full(db: Session, event: Event) -> bool:
+    if event.capacity is None:
+        return False
+    _lock_event(db, event)
+    return _attend_count(db, event.id) >= event.capacity
+
+
+def promote_waitlist(db: Session, event: Event) -> None:
+    """빈자리만큼 먼저 대기한 사람(응답 시각 순)부터 참석으로 올린다. 정원이 없으면 대기 전원. flush 까지."""
+    _lock_event(db, event)
+    stmt = (
+        select(EventAttendance)
+        .where(EventAttendance.event_id == event.id, EventAttendance.status == AttendanceStatus.WAITLIST)
+        .order_by(EventAttendance.responded_at, EventAttendance.id)
+    )
+    if event.capacity is not None:
+        free = event.capacity - _attend_count(db, event.id)
+        if free <= 0:
+            return
+        stmt = stmt.limit(free)
+    for row in db.scalars(stmt).all():
+        row.status = AttendanceStatus.ATTEND  # 응답 시각은 그대로 — 대기를 언제 눌렀는지가 남는다
+    db.flush()
+
+
+def _waitlist_no(db: Session, event_id: int, player_id: int) -> int | None:
+    """대기 몇 번인지 (1부터). 대기가 아니면 None."""
+    ids = db.scalars(
+        select(EventAttendance.player_id)
+        .where(EventAttendance.event_id == event_id, EventAttendance.status == AttendanceStatus.WAITLIST)
+        .order_by(EventAttendance.responded_at, EventAttendance.id)
+    ).all()
+    return ids.index(player_id) + 1 if player_id in ids else None
 
 
 def _drop_from_adopted(db: Session, event: Event, player_id: int) -> None:
@@ -478,13 +544,18 @@ def attendance_list(db: Session, event: Event, me: Player, viewer: User, status_
         attend=len(attend),
         absent=sum(1 for row, _ in entries if row and row.status == AttendanceStatus.ABSENT),
         pending=sum(1 for row, _ in entries if row is None or row.status == AttendanceStatus.PENDING),
+        waitlist=sum(1 for row, _ in entries if row and row.status == AttendanceStatus.WAITLIST),
         guest_count=sum(1 for _, p in attend if p.kind == PlayerKind.GUEST),
         position_counts=counts, handler_count=handler, bigman_count=bigman, warnings=warnings,
     )
     if status_filter:
         views = [v for v in views if v.status == status_filter]
-    order = {AttendanceStatus.ATTEND: 0, AttendanceStatus.PENDING: 1, AttendanceStatus.ABSENT: 2}
-    views.sort(key=lambda v: (order[v.status], v.player.kind == "GUEST", v.player.display_name))
+    order = {AttendanceStatus.ATTEND: 0, AttendanceStatus.WAITLIST: 1, AttendanceStatus.PENDING: 2, AttendanceStatus.ABSENT: 3}
+    # 대기는 순번(먼저 누른 순)대로, 나머지는 회원 먼저 이름순
+    views.sort(key=lambda v: (
+        order[v.status], (v.responded_at, v.player.id) if v.status == AttendanceStatus.WAITLIST else (),
+        v.player.kind == "GUEST", v.player.display_name,
+    ))
     return AttendanceList(items=views, summary=summary, my_player_id=me.id or None)
 
 
@@ -528,7 +599,10 @@ def register_guest(db: Session, event: Event, me: Player, by: User, body: EventG
             preferred_position=body.preferred_position, playable_positions=body.playable_positions, height_cm=body.height_cm,
         )
     lock_target = me.id if body.team_lock_request else None
-    row = set_attendance(db, event, guest, AttendanceStatus.ATTEND, None, by, lock_request_player_id=lock_target, keep_lock=False)
+    row = set_attendance(
+        db, event, guest, AttendanceStatus.ATTEND, None, by, lock_request_player_id=lock_target, keep_lock=False,
+        over_capacity=is_manager or history,  # 팀원이 부른 게스트는 정원이 찼으면 대기로
+    )
     _upsert_preset(db, event.team_id, by, guest, body)
     db.commit()
     db.refresh(guest)
@@ -592,12 +666,8 @@ def update_event_guest(db: Session, event: Event, me: Player, by: User, guest: P
         )
         row.team_lock_request_player_id = (owner_player.id if owner_player else me.id) if body.team_lock_request else None
     if body.status is not None:
-        row.status = body.status
-        row.responded_at = datetime.now(UTC)
         row.registered_by = by.id
-        if body.status != AttendanceStatus.ATTEND:
-            db.flush()
-            _drop_from_adopted(db, event, guest.id)
+        _apply_status(db, event, row, body.status, over_capacity=me.role == TeamRole.MANAGER)
     db.commit()
     db.refresh(guest)
     return attendance_view(db, row, guest, by, me.role == TeamRole.MANAGER)
@@ -610,9 +680,12 @@ def remove_event_guest(db: Session, event: Event, by: User, guest: Player) -> No
     row = _get_row(db, event.id, guest.id)
     if row is None:
         raise errors.NotFound("이 일정에 등록하지 않은 게스트예요.")
+    was_attending = row.status == AttendanceStatus.ATTEND
     db.delete(row)
     db.flush()
     _drop_from_adopted(db, event, guest.id)
+    if was_attending:
+        promote_waitlist(db, event)
     db.commit()
 
 

@@ -76,6 +76,7 @@ class User(TimestampMixin, Base):
     # 팀이 하나도 없어도 프로필에서 수정·표시할 수 있게 계정에 둔다. 팀 가입 시 이 값으로 행을 만든다.
     position_prefs: Mapped[list[str] | None] = mapped_column(JSONB)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # soft delete. NULL = 정상
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # 마지막 접속 (10분 단위 갱신, deps.get_current_user)
     # 시작 안내 (0019). 새 가입자는 PENDING 으로 시작해 홈에서 팝업을 본다. 기능 도입 전 가입자는 DECLINED 로 채웠다.
     # tips_seen = 이미 닫은 기능별 첫 안내 id 목록 (app/services/tutorial_service.TIP_IDS)
     tutorial_state: Mapped[TutorialState] = mapped_column(

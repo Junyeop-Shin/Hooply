@@ -41,3 +41,14 @@ export function fmtDeadline(iso: string) {
   const h = d.getHours()
   return `${d.getMonth() + 1}/${d.getDate()} ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`
 }
+
+/** 마지막 접속을 "방금 · 3시간 전 · 5일 전 · 9/20" 처럼 (서버가 10분 단위로만 남긴다). 팀원 관리 화면 */
+export function fmtLastSeen(iso: string, now = new Date()) {
+  const min = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000)
+  if (min < 15) return '방금'
+  if (min < 60) return `${min}분 전`
+  if (min < 24 * 60) return `${Math.floor(min / 60)}시간 전`
+  if (min < 30 * 24 * 60) return `${Math.floor(min / (24 * 60))}일 전`
+  const d = new Date(iso)
+  return `${d.getMonth() + 1}/${d.getDate()}`
+}

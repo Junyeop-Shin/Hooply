@@ -30,7 +30,7 @@ import { addMinutes, endsNextDay, spanMinutes, weeksUntilUpcoming } from '../lib
 
 const DEFAULT_DURATION_MIN = 120
 
-const EMPTY_EVENT = { title: '', event_date: '', start_time: '20:00', end_time: '22:00', venue: '', rsvp_date: '', rsvp_time: '', memo: '' }
+const EMPTY_EVENT = { title: '', event_date: '', start_time: '20:00', end_time: '22:00', venue: '', rsvp_date: '', rsvp_time: '', memo: '', capacity: '' }
 
 export function EventCreatePage() {
   const { teamId, eventId } = useParams()
@@ -55,6 +55,7 @@ export function EventCreatePage() {
     setF({
       title: e.title ?? '', event_date: e.event_date, start_time: e.start_time?.slice(0, 5) ?? '', end_time: e.end_time?.slice(0, 5) ?? '',
       venue: e.venue ?? '', rsvp_date: dl ? localISODate(dl) : '', rsvp_time: dl ? `${pad(dl.getHours())}:${pad(dl.getMinutes())}` : '', memo: e.memo ?? '',
+      capacity: e.capacity ? String(e.capacity) : '',
     })
     const span = spanMinutes(e.start_time?.slice(0, 5) ?? '', e.end_time?.slice(0, 5) ?? '')
     if (span !== null) setDurationMin(span)  // 고치는 일정의 길이를 기억한다 (자정을 넘는 일정도)
@@ -99,6 +100,7 @@ export function EventCreatePage() {
       rsvp_date: deadline ? localISODate(deadline) : '',
       rsvp_time: deadline ? `${pad(deadline.getHours())}:${pad(deadline.getMinutes())}` : '',
       memo: lastEvent.memo ?? '',
+      capacity: lastEvent.capacity ? String(lastEvent.capacity) : '',
     })
     setDurationMin(spanMinutes(start, end) ?? DEFAULT_DURATION_MIN)  // 불러온 일정의 진행 시간을 유지한다
     setLoadedFrom({ label: fmtEvent(lastEvent), weeks })
@@ -109,11 +111,12 @@ export function EventCreatePage() {
     venue: f.venue || undefined,
     rsvp_deadline: f.rsvp_date ? new Date(`${f.rsvp_date}T${f.rsvp_time || '22:00'}`).toISOString() : undefined,
     memo: f.memo || undefined,
+    capacity: f.capacity ? Number(f.capacity) : undefined,
   })
   // 수정할 때 비운 칸은 null 로 보내 지운다 — undefined 는 JSON 에서 빠져 서버가 '변경 없음' 으로 받는다 (docs/09 2-8)
   const patchPayload = (): EventUpdateInput => {
     const c = payload()
-    return { ...c, title: c.title ?? null, start_time: c.start_time ?? null, end_time: c.end_time ?? null, venue: c.venue ?? null, rsvp_deadline: c.rsvp_deadline ?? null, memo: c.memo ?? null }
+    return { ...c, title: c.title ?? null, start_time: c.start_time ?? null, end_time: c.end_time ?? null, venue: c.venue ?? null, rsvp_deadline: c.rsvp_deadline ?? null, memo: c.memo ?? null, capacity: c.capacity ?? null }
   }
   // k주 뒤의 같은 일정 — 날짜와 응답 마감을 7일씩 민다
   const shifted = (k: number): EventCreateInput => {
@@ -181,6 +184,10 @@ export function EventCreatePage() {
           </div>
           <p className="-mt-2 px-1 text-xs text-muted">마감 뒤에는 팀원이 응답을 바꿀 수 없어요. 매니저는 대신 바꿀 수 있어요.</p>
           <Field label="메모 (선택)" value={f.memo} onChange={set('memo')} placeholder="회비, 준비물, 주차 안내 등" />
+          <Field
+            label="정원 (선택)" type="number" inputMode="numeric" min={1} max={100} value={f.capacity} onChange={set('capacity')} placeholder="비우면 제한 없음"
+            hint={f.capacity ? `${f.capacity}명이 차면 다음 사람부터 대기예요. 빠지는 사람이 생기면 먼저 대기한 순서로 참석이 돼요.` : undefined}
+          />
           {editId === null && (
             <div>
               <label htmlFor="event-weeks" className="mb-1.5 block text-sm font-medium text-ink">반복</label>
@@ -228,8 +235,12 @@ export function EventDetailPage() {
       await qc.cancelQueries({ queryKey: ['events', id], exact: true })
       const prev = qc.getQueryData<EventView>(['events', id])
       if (prev) {
-        const delta = (status === 'ATTEND' ? 1 : 0) - (prev.my_attendance === 'ATTEND' ? 1 : 0)
-        qc.setQueryData<EventView>(['events', id], { ...prev, my_attendance: status, attend_count: prev.attend_count + delta })
+        // 정원이 찼으면 참석이 대기가 된다 — 이미 대기 중이면 그대로 (정확한 순번은 서버 응답으로)
+        const was = prev.my_attendance
+        const full = prev.capacity !== null && prev.attend_count >= prev.capacity && was !== 'ATTEND'
+        const next = status === 'ATTEND' && (was === 'WAITLIST' || full) ? 'WAITLIST' : status
+        const delta = (next === 'ATTEND' ? 1 : 0) - (was === 'ATTEND' ? 1 : 0)
+        qc.setQueryData<EventView>(['events', id], { ...prev, my_attendance: next, attend_count: prev.attend_count + delta })
       }
       return { prev }
     },
@@ -274,7 +285,7 @@ export function EventDetailPage() {
   const past = e.survey_open || e.status === 'DONE'  // 종료 시각이 지났거나 기록까지 끝난 회차
   const started = e.status !== 'CANCELED' && new Date(`${e.event_date}T${e.start_time ?? '00:00:00'}`) <= new Date()  // 시작 시각 이후에만 쿼터 기록
   const s = att.data?.summary
-  const groups = { ATTEND: [] as AttendanceView[], PENDING: [] as AttendanceView[], ABSENT: [] as AttendanceView[] }
+  const groups = { ATTEND: [] as AttendanceView[], WAITLIST: [] as AttendanceView[], PENDING: [] as AttendanceView[], ABSENT: [] as AttendanceView[] }
   att.data?.items.forEach((i) => groups[i.status].push(i))
   const surveyBlock = isManager && e.survey_open && e.status !== 'CANCELED' && <SurveyProgressCard eventId={id} responded={e.survey_responded} total={e.survey_total} onMsg={setMsg} />
   const attend = s?.attend ?? e.attend_count
@@ -314,7 +325,8 @@ export function EventDetailPage() {
           <p className="mb-2 text-sm font-bold text-ink">{past ? '참석 응답' : e.rsvp_open ? '이번 일정, 참석하시나요?' : '참석 응답'}</p>
           <div className="grid grid-cols-2 gap-2">
             {(['ATTEND', 'ABSENT'] as const).map((st) => {
-              const on = e.my_attendance === st
+              const waiting = st === 'ATTEND' && e.my_attendance === 'WAITLIST'
+              const on = e.my_attendance === st || waiting
               return (
                 <button
                   key={st}
@@ -325,11 +337,16 @@ export function EventDetailPage() {
                     on ? (st === 'ATTEND' ? 'border-brand bg-brand text-on-brand' : 'border-inverse bg-inverse text-on-inverse') : 'border-line bg-surface text-muted'
                   }`}
                 >
-                  {st === 'ATTEND' ? '참석' : '불참'}
+                  {waiting ? `대기${e.my_waitlist_no ? ` ${e.my_waitlist_no}번` : ''}` : st === 'ATTEND' ? '참석' : '불참'}
                 </button>
               )
             })}
           </div>
+          {e.my_attendance === 'WAITLIST' ? (
+            <p className="mt-2 text-xs text-muted">정원이 차서 대기 중이에요. 빠지는 사람이 생기면 먼저 대기한 순서로 참석이 돼요.</p>
+          ) : e.rsvp_open && e.capacity !== null && e.attend_count >= e.capacity && e.my_attendance !== 'ATTEND' && (
+            <p className="mt-2 text-xs text-muted">정원 {e.capacity}명이 찼어요. 참석을 누르면 대기로 들어가요.</p>
+          )}
           {isManager && e.rsvp_open && (
             <div className="mt-1 flex justify-end">
               <button
@@ -409,10 +426,10 @@ export function EventDetailPage() {
         )}
 
         {att.isLoading ? <Spinner /> : (
-          (['ATTEND', 'PENDING', 'ABSENT'] as const).map((st) => groups[st].length > 0 && (
+          (['ATTEND', 'WAITLIST', 'PENDING', 'ABSENT'] as const).map((st) => groups[st].length > 0 && (
             <section key={st}>
               <button onClick={() => setCollapsed((c) => ({ ...c, [st]: !c[st] }))} aria-expanded={!collapsed[st]} className="mb-1 flex min-h-11 w-full items-center justify-between px-1">
-                <span className="text-sm font-bold tracking-wide text-muted">{{ ATTEND: '참석', PENDING: '미응답', ABSENT: '불참' }[st]} {groups[st].length}</span>
+                <span className="text-sm font-bold tracking-wide text-muted">{{ ATTEND: '참석', WAITLIST: '대기 (먼저 온 순)', PENDING: '미응답', ABSENT: '불참' }[st]} {groups[st].length}</span>
                 <span className="text-xs text-faint">{collapsed[st] ? '펼치기 ▾' : '접기 ▴'}</span>
               </button>
               <div className={`space-y-2 ${collapsed[st] ? 'hidden' : ''}`}>
@@ -464,7 +481,10 @@ export function EventDetailPage() {
         <p className="relative mt-2 text-sm text-bar-sub">{e.venue ?? '장소 미정'}{e.memo ? ` · ${e.memo}` : ''}</p>
         <div className="relative mt-3 flex items-center gap-3 text-sm">
           <Badge tone={e.rsvp_open ? 'success' : 'neutral'}>{{ OPEN: past ? '종료' : e.rsvp_open ? '응답 받는 중' : '응답 마감', CLOSED: past ? '종료' : '응답 마감', DONE: '기록 완료', CANCELED: '취소됨' }[e.status]}</Badge>
-          <span className="flex items-baseline gap-1 text-bar-sub">참석 <span className="font-display text-[22px] font-bold leading-none text-bar-ink">{e.attend_count}</span>명</span>
+          <span className="flex items-baseline gap-1 text-bar-sub">
+            참석 <span className="font-display text-[22px] font-bold leading-none text-bar-ink">{e.attend_count}</span>{e.capacity !== null && <span className="font-display text-base font-semibold text-bar-sub">/{e.capacity}</span>}명
+            {e.waitlist_count > 0 && <span> · 대기 {e.waitlist_count}</span>}
+          </span>
           {e.rsvp_deadline && <span className="ml-auto text-xs text-bar-sub">마감 {fmtDeadline(e.rsvp_deadline)}</span>}
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dateParts, fmtDeadline, fmtEvent, fmtTime } from './format'
+import { dateParts, fmtDeadline, fmtEvent, fmtLastSeen, fmtTime } from './format'
 import type { EventView } from '../api/types'
 
 const ev = (start: string | null, end: string | null) => ({ event_date: '2026-11-29', start_time: start, end_time: end } as EventView)
@@ -39,5 +39,17 @@ describe('fmtDeadline', () => {
   it('자정은 오전 12시, 정오는 오후 12시', () => {
     expect(fmtDeadline(local(0, 5))).toBe('11/28 오전 12:05')
     expect(fmtDeadline(local(12, 30))).toBe('11/28 오후 12:30')
+  })
+})
+
+describe('fmtLastSeen', () => {
+  const now = new Date(2026, 11, 4, 12, 0)
+  const ago = (min: number) => new Date(now.getTime() - min * 60_000).toISOString()
+  it('가까우면 방금 · 분 · 시간 · 일, 한 달이 넘으면 날짜', () => {
+    expect(fmtLastSeen(ago(5), now)).toBe('방금')
+    expect(fmtLastSeen(ago(40), now)).toBe('40분 전')
+    expect(fmtLastSeen(ago(180), now)).toBe('3시간 전')
+    expect(fmtLastSeen(ago(3 * 24 * 60), now)).toBe('3일 전')
+    expect(fmtLastSeen(ago(40 * 24 * 60), now)).toBe('10/25')
   })
 })

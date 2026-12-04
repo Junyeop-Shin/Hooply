@@ -606,7 +606,8 @@ def _capture_sql():
 
 
 def _assert_lock_before_first_write(log: list[str], label: str) -> None:
-    writes = [i for i, s in enumerate(log) if re.match(r"\s*(INSERT|UPDATE|DELETE)\b", s, re.IGNORECASE)]
+    # 마지막 접속 기록(deps._touch_last_seen)은 요청 맨 앞에서 따로 커밋해 끝나므로 잠금 순서와 무관하다
+    writes = [i for i, s in enumerate(log) if re.match(r"\s*(INSERT|UPDATE|DELETE)\b", s, re.IGNORECASE) and "last_seen_at" not in s]
     locks = [i for i, s in enumerate(log) if "pg_advisory_xact_lock" in s]
     assert writes, f"{label}: 쓰기 문장이 없다"
     assert locks, f"{label}: 팀 잠금을 걸지 않았다"

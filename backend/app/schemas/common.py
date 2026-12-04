@@ -13,6 +13,7 @@
 보여준다. 수치 필드는 `PlayerCardDetailed` 에만 있고 MANAGER / ADMIN 에게만 내려간다.
 """
 
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -148,6 +149,7 @@ class PlayerCardDetailed(PlayerCard):
     )
     quarters_played: int = Field(default=0, description="누적 출전 쿼터 수. 신뢰도의 근거")
     attended_events: int = Field(default=0, description="참석(ATTEND)한 지난 회차 수. 팀원 관리 화면의 참여 횟수 정렬·표시용")
+    last_seen_at: datetime | None = Field(default=None, description="회원의 마지막 접속 (10분 단위). 게스트 · 아직 기록이 없으면 None — 팀원 관리 화면의 '마지막 접속'")
 
 
 class SquadView(BaseModel):

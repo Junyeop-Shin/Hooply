@@ -191,4 +191,5 @@ def to_card_detailed(player: Player, *, attended_events: int = 0) -> PlayerCardD
         avg_margin=profile.avg_margin_per_quarter if profile else None,
         quarters_played=profile.quarters_played if profile else 0,
         attended_events=attended_events,
+        last_seen_at=player.user.last_seen_at if player.user else None,
     )

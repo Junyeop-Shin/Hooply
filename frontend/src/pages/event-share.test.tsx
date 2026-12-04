@@ -22,7 +22,8 @@ const event = (over: Partial<EventView> = {}): EventView => ({
   id: 7, team_id: 1, title: '일요 정기전', event_date: '2026-11-29', start_time: '10:00:00', end_time: '12:00:00',
   venue: '서초 사회체육관', rsvp_deadline: null, status: 'OPEN', memo: null, attend_count: 3, my_attendance: 'ATTEND', rsvp_open: true,
   my_role: 'MANAGER', adopted_candidate_id: null, run_count: 0, my_squad_name: null, my_assigned_position: null, quarter_count: 0,
-  survey_open: false, my_survey_submitted: false, survey_responded: 0, survey_total: 0, ...over,
+  survey_open: false, my_survey_submitted: false, survey_responded: 0, survey_total: 0,
+  capacity: null, waitlist_count: 0, my_waitlist_no: null, ...over,
 })
 const row = (id: number, status: AttendanceStatus, kind: 'MEMBER' | 'GUEST' = 'MEMBER'): AttendanceView => ({
   player: {
@@ -34,7 +35,7 @@ const row = (id: number, status: AttendanceStatus, kind: 'MEMBER' | 'GUEST' = 'M
 })
 const attendances: AttendanceList = {
   items: [row(1, 'ATTEND'), row(2, 'ATTEND'), row(3, 'PENDING'), row(4, 'PENDING'), row(9, 'ATTEND', 'GUEST')],
-  summary: { attend: 3, absent: 0, pending: 2, guest_count: 1, position_counts: { PG: 0, SG: 0, SF: 5, PF: 0, C: 0 }, handler_count: 0, bigman_count: 0, warnings: [] },
+  summary: { attend: 3, absent: 0, pending: 2, waitlist: 0, guest_count: 1, position_counts: { PG: 0, SG: 0, SF: 5, PF: 0, C: 0 }, handler_count: 0, bigman_count: 0, warnings: [] },
   my_player_id: 1,
 }
 

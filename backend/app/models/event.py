@@ -15,10 +15,12 @@
 from datetime import date, datetime, time
 
 from sqlalchemy import (
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
     Index,
+    SmallInteger,
     String,
     Text,
     Time,
@@ -43,7 +45,10 @@ class Event(TimestampMixin, Base):
     # team_id 단독 조회도 이 인덱스(team_id 가 맨 앞)가 맡는다 — 단독 인덱스는 0025 에서 지웠다
     # 종료 시각이 시작 시각보다 같거나 빠르면 자정을 넘기는 일정(22:00~00:30)으로 본다 — 다음 날로 해석한다
     # (event_service.ends_at). 0025 의 ck_events_time_order 는 0027 에서 지웠다
-    __table_args__ = (Index("ix_events_team_date", "team_id", "event_date", "id"),)
+    __table_args__ = (
+        Index("ix_events_team_date", "team_id", "event_date", "id"),
+        CheckConstraint("capacity IS NULL OR capacity BETWEEN 1 AND 100", name="ck_events_capacity"),
+    )
 
     id: Mapped[BigPK]
     team_id: Mapped[int] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), nullable=False)
@@ -56,6 +61,8 @@ class Event(TimestampMixin, Base):
     status: Mapped[EventStatus] = mapped_column(
         db_enum(EventStatus, 10), default=EventStatus.OPEN, server_default="OPEN", nullable=False
     )
+    # 정원(선택). 차면 본인 참석은 WAITLIST 로, 빠지면 대기 순서대로 올라간다. 매니저 대리 등록은 넘길 수 있다 (0029)
+    capacity: Mapped[int | None] = mapped_column(SmallInteger)
     memo: Mapped[str | None] = mapped_column(Text)  # 매니저 메모 (준비물, 주차 안내 등)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)  # 등록한 매니저
 

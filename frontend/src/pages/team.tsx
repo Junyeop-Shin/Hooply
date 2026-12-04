@@ -8,6 +8,7 @@ import { authApi, ME_STALE } from '../api/auth'
 import { eventsApi } from '../api/events'
 import { EventRow, GuestClaimCards } from './home'
 import { useMe } from '../lib/me'
+import { fmtLastSeen } from '../lib/format'
 import { announceShare, copyText, shareText } from '../lib/kakao'
 import { confirm, toast } from '../store/feedback'
 import { AdoptedSummary } from '../components/adopted'
@@ -396,6 +397,7 @@ function PlayerRow({ p, isMe, right, ownerRow }: { p: PlayerCard | PlayerCardDet
           {detailed && detailed.skill_overall != null && <span className="ml-2 whitespace-nowrap text-muted">실력 점수 {detailed.skill_overall}</span>}
           {detailed && <span className="ml-2 whitespace-nowrap text-muted">참석 {detailed.attended_events}회</span>}
         </p>
+        {detailed && p.kind === 'MEMBER' && <p className="text-xs text-muted">접속 {detailed.last_seen_at ? fmtLastSeen(detailed.last_seen_at) : '기록 없음'}</p>}
       </div>
       {detailed && <GradeDot grade={p.skill_grade} />}
       <div className="flex shrink-0 justify-end">{right ?? (p.role === 'MANAGER' && <RoleBadge role={p.role} />)}</div>
