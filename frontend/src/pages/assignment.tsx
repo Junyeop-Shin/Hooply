@@ -80,7 +80,7 @@ export function AssignPage() {
   const run = useMutation({
     mutationFn: () => assignmentsApi.run(id, body),
     onSuccess: (r) => nav(`/assignments/runs/${r.id}`),
-    onError: (e) => toast(errMsg(e, '팀을 나누지 못했어요.'), 'error'),
+    onError: (e) => toast(errMsg(e, '팀을 배정하지 못했어요.'), 'error'),
   })
   const qc = useQueryClient()
   const closeRsvp = useMutation({
@@ -112,7 +112,7 @@ export function AssignPage() {
       const untouched = isEmptyDraft({ locks, seps, pins }) && !threeChosen
       const d = draft ? keepAttendees(draft, ids) : last && untouched ? keepAttendees(fromConstraintSet(last.constraints, last.team_count), ids) : null
       if (d) { setLocks(d.locks); setSeps(d.seps); setPins(d.pins); setThreeChosen(d.three) }
-      if (!draft && d && !isEmptyDraft(d)) setMsg('지난번 팀을 나눌 때 걸어 둔 조건을 불러왔어요.')
+      if (!draft && d && !isEmptyDraft(d)) setMsg('지난번 팀을 배정할 때 걸어 둔 조건을 불러왔어요.')
       setHydrated(true)
     }
   }
@@ -150,13 +150,13 @@ export function AssignPage() {
   const feasible = checkFailed || (current && (validate.data?.feasible ?? false))  // 이전 조건의 검사 결과로 켜지지 않게
   const locked = ev.data.quarter_count > 0  // 경기 기록이 있으면 서버가 422 ASSIGNMENT_LOCKED
   const checking = attendees.length > 0 && !checkFailed && (!current || validate.isLoading)  // 0.3초 모으는 중이거나 확인 요청이 가는 중
-  const runHint = locked ? '경기 기록이 있어 다시 나눌 수 없어요.' : attendees.length === 0 ? '참석자가 있어야 나눌 수 있어요.' : checking ? '조건 확인 중…' : !feasible ? '위 안내대로 조건을 풀면 나눌 수 있어요.' : null
+  const runHint = locked ? '경기 기록이 있어 다시 배정할 수 없어요.' : attendees.length === 0 ? '참석자가 있어야 배정할 수 있어요.' : checking ? '조건 확인 중…' : !feasible ? '위 안내대로 조건을 풀면 배정할 수 있어요.' : null
   const hasConstraints = locks.length > 0 || seps.length > 0 || Object.keys(pins).length > 0
   // 확정하지 않은 실행은 하나만 남는다(새로 나누면 지워진다) — 그 안으로 돌아가는 길과, 직접 옮긴 안을 지우기 전 확인 (docs/09 2-4)
   const pendingRun = runs.data?.items.find((r) => !r.candidates.some((c) => c.is_adopted))
   const pendingEdited = !!pendingRun?.candidates.some((c) => c.squads.some((sq) => sq.manual_override_ids.length > 0))
   const runAsk = async () => {
-    if (pendingEdited && !(await confirm({ title: '직접 옮긴 배정안이 지워져요', body: '확정하지 않은 배정안에서 옮겨 둔 자리는 새로 나누면 사라져요. 그래도 새로 나눌까요?', confirmLabel: '새로 나누기', danger: true }))) return
+    if (pendingEdited && !(await confirm({ title: '직접 옮긴 배정안이 지워져요', body: '확정하지 않은 배정안에서 옮겨 둔 자리는 새로 배정하면 사라져요. 그래도 새로 배정할까요?', confirmLabel: '새로 배정하기', danger: true }))) return
     run.mutate()
   }
   const loadLastAsk = async () => {
@@ -170,7 +170,7 @@ export function AssignPage() {
       <Content>
         <FirstTimeTip id="assign" />
         {msg && <Alert kind="info">{msg}</Alert>}
-        {locked && <Alert kind="warn">경기 기록이 있는 일정은 팀을 다시 나눌 수 없어요. 경기 기록을 먼저 지워 주세요.</Alert>}
+        {locked && <Alert kind="warn">경기 기록이 있는 일정은 팀을 다시 배정할 수 없어요. 경기 기록을 먼저 지워 주세요.</Alert>}
         {ev.data.rsvp_open && (
           <Card className="flex items-center justify-between">
             <div>
@@ -184,22 +184,22 @@ export function AssignPage() {
           <Card className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-ink">확정하지 않은 배정안이 있어요</p>
-              <p className="text-xs text-muted">{pendingEdited ? '직접 옮긴 자리까지 그대로 있어요. ' : ''}새로 나누면 이 안은 지워져요.</p>
+              <p className="text-xs text-muted">{pendingEdited ? '직접 옮긴 자리까지 그대로 있어요. ' : ''}새로 배정하면 이 안은 지워져요.</p>
             </div>
             <Button variant="secondary" className="shrink-0 whitespace-nowrap text-sm" onClick={() => nav(`/assignments/runs/${pendingRun.id}`)}>이어 보기</Button>
           </Card>
         )}
-        {ev.data.adopted_candidate_id && <Alert kind="warn">이미 확정된 배정이 있어요. 새로 나눈 배정안을 확정하기 전까지는 지금 배정이 그대로 보여요.</Alert>}
+        {ev.data.adopted_candidate_id && <Alert kind="warn">이미 확정된 배정이 있어요. 새로 배정한 안을 확정하기 전까지는 지금 배정이 그대로 보여요.</Alert>}
 
         {canThree && (
           <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line bg-surface p-4">
             <input type="checkbox" checked={teams === 3} onChange={(e) => setThreeChosen(e.target.checked)} className="size-5 shrink-0 accent-brand" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-ink">3팀으로 나누기</span>
+              <span className="block text-sm font-semibold text-ink">3팀으로 배정</span>
               <span className="block text-xs text-muted">참석 {attendees.length}명을 {splitText(attendees.length, 3)}명씩 블랙 · 화이트 · 레드로 나눠요. 경기 기록은 쿼터마다 뛴 두 팀을 골라요.</span>
               {teams === 2 && attendees.length >= THREE_TEAM_SUGGEST_FROM && (
                 <span className="mt-1.5 block text-xs font-semibold text-brand-ink">
-                  2팀이면 한 팀이 {splitText(attendees.length, 2)}명이라 많이 쉬어요. 3팀으로 나눠 보는 건 어때요?
+                  2팀이면 한 팀이 {splitText(attendees.length, 2)}명이라 많이 쉬어요. 3팀으로 배정해 보는 건 어때요?
                 </span>
               )}
             </span>
@@ -331,7 +331,7 @@ export function AssignPage() {
         {checkFailed && (
           <Alert kind="warn">
             <div className="flex items-center justify-between gap-3">
-              <span className="min-w-0 flex-1">조건을 미리 확인하지 못했어요. 그대로 눌러도 팀을 나눌 때 다시 확인해요.</span>
+              <span className="min-w-0 flex-1">조건을 미리 확인하지 못했어요. 그대로 눌러도 팀을 배정할 때 다시 확인해요.</span>
               <button type="button" onClick={() => validate.refetch()} disabled={validate.isFetching} className="-my-2 min-h-11 shrink-0 px-2 text-sm font-semibold underline underline-offset-2 disabled:opacity-50">다시 확인</button>
             </div>
           </Alert>

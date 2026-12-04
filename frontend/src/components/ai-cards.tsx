@@ -11,7 +11,7 @@ import { assignmentsApi } from '../api/assignments'
 import { useDebounced, useTypewriter } from '../lib/typewriter'
 import { Card } from './ui'
 
-const AI_NOTE = 'AI가 쓴 설명이에요 · 팀은 앱이 나눴어요'
+const AI_NOTE = 'AI가 쓴 설명이에요 · 팀 배정은 앱이 했어요'
 
 function Frame({ ai, title, children }: { ai: boolean; title: string; children: ReactNode }) {
   return (
@@ -95,7 +95,7 @@ export function AiExplainCard({ candidateId, rosterKey, fallbackText }: { candid
     staleTime: Infinity, retry: false,
   })
   const d = q.data
-  if (q.isError || (d && d.fallback)) return <Fallback title="이렇게 나눈 이유" text={d?.text ?? fallbackText} />
+  if (q.isError || (d && d.fallback)) return <Fallback title="이렇게 배정한 이유" text={d?.text ?? fallbackText} />
   if (!d || settled !== rosterKey) {
     return <Frame ai title="AI 배정 설명"><Thinking label={settled !== rosterKey ? '바뀐 구성으로 다시 읽고 있어요…' : 'AI가 팀 구성을 읽고 있어요…'} /></Frame>
   }

@@ -12,9 +12,9 @@ test('도움말: 내 프로필에서 열고 주제를 펼칠 수 있다', async 
   // 첫 주제(실력과 공개 범위)는 펼쳐져 있다
   await expect(page.getByText('내 실력은 누가 볼 수 있나요?')).toBeVisible()
   // 접힌 주제를 누르면 펼쳐진다
-  await expect(page.getByText('팀은 어떻게 나누나요?')).toBeHidden()
+  await expect(page.getByText('팀 배정은 어떻게 하나요?')).toBeHidden()
   await page.getByText('팀 배정', { exact: true }).click()
-  await expect(page.getByText('팀은 어떻게 나누나요?')).toBeVisible()
+  await expect(page.getByText('팀 배정은 어떻게 하나요?')).toBeVisible()
   await expect(page.getByText('sjt015@naver.com')).toBeVisible()
 })
 

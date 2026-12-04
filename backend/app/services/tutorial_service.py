@@ -158,7 +158,7 @@ def _manager_team_steps(db: Session, team: Team | None) -> list[TutorialStep]:
     )
     has_event = db.scalar(select(func.count()).select_from(Event).where(Event.team_id == team.id)) or 0
     if has_event:
-        first = TutorialStep(key="FIRST_EVENT", title=event_title, status="DONE", hint="팀원들이 참석 응답을 하면 일정 화면에서 팀을 나눌 수 있어요.")
+        first = TutorialStep(key="FIRST_EVENT", title=event_title, status="DONE", hint="팀원들이 참석 응답을 하면 일정 화면에서 팀을 배정할 수 있어요.")
     elif not active:
         first = TutorialStep(key="FIRST_EVENT", title=event_title, status="WAITING", hint="팀이 활성화되면 열려요.")
     else:

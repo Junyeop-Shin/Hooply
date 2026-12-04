@@ -11,7 +11,7 @@ test.describe('핵심 흐름', () => {
   test('매니저: 팀 배정 실행 → 후보안 3개 → 확정', async ({ page }) => {
     await login(page)
     await openEvent(page, EVENT.THIS_WEEK)
-    await page.getByRole('button', { name: /팀 나누러 가기|팀 다시 나누기/ }).click()
+    await page.getByRole('button', { name: /팀 배정하기|팀 다시 배정하기/ }).click()
     await expect(page.getByText('대기 칸')).toBeVisible()
     const run = page.getByRole('button', { name: '3가지 배정안 만들기' })
     await expect(run).toBeEnabled()
@@ -19,10 +19,10 @@ test.describe('핵심 흐름', () => {
     await expect(page.getByRole('tab', { name: /실력 우선/ })).toBeVisible()
     await expect(page.getByRole('tab', { name: /친화도 우선/ })).toBeVisible()
     await expect(page.getByRole('tab', { name: /^종합/ })).toBeVisible()
-    await expect(page.getByText('이렇게 나눈 이유')).toBeVisible()
+    await expect(page.getByText('이렇게 배정한 이유')).toBeVisible()
     await page.getByRole('button', { name: '이 배정안으로 확정' }).click()
     await page.getByRole('dialog', { name: /배정안으로 확정할까요/ }).getByRole('button', { name: '확정' }).click()  // 확인 시트
-    await expect(page.getByRole('heading', { name: '팀 배정 결과' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '배정 결과' })).toBeVisible()
     await expect(page.getByText(/블랙 팀/).first()).toBeVisible()
 
     // 구성표 이미지 공유 — 카카오 키·OS 공유 시트가 없는 CI 브라우저에서는 PNG 내려받기로 떨어진다

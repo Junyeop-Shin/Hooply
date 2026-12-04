@@ -86,7 +86,7 @@ export function ProfilePage() {
                     <p className="text-sm font-semibold text-ink">내 실력 등급</p>
                     <p className="text-xs text-muted">
                       {current.skill_grade
-                        ? '이 팀 회원들 사이의 위치예요(상위 10%가 A). 나만 볼 수 있어요.'
+                        ? '이 팀 팀원 사이의 위치예요(상위 10%가 A). 나만 볼 수 있어요.'
                         : '설문과 경기 기록이 쌓이면 등급이 생겨요.'}
                     </p>
                     <Link to="/help#privacy" className="mt-0.5 inline-flex min-h-11 items-center text-xs font-semibold text-brand-ink underline underline-offset-2">등급은 어떻게 정해지나요?</Link>

@@ -119,7 +119,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
       const eventLine = `${fmtEvent(e)}${e.venue ? ` · ${e.venue}` : ''}`
       const { renderSquadImage } = await import('../lib/squad-image')  // 공유를 누를 때만 캔버스 코드를 불러온다
       const img = await renderSquadImage({ teamName: team.data?.name ?? '팀 배정', eventLine, squads: v.squads }, `팀배정-${e.event_date}.png`)
-      return shareImage(img.file, { title: `${team.data?.name ?? '팀 배정'} · ${fmtEvent(e)}`, description: `팀 배정 결과예요. ${v.squads.map((s) => `${s.squad_name} ${s.members.length}명`).join(' · ')}`, url: `${location.origin}/events/${id}`, width: img.width, height: img.height })
+      return shareImage(img.file, { title: `${team.data?.name ?? '팀 배정'} · ${fmtEvent(e)}`, description: `배정 결과예요. ${v.squads.map((s) => `${s.squad_name} ${s.members.length}명`).join(' · ')}`, url: `${location.origin}/events/${id}`, width: img.width, height: img.height })
     },
     onSuccess: announceShare,  // 다른 공유와 같이 토스트로
     onError: (err) => toast(isChunkLoadError(err) ? '새 버전이 나왔어요. 새로고침한 뒤 다시 눌러 주세요.' : err instanceof Error ? err.message : '공유하지 못했어요.', 'error'),
@@ -139,7 +139,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
   })
   if (view.isLoading) return <Spinner />
   // 확정된 일정에서만 그리므로 못 받은 것은 오류다 — 비워 두면 배정이 사라진 줄 안다
-  if (!view.data) return <LoadError message={errorMessage(view.error, '팀 배정 결과를 불러오지 못했어요.')} onRetry={() => view.refetch()} retrying={view.isFetching} />
+  if (!view.data) return <LoadError message={errorMessage(view.error, '배정 결과를 불러오지 못했어요.')} onRetry={() => view.refetch()} retrying={view.isFetching} />
   const v = view.data
   const mine = v.squads.find((s) => s.squad_no === v.my_squad_no)
   const others = v.squads.filter((s) => s.squad_no !== v.my_squad_no)
@@ -147,7 +147,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
 
   return (
     <section className="space-y-3">
-      <SectionTitle>팀 배정 결과</SectionTitle>
+      <SectionTitle>배정 결과</SectionTitle>
       <FirstTimeTip id="adopted" />  {/* 안내는 내 팀(일정 화면 맨 위 MyTeamCard) 아래 — 가끔 오는 팀원에게는 늘 처음이라 핵심을 가리지 않게 (docs/10 U-6) */}
       {isManager
         ? <AiExplainCard candidateId={v.candidate_id} rosterKey={rosterKey(v.squads)} fallbackText={v.explanation} />
@@ -180,7 +180,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
       {isManager && v.editable && (
         <>
           {v.squads.filter((s) => s.members.length < 5).map((s) => (
-            <p key={s.squad_no} className="rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn-ink">{s.squad_name} 팀이 {s.members.length}명이에요. 다른 팀에서 옮기거나, 사람을 더 넣거나, 전원 다시 나눠 주세요.</p>
+            <p key={s.squad_no} className="rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn-ink">{s.squad_name} 팀이 {s.members.length}명이에요. 다른 팀에서 옮기거나, 사람을 더 넣거나, 팀을 다시 배정해 주세요.</p>
           ))}
           {(v.unassigned ?? []).length > 0 && (
             <Card className="space-y-3 border-brand-line">
@@ -218,7 +218,7 @@ function UnassignedRow({ u, squads, busy, onAdd }: { u: UnassignedAttendee; squa
         <span className="text-xs font-normal text-muted">{p.primary_position ?? p.playable_positions[0] ?? '포지션 미입력'}</span>
       </p>
       {allowed.length === 0 ? (
-        <p className="text-xs text-muted">조건 때문에 넣을 수 있는 팀이 없어요. 전원 다시 나눠 주세요.</p>
+        <p className="text-xs text-muted">조건 때문에 넣을 수 있는 팀이 없어요. 팀을 다시 배정해 주세요.</p>
       ) : (
         <div className={`grid gap-1.5 ${allowed.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {allowed.map((s) => {

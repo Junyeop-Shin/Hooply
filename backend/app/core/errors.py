@@ -194,7 +194,7 @@ RETRY_MESSAGE = "잠시 뒤 다시 시도해 주세요."
 # 팀원 5명 미만(PENDING)인 팀에서 일정 등록 — POST /teams/{id}/events (FR-06)
 TeamNotActive = _error(422, "TEAM_NOT_ACTIVE", "팀 인원이 5명 이상 모이면 일정을 만들 수 있어요.")
 # 참석자 < 팀 수 × 5 — 배정 실행/검증 (FR-33). 문구에 현재 인원을 넣어 던지는 것을 권장
-NotEnoughPlayers = _error(422, "NOT_ENOUGH_PLAYERS", "팀을 나누기에 참석 인원이 부족해요.")
+NotEnoughPlayers = _error(422, "NOT_ENOUGH_PLAYERS", "팀을 배정하기에 참석 인원이 부족해요.")
 # rsvp_deadline 이 지난 뒤 본인 참석 응답 — PUT /events/{id}/attendance (FR-09)
 RsvpClosed = _error(422, "RSVP_CLOSED", "응답이 마감됐어요.")
 # 같은 팀끼리 교체, 후보안에 없는 선수, LOCK 그룹을 깨는 교체 등 — PATCH /assignments/candidates/{id}
@@ -206,7 +206,7 @@ PlayerNotInTeam = _error(422, "PLAYER_NOT_IN_TEAM", "이 팀에 없는 사람이
 # 전술 자리 배치에 그날 그 팀(블랙/화이트/레드)이 아닌 선수를 앉힘 — PUT /events/{id}/tactics/{play_key}/slots
 PlayerNotInSquad = _error(422, "PLAYER_NOT_IN_SQUAD", "이 팀에 배정되지 않은 사람이 섞여 있어요.")
 # 쿼터 기록이 있는 일정에서 배정 실행 · 확정 · 수정 — 기록이 그날 편성을 근거로 하므로 (POST /events/{id}/assignments 등)
-AssignmentLocked = _error(422, "ASSIGNMENT_LOCKED", "경기 기록이 있는 일정은 팀을 다시 나눌 수 없어요. 경기 기록을 먼저 지워 주세요.")
+AssignmentLocked = _error(422, "ASSIGNMENT_LOCKED", "경기 기록이 있는 일정은 팀을 다시 배정할 수 없어요. 경기 기록을 먼저 지워 주세요.")
 # 직접 만든 전술이 재생 가능성 검사(docs/07 FR-41)를 통과하지 못함 — details[] 에 "N단계: …" 문장
 PlayNotPlayable = _error(422, "PLAY_NOT_PLAYABLE", "이대로는 전술판에서 재생할 수 없어요.")
 # 병합 방향이 게스트 → 회원이 아님 (회원끼리, 게스트끼리 등) — POST /players/{id}:merge

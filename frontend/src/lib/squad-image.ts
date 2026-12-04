@@ -65,7 +65,7 @@ export function layoutSquadImage(input: SquadImageInput): SquadImageLayout {
   return {
     width: IMAGE_WIDTH,
     height: HEADER_H + cardHeight + FOOTER_H,
-    header: { title: input.teamName, subtitle: input.eventLine, caption: '팀 배정 결과' },
+    header: { title: input.teamName, subtitle: input.eventLine, caption: '배정 결과' },
     columns,
     cardTop: HEADER_H,
     cardHeight,

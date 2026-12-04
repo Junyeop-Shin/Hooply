@@ -307,7 +307,7 @@ export function EventDetailPage() {
   const toQuarters = () => nav(`/events/${id}/quarters`)
   const action = !isManager || e.status === 'CANCELED' ? null
     : e.quarter_count > 0 ? { label: '경기 기록 보기 · 고치기', go: toQuarters, off: false }
-    : canAssign ? { label: '팀 나누러 가기', go: () => nav(`/events/${id}/assign`), off: attend < 10 }
+    : canAssign ? { label: '팀 배정하기', go: () => nav(`/events/${id}/assign`), off: attend < 10 }
     : started ? { label: '경기 기록하기', go: toQuarters, off: false }
     : null
   // 팀원에게는 결과로 가는 한 줄 (매니저는 아래 고정 버튼)
@@ -381,7 +381,7 @@ export function EventDetailPage() {
           )}
           {canInvite && (
             <button onClick={() => setSheet('new')} className="mt-3 flex min-h-11 w-full items-center justify-between rounded-xl bg-brand-soft px-4 py-3 text-sm font-semibold text-brand-ink">
-              + 게스트로 초대할 사람이 있어요 <span>→</span>
+              + 게스트 추가 <span>→</span>
             </button>
           )}
         </Card></div>
@@ -420,9 +420,9 @@ export function EventDetailPage() {
           </Card>
         )}
 
-        {/* 시작했지만 팀을 나누지 않은 날 — 아래 고정 버튼은 팀 나누기라, 나누지 않고 기록할 길을 따로 둔다 */}
+        {/* 시작했지만 팀을 나누지 않은 날 — 아래 고정 버튼은 팀 배정이라, 배정 없이 기록할 길을 따로 둔다 */}
         {isManager && canAssign && started && (
-          <button onClick={toQuarters} className="min-h-11 w-full text-sm font-semibold text-ink-2 underline underline-offset-2">팀을 나누지 않고 경기 기록하기</button>
+          <button onClick={toQuarters} className="min-h-11 w-full text-sm font-semibold text-ink-2 underline underline-offset-2">팀 배정 없이 경기 기록하기</button>
         )}
 
         {att.isLoading ? <Spinner /> : (
@@ -500,12 +500,12 @@ export function EventDetailPage() {
 
         {e.adopted_candidate_id ? (
           <>
-            {/* 배정이 확정되면 이 화면이 곧 팀 배정 결과다 — 팀 배정(설명 포함) → 이 팀에 맞는 전술 */}
+            {/* 배정이 확정되면 이 화면이 곧 배정 결과다 — 팀 배정(설명 포함) → 이 팀에 맞는 전술 */}
             <AdoptedSection event={e} />
             {isManager && e.status !== 'CANCELED' && (
               e.quarter_count > 0 ? (
                 // 경기 기록이 붙은 배정은 바꿀 수 없다 (서버 422 ASSIGNMENT_LOCKED). 늦게 온 사람은 경기 기록 화면의 명단에 넣는다
-                <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">경기 기록이 있는 일정은 팀을 고치거나 다시 나눌 수 없어요. 늦게 온 사람은 경기 기록 화면에서 명단에 넣어 주세요.</p>
+                <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">경기 기록이 있는 일정은 팀을 고치거나 다시 배정할 수 없어요. 늦게 온 사람은 경기 기록 화면에서 명단에 넣어 주세요.</p>
               ) : (
                 // 확정 뒤 참석 변경은 매니저만. 더한 사람은 위 "아직 팀이 없는 사람" 에 뜨고, 불참으로 바꾸면 팀에서 빠진다
                 <Card className="space-y-2">
@@ -515,9 +515,9 @@ export function EventDetailPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <Button variant="secondary" className="text-sm" onClick={() => setSheet('new')}>+ 게스트 추가</Button>
-                    <Button variant="secondary" className="text-sm" onClick={openAttendance}>회원 참석 바꾸기</Button>
+                    <Button variant="secondary" className="text-sm" onClick={openAttendance}>팀원 참석 바꾸기</Button>
                   </div>
-                  <Button variant="ghost" full className="text-sm" onClick={() => nav(`/events/${id}/assign`)}>팀 다시 나누기 <span className="font-normal text-muted">· 전원 다시 섞기</span></Button>
+                  <Button variant="ghost" full className="text-sm" onClick={() => nav(`/events/${id}/assign`)}>팀 다시 배정하기 <span className="font-normal text-muted">· 전원 다시 섞기</span></Button>
                 </Card>
               )
             )}
@@ -547,7 +547,7 @@ export function EventDetailPage() {
 
       {action && (
         <BottomAction>
-          {action.off && <p className="mb-2 text-center text-xs text-muted">참석 10명부터 나눌 수 있어요 · 지금 {attend}명</p>}
+          {action.off && <p className="mb-2 text-center text-xs text-muted">참석 10명부터 팀을 배정할 수 있어요 · 지금 {attend}명</p>}
           <Button full disabled={action.off} onClick={action.go}>{action.label}</Button>
         </BottomAction>
       )}
@@ -710,7 +710,7 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
   const busy = create.isPending || update.isPending
 
   return (
-    <Sheet label={editing ? '게스트 고치기' : '게스트 초대'} title={editing ? '게스트 고치기' : '게스트 초대'} onClose={onClose}>
+    <Sheet label={editing ? '게스트 고치기' : '게스트 추가'} title={editing ? '게스트 고치기' : '게스트 추가'} onClose={onClose}>
         <p className="mb-4 text-xs text-muted">{editing ? '이름만 있으면 돼요. 실력을 알면 등급까지 넣어 주세요.' : '이름을 치면 전에 왔던 게스트가 아래에 떠요. 처음 온 사람이면 끝까지 입력해 주세요.'}</p>
 
         {similar ? (
@@ -766,7 +766,7 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
               )}
               {forceNew && <p className="mt-1 text-[11px] text-muted">같은 이름이어도 새 게스트로 추가해요.</p>}
             </div>
-            {readOnly && <Alert kind="info">다른 팀원이 초대했던 게스트라 정보는 그대로 두고 참석만 추가해요. 고칠 게 있으면 매니저에게 알려 주세요.</Alert>}
+            {readOnly && <Alert kind="info">다른 팀원이 추가했던 게스트라 정보는 그대로 두고 참석만 추가해요. 고칠 게 있으면 매니저에게 알려 주세요.</Alert>}
             <Field label="키 (cm, 선택)" type="text" inputMode="numeric" value={height} onChange={(e) => setHeight(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="키를 입력해 주세요" hint="팀 평균 키를 계산할 때만 써요." disabled={readOnly} />
             {!readOnly && (
               <div>
@@ -799,7 +799,7 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
             </label>
             {error && <Alert>{error}</Alert>}
             <Button full loading={busy} disabled={!name.trim()} onClick={() => (editing ? update.mutate() : create.mutate({}))}>
-              {editing ? '저장' : '참석자에 추가'}
+              {editing ? '저장' : '게스트 추가'}
             </Button>
           </div>
         )}
