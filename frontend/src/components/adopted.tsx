@@ -34,7 +34,7 @@ export function SquadCard({ squad, picked, onPick, showSkill, highlightId, marks
     <div className={`min-w-0 rounded-2xl border-2 ${narrow ? 'p-2' : 'p-3'} ${st.card}`}>
       <div className={`flex flex-wrap items-center justify-between gap-1 font-bold ${narrow ? 'text-xs' : 'text-sm'}`}>
         <span>{title ?? squad.squad_name} ({squad.members.length})</span>
-        {!compact && showSkill && squad.avg_skill !== null && <Badge tone={dark ? 'court' : 'navy'}>{narrow ? '' : '한 쿼터에 '}{Number(squad.avg_skill) > 0 ? '+' : ''}{squad.avg_skill}{narrow ? '' : '점'}</Badge>}
+        {!compact && showSkill && squad.avg_skill !== null && <Badge tone={dark ? 'court' : 'navy'}>{narrow ? '' : '팀 평균 '}{Number(squad.avg_skill) > 0 ? '+' : ''}{squad.avg_skill}</Badge>}
       </div>
       {!compact && squad.avg_height_cm !== null && <p className={`text-[11px] ${st.sub}`}>{narrow ? '' : '평균 키 '}{squad.avg_height_cm}cm</p>}
       <ul className="mt-2 space-y-1">
@@ -77,7 +77,34 @@ export function MarkLegend({ squads, marks }: { squads: SquadView[]; marks?: Mar
 }
 
 /**
- * 일정 화면의 팀 배정 결과 (S-14, 배정이 확정된 일정). 순서: 내 팀 → 배정 설명(AI) → 두 팀 명단.
+ * 내 팀 카드 — 확정된 일정 화면에서 머리 바로 아래, "팀 배정 결과" 위 (docs/11 규칙 2 · 3).
+ * 남색 머리와 같은 모양이 되지 않게 카드를 내 팀 유니폼 색으로 칠한다(블랙 · 화이트 · 레드).
+ * AdoptedSection 과 같은 쿼리를 써서 요청은 한 번이다
+ */
+export function MyTeamCard({ eventId }: { eventId: number }) {
+  const view = useQuery({ queryKey: ['events', eventId, 'adopted'], queryFn: () => assignmentsApi.adopted(eventId), retry: false })
+  const v = view.data
+  const mine = v?.squads.find((s) => s.squad_no === v.my_squad_no)
+  if (!v || !mine) return null
+  const st = squadStyle(mine.squad_no)
+  const pos = v.my_assigned_position && <span className="rounded-md bg-bar-accent px-2 py-0.5 font-display text-lg font-bold leading-tight text-on-bar-accent">{v.my_assigned_position}</span>
+  const label = (cls: string) => <p className={`font-display text-[13px] font-semibold tracking-[0.2em] ${cls}`}><span aria-hidden>MY TEAM</span><span className="sr-only">내 팀</span></p>
+  const count = (sub: string, ink: string) => <span className={`ml-auto flex items-baseline gap-1 text-sm ${sub}`}><span className={`font-display text-[28px] font-bold leading-none ${ink}`}>{mine.members.length}</span>명</span>
+  return (
+    // 화이트 카드는 어두운 화면에서도 밝아서 라벨 오렌지를 밝은 화면 값(#b3430c)으로 고정, 짙은 팀은 어두운 바탕과 갈리게 옅은 테두리
+    <div className={`rounded-2xl border-2 px-4 py-4 ${st.card} ${mine.squad_no === 2 ? '' : 'ring-1 ring-inset ring-white/10'}`}>
+      {label(mine.squad_no === 2 ? 'text-[#b3430c]' : 'text-bar-accent')}
+      <div className="mt-1 flex items-center gap-3">
+        <span className="text-[28px] font-black leading-none">{mine.squad_name} 팀</span>
+        {pos}
+        {count(st.sub, '')}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 일정 화면의 팀 배정 결과 (S-14, 배정이 확정된 일정). 순서: (내 팀 카드는 일정 화면이 위에 따로) → 배정 설명(AI) → 두 팀 명단.
  * 카카오톡 공유는 매니저만 — 팀원은 결과만 보면 된다. 추천 전술은 일정 화면이 이 아래에 붙인다.
  */
 export function AdoptedSection({ event: e }: { event: EventView }) {
@@ -121,14 +148,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
   return (
     <section className="space-y-3">
       <SectionTitle>팀 배정 결과</SectionTitle>
-      <FirstTimeTip id="adopted" />
-      {mine && (
-        <div className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${squadStyle(mine.squad_no).card}`}>
-          <span className={`text-xs ${squadStyle(mine.squad_no).sub}`}>내 팀</span>
-          <span className="text-xl font-black">{mine.squad_name}</span>
-          {v.my_assigned_position && <span className="rounded-lg bg-brand px-2 py-0.5 text-sm font-bold text-on-brand">{v.my_assigned_position}</span>}
-        </div>
-      )}
+      <FirstTimeTip id="adopted" />  {/* 안내는 내 팀(일정 화면 맨 위 MyTeamCard) 아래 — 가끔 오는 팀원에게는 늘 처음이라 핵심을 가리지 않게 (docs/10 U-6) */}
       {isManager
         ? <AiExplainCard candidateId={v.candidate_id} rosterKey={rosterKey(v.squads)} fallbackText={v.explanation} />
         : v.my_squad_no !== null ? <AiMessageCard eventId={id} fallbackText={v.explanation} /> : <Card><p className="whitespace-pre-line text-sm text-ink-2">{v.explanation}</p></Card>}

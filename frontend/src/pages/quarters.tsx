@@ -28,6 +28,7 @@ import { MAX_SCORE, draftMatchesServer, isPristineQuarter, lineupSig } from '../
 import { invalidateEvent } from '../lib/invalidate'
 import { Alert, Badge, Button, Card, LoadError, Spinner } from '../components/ui'
 import { BottomAction, Content, Screen, TopBar, useGoBack } from '../components/layout'
+import { CourtLines } from '../components/court-lines'
 import { FirstTimeTip } from '../components/tutorial'
 
 /** 쿼터 입력. black/white 는 두 칸(첫째 · 둘째)의 득점·출전이고, 그 칸에 선 팀이 home/away (2팀이면 늘 1 · 2) */
@@ -280,22 +281,33 @@ export function QuartersPage() {
   // ---- 플레이어: 읽기 전용 ----
   if (!isManager) {
     const s = saved.data?.summary
+    const has = !!s && s.quarter_count > 0
+    const myId = att.data?.my_player_id ?? adopted.data?.my_player_id ?? null
     return (
       <Screen>
-        <TopBar title="경기 기록" back={`/events/${id}`} />
+        {/* 기록이 있으면 점수가 이 화면의 주인공 — 남색 머리에 숫자체로 (docs/11 규칙 3) */}
+        <TopBar tone={has ? 'navy' : 'light'} title="경기 기록" back={`/events/${id}`} />
+        {has && ((s.team_count ?? 2) === 3
+          ? <SquadTable squads={s.squads} quarters={s.quarter_count} />
+          : <ScoreBoard black={s.black_total} white={s.white_total} sub={`${s.quarter_count}쿼터 · 블랙 ${s.black_wins}승 · 화이트 ${s.white_wins}승`} />)}
         <Content>
-          {!s || s.quarter_count === 0 ? <Alert kind="info">매니저가 경기 뒤에 기록하면 여기에 보여요.</Alert> : (
+          {!has ? <Alert kind="info">매니저가 경기 뒤에 기록하면 여기에 보여요.</Alert> : (
             <>
-              {(s.team_count ?? 2) === 3
-                ? <SquadTable squads={s.squads} quarters={s.quarter_count} />
-                : <ScoreBoard black={s.black_total} white={s.white_total} sub={`${s.quarter_count}쿼터 · 블랙 ${s.black_wins}승 · 화이트 ${s.white_wins}승`} />}
-              {saved.data!.items.map((q) => (
-                <Card key={q.id} className="space-y-1">
-                  <div className="flex items-center justify-between"><p className="font-bold text-ink">{q.quarter_no}쿼터</p><p className="text-sm font-bold"><span className="text-ink">{nameOfSquad(q.home_squad_no)} {q.black_score}</span> : <span className="text-muted">{q.white_score} {nameOfSquad(q.away_squad_no)}</span></p></div>
-                  <p className="text-xs text-muted"><b>{nameOfSquad(q.home_squad_no)}</b> {q.lineups.filter((l) => l.side === 'BLACK').map((l) => l.display_name).join(' · ')}</p>
-                  <p className="text-xs text-muted"><b>{nameOfSquad(q.away_squad_no)}</b> {q.lineups.filter((l) => l.side === 'WHITE').map((l) => l.display_name).join(' · ')}</p>
-                </Card>
-              ))}
+              {saved.data!.items.map((q) => {
+                const played = q.lineups.some((l) => l.player_id === myId)
+                // 내가 뛴 쿼터는 오렌지 테두리 + "출전" — 한눈에 찾게
+                const names = (side: Side) => q.lineups.filter((l) => l.side === side).map((l) => l.display_name).join(' · ')
+                return (
+                  <Card key={q.id} className={`space-y-1 ${played ? 'border-brand ring-1 ring-brand' : ''}`}>
+                    <div className="flex items-center justify-between">
+                      <p className="flex items-center gap-1.5 font-bold text-ink">{q.quarter_no}쿼터{played && <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-ink">출전</span>}</p>
+                      <p className="text-sm font-bold"><span className="text-ink">{nameOfSquad(q.home_squad_no)} <span className="font-display text-xl">{q.black_score}</span></span> : <span className="text-muted"><span className="font-display text-xl">{q.white_score}</span> {nameOfSquad(q.away_squad_no)}</span></p>
+                    </div>
+                    <p className="text-xs text-muted"><b>{nameOfSquad(q.home_squad_no)}</b> {names('BLACK')}</p>
+                    <p className="text-xs text-muted"><b>{nameOfSquad(q.away_squad_no)}</b> {names('WHITE')}</p>
+                  </Card>
+                )
+              })}
               <PlayTime per={s.per_player} squadNos={squadNos} nameOf={nameOfSquad} />
             </>
           )}
@@ -307,7 +319,7 @@ export function QuartersPage() {
   // ---- 매니저: 입력 ----
   return (
     <Screen>
-      <TopBar title="경기 기록" back={`/events/${id}`} right={three ? undefined : <span className="mr-2 text-sm font-bold"><span className="text-ink">블랙 {total.black}</span> <span className="text-faint">:</span> <span className="text-muted">{total.white} 화이트</span></span>} />
+      <TopBar title="경기 기록" back={`/events/${id}`} right={three ? undefined : <span className="mr-2 text-sm font-bold"><span className="text-ink">블랙 <span className="font-display text-lg">{total.black}</span></span> <span className="text-faint">:</span> <span className="text-muted"><span className="font-display text-lg">{total.white}</span> 화이트</span></span>} />
       <Content>
         <FirstTimeTip id="quarters" />
         <p className="px-1 text-xs text-muted">경기가 끝난 뒤 한 번에 입력해 주세요. 저장 전 내용은 이 기기에 임시로 보관돼요.</p>
@@ -572,7 +584,7 @@ function Stepper({ label, squadNo, value, onChange }: { label: string; squadNo: 
           type="text" inputMode="numeric" pattern="[0-9]*" value={value} aria-label={`${label} 득점`}
           onChange={(e) => { const d = e.target.value.replace(/\D/g, '').slice(-2); onChange(d === '' ? 0 : Math.min(MAX_SCORE, Number(d))) }}  // 두 자리가 찬 뒤 더 치면 앞자리가 밀린다 (13 → 4 입력 → 34)
           onFocus={(e) => e.target.select()}
-          className="w-10 min-w-0 flex-1 bg-transparent text-center text-2xl font-black tabular-nums outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand"
+          className="w-10 min-w-0 flex-1 bg-transparent text-center font-display text-[30px] font-bold tabular-nums outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand"
         />
         <button type="button" aria-label={`${label} 1점 더하기`} onClick={() => onChange(Math.min(MAX_SCORE, value + 1))} className={`size-11 shrink-0 rounded-lg text-lg font-bold ${dark ? 'bg-court-700 text-white' : 'bg-court-100 text-court-800'}`}>+</button>
       </div>
@@ -580,13 +592,17 @@ function Stepper({ label, squadNo, value, onChange }: { label: string; squadNo: 
   )
 }
 
+/** 경기 기록 머리(2팀) — 합계 점수를 숫자체로 크게. 남색 상단 바 바로 아래에 붙는다 (docs/11 규칙 2 · 3) */
 export function ScoreBoard({ black, white, sub }: { black: number; white: number; sub?: string }) {
   return (
-    <div className="flex items-center justify-center gap-4 rounded-2xl bg-bar px-4 py-4 text-bar-ink">
-      <div className="text-center"><p className="text-[11px] text-bar-sub">블랙</p><p className="text-3xl font-black">{black}</p></div>
-      <span className="text-xl text-bar-sub">:</span>
-      <div className="text-center"><p className="text-[11px] text-bar-sub">화이트</p><p className="text-3xl font-black">{white}</p></div>
-      {sub && <p className="ml-2 text-xs text-bar-sub">{sub}</p>}
+    <div className="relative overflow-hidden bg-bar px-4 pb-5 text-bar-ink">
+      <CourtLines className="-right-16 -top-8 w-56" />
+      <div className="relative flex items-end justify-center gap-6">
+        <div className="text-center"><p className="text-xs text-bar-sub">블랙</p><p className="font-display text-[64px] font-bold leading-none">{black}</p></div>
+        <span className="pb-2 font-display text-3xl text-bar-sub">:</span>
+        <div className="text-center"><p className="text-xs text-bar-sub">화이트</p><p className="font-display text-[64px] font-bold leading-none">{white}</p></div>
+      </div>
+      {sub && <p className="relative mt-2 text-center text-xs text-bar-sub">{sub}</p>}
     </div>
   )
 }
@@ -613,16 +629,17 @@ function PlayTime({ per, squadNos, nameOf }: { per: { player_id: number; display
 /** 3팀 결과표 — 팀별 쿼터 · 득실 · 승패 */
 function SquadTable({ squads, quarters }: { squads: SquadTally[]; quarters: number }) {
   return (
-    <div className="rounded-2xl bg-bar px-4 py-3 text-bar-ink">
-      <p className="mb-2 text-xs text-bar-sub">{quarters}쿼터 · 쿼터마다 두 팀</p>
-      <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-4 gap-y-1 text-sm">
+    <div className="relative overflow-hidden bg-bar px-4 pb-5 text-bar-ink">
+      <CourtLines className="-right-16 -top-8 w-56" />
+      <p className="relative mb-2 text-xs text-bar-sub">{quarters}쿼터 · 쿼터마다 두 팀</p>
+      <div className="relative grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-4 gap-y-1.5 text-sm">
         <span className="text-[11px] text-bar-sub">팀</span><span className="text-[11px] text-bar-sub">쿼터</span><span className="text-[11px] text-bar-sub">득 : 실</span><span className="text-[11px] text-bar-sub">승 · 패</span>
         {squads.map((t) => (
           <Fragment key={t.squad_no}>
             <span className="flex items-center gap-1.5 font-bold"><span className={`size-2.5 rounded-full ${squadStyle(t.squad_no).dot}`} aria-hidden="true" />{t.squad_name}</span>
-            <span className="text-center tabular-nums">{t.quarters}</span>
-            <span className="text-center tabular-nums">{t.points_for} : {t.points_against}</span>
-            <span className="text-center tabular-nums">{t.wins} · {t.losses}</span>
+            <span className="text-center font-display text-xl font-semibold tabular-nums">{t.quarters}</span>
+            <span className="text-center font-display text-xl font-semibold tabular-nums">{t.points_for} : {t.points_against}</span>
+            <span className="text-center font-display text-xl font-semibold tabular-nums">{t.wins} · {t.losses}</span>
           </Fragment>
         ))}
       </div>

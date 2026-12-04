@@ -20,7 +20,7 @@ import { useMe } from '../lib/me'
 import { Alert, Avatar, Badge, Button, Card, Field, GradeDot, LoadError, Sheet, Spinner } from '../components/ui'
 import { BottomAction, Content, Screen, TopBar, useFinish, useGoBack } from '../components/layout'
 import { EventTactics } from '../components/tactics'
-import { AdoptedSection } from '../components/adopted'
+import { AdoptedSection, MyTeamCard } from '../components/adopted'
 import { useDebounced } from '../lib/typewriter'
 import { addMinutes, endsNextDay, spanMinutes, weeksUntilUpcoming } from '../lib/event-time'
 
@@ -492,7 +492,10 @@ export function EventDetailPage() {
       <Content>
         {msg && <Alert>{msg}</Alert>}
 
-        {/* 끝난 일정의 매니저 도구는 맨 위로: 경기 후 투표 독려 (경기 기록은 아래 고정 버튼) */}
+        {/* 내 팀이 이 화면의 주인공 — 머리 바로 아래, 배정 설명 · 명단보다 먼저 */}
+        {e.adopted_candidate_id && <MyTeamCard eventId={id} />}
+
+        {/* 끝난 일정의 매니저 도구는 그다음: 경기 후 투표 독려 (경기 기록은 아래 고정 버튼) */}
         {isManager && past && surveyBlock}
 
         {e.adopted_candidate_id ? (

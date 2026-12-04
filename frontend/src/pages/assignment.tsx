@@ -436,7 +436,7 @@ export function RunResultPage() {
         {r.candidates.map((c, i) => (
           <button key={c.id} type="button" role="tab" aria-selected={tab === i} onClick={() => { setTab(i); setPick({}) }} className={`flex min-h-11 flex-col items-center justify-center py-1.5 text-sm font-semibold ${tab === i ? 'border-b-2 border-court-500 text-brand-ink' : 'text-muted'}`}>
             <span>{STRATEGY_LABEL[c.strategy]}{c.is_adopted ? ' ✓' : ''}</span>
-            <span className="text-[11px] font-normal text-muted">실력 차 {c.metrics.skill_spread}</span>
+            <span className="text-[11px] font-normal text-muted">실력 차 <span className="font-display text-sm font-semibold">{c.metrics.skill_spread}</span></span>
           </button>
         ))}
       </div>
@@ -444,8 +444,8 @@ export function RunResultPage() {
        <div role="tabpanel" aria-label={`${STRATEGY_LABEL[cand.strategy]} 배정안`} className="space-y-4">
         {r.warnings.map((w, i) => <Alert key={i} kind="warn">{w}</Alert>)}
         <div className="space-y-1 rounded-xl bg-surface px-3 py-2 text-xs text-muted">
-          <p>한 쿼터 예상 점수 차 <b className="text-ink">{cand.metrics.skill_spread}</b>점 · {three ? '가장 강한 팀과 가장 약한 팀이 붙었을 때' : '두 팀이 붙었을 때'} 한 쿼터에 날 것으로 예상되는 점수 차예요. 0에 가까울수록 고르게 나뉜 거예요.</p>
-          <p>균형 점수 <b className="text-ink">{cand.total_score}</b> · 실력 차 · 포지션 · 같이 뛰고 싶은 사람을 합친 점수예요. 낮을수록 고르게 나뉜 거예요.</p>
+          <p>한 쿼터 예상 점수 차 <b className="font-display text-base text-ink">{cand.metrics.skill_spread}</b>점 · {three ? '가장 강한 팀과 가장 약한 팀이 붙었을 때' : '두 팀이 붙었을 때'} 한 쿼터에 날 것으로 예상되는 점수 차예요. 0에 가까울수록 고르게 나뉜 거예요.</p>
+          <p>균형 점수 <b className="font-display text-base text-ink">{cand.total_score}</b> · 실력 차 · 포지션 · 같이 뛰고 싶은 사람을 합친 점수예요. 낮을수록 고르게 나뉜 거예요.</p>
         </div>
         {cand.metrics.manually_edited && (
           <div className="flex items-center justify-between rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn-ink">
