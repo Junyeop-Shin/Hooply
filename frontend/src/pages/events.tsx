@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, errorMessage as errMsg } from '../api/client'
+import { errorMessage as errMsg } from '../api/client'
 import { eventsApi } from '../api/events'
 import { peerApi } from '../api/peer'
 import { announceShare, shareText } from '../lib/kakao'
@@ -35,7 +35,8 @@ const EMPTY_EVENT = { title: '', event_date: '', start_time: '20:00', end_time: 
 export function EventCreatePage() {
   const { teamId, eventId } = useParams()
   const editId = eventId ? Number(eventId) : null  // /events/:eventId/edit — 같은 폼을 수정에 쓴다
-  const existing = useQuery({ queryKey: ['events', editId], queryFn: () => eventsApi.get(editId!), enabled: editId !== null })
+  // 고치기 폼은 늘 서버에서 새로 받아 채운다 — 기기에 남긴 옛 값으로 채우면 저장할 때 다른 매니저의 수정을 덮어쓴다
+  const existing = useQuery({ queryKey: ['events', editId], queryFn: () => eventsApi.get(editId!), enabled: editId !== null, refetchOnMount: 'always' })
   const id = editId !== null ? (existing.data?.team_id ?? 0) : Number(teamId)
   const nav = useNavigate()
   const finish = useFinish()
@@ -48,7 +49,7 @@ export function EventCreatePage() {
   // 그 길이를 기억해 이후 시작 변경에도 유지한다 (3시간짜리 모임이 2시간으로 줄어들지 않게)
   const [durationMin, setDurationMin] = useState(DEFAULT_DURATION_MIN)
   useEffect(() => {
-    if (!existing.data || prefilled) return
+    if (!existing.data || existing.isFetching || prefilled) return
     const e = existing.data
     const dl = e.rsvp_deadline ? new Date(e.rsvp_deadline) : null
     const pad = (n: number) => String(n).padStart(2, '0')
@@ -60,7 +61,7 @@ export function EventCreatePage() {
     const span = spanMinutes(e.start_time?.slice(0, 5) ?? '', e.end_time?.slice(0, 5) ?? '')
     if (span !== null) setDurationMin(span)  // 고치는 일정의 길이를 기억한다 (자정을 넘는 일정도)
     setPrefilled(true)
-  }, [existing.data, prefilled])
+  }, [existing.data, existing.isFetching, prefilled])
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((prev) => ({ ...prev, [k]: e.target.value }))
   const setStart = (e: { target: { value: string } }) => {
     const v = e.target.value
@@ -127,10 +128,10 @@ export function EventCreatePage() {
   const createWeeks = async () => {
     const first = await eventsApi.create(id, payload())
     for (let k = 1; k < weeks; k++) {
-      // 중간에 실패하면 이미 만든 일정은 남는다 — 몇 개를 만들었는지 알려 준다
+      // 중간에 실패하면 이미 만든 일정은 남는다 — 오류로 폼에 머물면 다시 눌러 1주차부터 또 만들므로, 첫 일정 화면으로 가며 알린다
       try { await eventsApi.create(id, shifted(k)) } catch (e) {
-        qc.invalidateQueries({ queryKey: ['events', 'team', id] })
-        throw new ApiError(0, { code: 'PARTIAL', message: `${k}주치는 만들었는데 ${k + 1}주째부터 못 만들었어요. ${errMsg(e, '')}`.trim(), details: [] })
+        toast(`${k}주치는 만들었는데 ${k + 1}주째부터 못 만들었어요. 남은 주는 따로 만들어 주세요. ${errMsg(e, '')}`.trim(), 'error')
+        break
       }
     }
     return first
@@ -439,7 +440,8 @@ export function EventDetailPage() {
                     a={a}
                     isMe={a.player.id === att.data?.my_player_id}
                     onEdit={() => setSheet(a)}
-                    onRemove={async () => { if (await confirm({ title: `${a.player.display_name}님의 참석을 취소할까요?`, body: '게스트 기록은 남아서 다음에 다시 불러올 수 있어요.', confirmLabel: '참석 취소', danger: true })) removeGuest.mutate(a.player.id) }}
+                    // 응답 마감 · 확정 뒤 게스트 참석 취소는 매니저만 (서버도 422 로 막는다) — 확정한 팀이 매니저 모르게 바뀌지 않게
+                    onRemove={!isManager && !e.rsvp_open ? undefined : async () => { if (await confirm({ title: `${a.player.display_name}님의 참석을 취소할까요?`, body: '게스트 기록은 남아서 다음에 다시 불러올 수 있어요.', confirmLabel: '참석 취소', danger: true })) removeGuest.mutate(a.player.id) }}
                     onSetStatus={isManager && a.player.kind === 'MEMBER' ? (status) => setAtt.mutate({ pid: a.player.id, status }) : undefined}
                     showGrade={isManager}
                   />
@@ -592,7 +594,7 @@ function SurveyProgressCard({ eventId, responded, total, onMsg }: { eventId: num
   )
 }
 
-function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade }: { a: AttendanceView; isMe: boolean; onEdit: () => void; onRemove: () => void; onSetStatus?: (s: 'ATTEND' | 'ABSENT') => void; showGrade: boolean }) {
+function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade }: { a: AttendanceView; isMe: boolean; onEdit: () => void; onRemove?: () => void; onSetStatus?: (s: 'ATTEND' | 'ABSENT') => void; showGrade: boolean }) {
   const p = a.player
   const guest = p.kind === 'GUEST'
   return (
@@ -618,7 +620,7 @@ function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade }: { a:
           <button onClick={onEdit} aria-label={`${p.display_name} 고치기`} className="flex min-h-11 min-w-11 items-center justify-center px-1">
             <span className="rounded-lg border border-line px-2 py-1 text-[11px] font-semibold text-ink-2">고치기</span>
           </button>
-          <button onClick={onRemove} aria-label={`${p.display_name} 참석 취소`} className="flex min-h-11 min-w-11 items-center justify-center px-1 text-[11px] font-semibold text-danger-ink">참석 취소</button>
+          {onRemove && <button onClick={onRemove} aria-label={`${p.display_name} 참석 취소`} className="flex min-h-11 min-w-11 items-center justify-center px-1 text-[11px] font-semibold text-danger-ink">참석 취소</button>}
         </div>
       ) : onSetStatus ? (
         <button onClick={() => onSetStatus(a.status === 'ATTEND' ? 'ABSENT' : 'ATTEND')} className="-my-1 -mr-1 flex min-h-11 shrink-0 items-center px-1">

@@ -23,6 +23,15 @@ export function clearSavedCache() {
   try { localStorage.removeItem(SAVED_CACHE_KEY) } catch { /* 저장소 없음 */ }
 }
 
+let dropped = false
+/** 화면이 오류로 멈췄을 때(ErrorBoundary) — 남긴 값을 지우고 이 탭에서는 다시 남기지 않는다.
+ *  응답 모양이 바뀐 배포 뒤 옛 값으로 그리다 멈추면, 새로고침해도 같은 옛 값이 먼저 나와 최대 일주일 갇혔다.
+ *  떠날 때 남기기(pagehide)가 지운 값을 되살리지 않게 저장도 멈춘다. */
+export function dropSavedCache() {
+  dropped = true
+  clearSavedCache()
+}
+
 /** 기기에 남은 값을 캐시에 넣는다. 로그인 상태일 때만, 앱이 그리기 전에 부른다 */
 export function restoreSavedCache(qc: QueryClient, now = Date.now()) {
   try {
@@ -40,6 +49,7 @@ export function startSavingCache(qc: QueryClient, loggedIn: () => boolean) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const save = () => {
     timer = undefined
+    if (dropped) return
     if (!loggedIn()) { clearSavedCache(); return }
     try {
       const raw = JSON.stringify({ state: dehydrate(qc, { shouldDehydrateQuery: shouldSave }) })

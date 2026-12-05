@@ -61,7 +61,10 @@ export function PlayEditorPage() {
   const { teamId: tid = '', playId: pidParam } = useParams()
   const teamId = Number(tid)
   const playId = pidParam ? Number(pidParam) : null
-  const existing = useQuery({ queryKey: ['tactics', 'team-play', teamId, playId], queryFn: () => teamPlaysApi.get(teamId, playId!), enabled: playId !== null, retry: false })
+  // 고치기는 늘 서버에서 새로 받은 전술로 시작한다 — 전술은 다시 받지 않는 값이라, 남이 고친 뒤 옛 값으로 열어 저장하면 덮어썼다
+  const existing = useQuery({ queryKey: ['tactics', 'team-play', teamId, playId], queryFn: () => teamPlaysApi.get(teamId, playId!), enabled: playId !== null, retry: false, refetchOnMount: 'always' })
+  const [fresh, setFresh] = useState(playId === null)  // 한 번 새로 받았으면 그 뒤 다시 받아도 편집기를 내리지 않는다
+  useEffect(() => { if (!fresh && existing.isSuccess && !existing.isFetching) setFresh(true) }, [fresh, existing.isSuccess, existing.isFetching])
   const me = useMe()  // 초안 키에 사용자 번호를 넣는다 — 같은 기기의 다른 계정과 섞이지 않게
   if (existing.data && !existing.data.can_edit) {
     return (
@@ -71,11 +74,11 @@ export function PlayEditorPage() {
       </Screen>
     )
   }
-  if (playId !== null && !existing.data) {
+  if (playId !== null && (!existing.data || (!fresh && !existing.isError))) {
     return (
       <Screen>
         <TopBar title="전술 고치기" back={`/teams/${teamId}`} />
-        {existing.isLoading ? <Spinner page /> : <Content><LoadError message={errorMessage(existing.error, '전술을 불러오지 못했어요.')} onRetry={() => existing.refetch()} retrying={existing.isFetching} /></Content>}
+        {existing.isFetching ? <Spinner page /> : <Content><LoadError message={errorMessage(existing.error, '전술을 불러오지 못했어요.')} onRetry={() => existing.refetch()} retrying={existing.isFetching} /></Content>}
       </Screen>
     )
   }

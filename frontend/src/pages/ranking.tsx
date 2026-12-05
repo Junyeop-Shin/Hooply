@@ -31,8 +31,9 @@ export function RankingPage() {
   const id = Number(teamId)
   const goBack = useGoBack()
   const qc = useQueryClient()
-  const players = useQuery({ queryKey: ['team', id, 'players', 'skill'], queryFn: () => teamsApi.players(id, 'skill') })
-  const latest = useQuery({ queryKey: ['team', id, 'ranking'], queryFn: () => rankingsApi.latest(id), retry: false })
+  // 정렬은 늘 서버에서 새로 받은 값으로 시작한다 — 기기에 남긴 옛 순서로 시작해 저장하면 다른 매니저의 정렬을 덮어쓴다
+  const players = useQuery({ queryKey: ['team', id, 'players', 'skill'], queryFn: () => teamsApi.players(id, 'skill'), refetchOnMount: 'always' })
+  const latest = useQuery({ queryKey: ['team', id, 'ranking'], queryFn: () => rankingsApi.latest(id), retry: false, refetchOnMount: 'always' })
   const history = useQuery({ queryKey: ['team', id, 'ranking', 'history'], queryFn: () => rankingsApi.history(id), retry: false })
   const [order, setOrder] = useState<PlayerCard[] | null>(null)
   const [unranked, setUnranked] = useState<PlayerCard[]>([])  // 지난 정렬 뒤에 들어온 사람 — 넣기 전까지 저장하지 않는다
@@ -43,10 +44,10 @@ export function RankingPage() {
 
   // 초기 순서: 활성 정렬이 있으면 그 순서(+ 새로 들어온 사람은 따로), 없으면 실력순
   useEffect(() => {
-    if (order || !players.data || latest.isLoading) return
+    if (order || !players.data || players.isFetching || latest.isLoading || latest.isFetching) return
     const split = splitByVersion(players.data.items, latest.data)
     setOrder(split.order); setUnranked(split.unranked)
-  }, [players.data, latest.data, latest.isLoading, order])
+  }, [players.data, players.isFetching, latest.data, latest.isLoading, latest.isFetching, order])
 
   const save = useMutation({
     mutationFn: () => rankingsApi.create(id, order!.map((p) => p.id)),

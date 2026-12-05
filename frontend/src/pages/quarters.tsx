@@ -442,7 +442,7 @@ export function QuartersPage() {
         {saved.isError && <div className="mb-2"><LoadError message="저장된 기록을 다시 확인하지 못했어요. 다시 불러온 뒤 저장할 수 있어요." onRetry={() => saved.refetch()} retrying={saved.isFetching} /></div>}
         {conflict ? <p className="mb-2 px-1 text-xs text-warn-ink">다른 기기에서 기록이 바뀌어 저장할 수 없어요. 위에서 다시 불러와 주세요.</p>
           : invalid.length > 0 && <p className="mb-2 px-1 text-xs text-muted">쿼터마다 팀별로 5명씩 골라야 저장할 수 있어요.</p>}
-        <Button full loading={save.isPending} disabled={invalid.length > 0 || quarters.length === 0 || !saved.isSuccess || conflict} onClick={() => save.mutate()}>
+        <Button full loading={save.isPending} disabled={invalid.length > 0 || quarters.length === 0 || !saved.isSuccess || saved.isFetching || conflict} onClick={() => save.mutate()}>
           {quarters.length}쿼터 {saved.data && saved.data.summary.quarter_count > 0 ? '고쳐서 저장' : '저장'}
         </Button>
       </BottomAction>

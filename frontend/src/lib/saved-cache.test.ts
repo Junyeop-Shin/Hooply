@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
-import { BOOT_AT, SAVED_CACHE_KEY, restoreSavedCache, savedViewState, startSavingCache } from './saved-cache'
+import { BOOT_AT, SAVED_CACHE_KEY, dropSavedCache, restoreSavedCache, savedViewState, startSavingCache } from './saved-cache'
 
 const DAY = 24 * 60 * 60_000
 
@@ -74,5 +74,20 @@ describe('기기에 남긴 화면 (docs/10 C-9)', () => {
     qc.setQueryData(['events', 9], { id: 9, fresh: true })
     expect(savedViewState(qc)).toBe('none')
     off()
+  })
+
+  // 저장을 멈추는 상태가 남으므로 맨 끝에 둔다
+  it('화면이 오류로 멈추면 남긴 값을 지우고, 떠날 때도 다시 남기지 않는다', () => {
+    vi.useFakeTimers()
+    const a = new QueryClient()
+    const stop = startSavingCache(a, () => true)
+    a.setQueryData(['me'], { id: 1 })
+    vi.advanceTimersByTime(1100)
+    expect(localStorage.getItem(SAVED_CACHE_KEY)).not.toBeNull()
+    a.setQueryData(['me'], { id: 2 })
+    dropSavedCache()
+    window.dispatchEvent(new Event('pagehide'))  // 새로고침 버튼
+    stop()
+    expect(localStorage.getItem(SAVED_CACHE_KEY)).toBeNull()
   })
 })

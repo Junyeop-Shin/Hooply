@@ -3,6 +3,7 @@
  * React 는 클래스 컴포넌트로만 오류 경계를 만들 수 있다.
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { dropSavedCache } from '../lib/saved-cache'
 import { isChunkLoadError } from '../lib/stale-chunk'
 
 interface State { error: Error | null }
@@ -16,6 +17,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('화면을 그리다 오류가 났어요', error, info.componentStack)
+    dropSavedCache()  // 기기에 남긴 옛 값 때문일 수 있다 — 새로고침하면 서버에서 새로 받게
   }
 
   render() {
