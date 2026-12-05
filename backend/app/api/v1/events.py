@@ -252,14 +252,15 @@ def register_event_guest(db: DB, me: EventMember, user: CurrentUser, event: Anno
 
 @router.patch(
     "/events/{event_id}/guests/{player_id}", response_model=AttendanceView,
-    responses=errors(_403="FORBIDDEN_NOT_OWNER"), summary="회차 게스트 수정",
+    responses=errors(_403="FORBIDDEN_NOT_OWNER", _422="RSVP_CLOSED"), summary="회차 게스트 수정",
 )
 def update_event_guest(db: DB, me: EventMember, user: CurrentUser, event: Annotated[Event, Depends(get_event_or_404)], player_id: int, body: EventGuestUpdate):
     """회차에 등록된 게스트의 이름·등급·포지션·묶기 요청·참석 상태를 수정한다.
 
     - **권한:** 등록자 본인 또는 팀 매니저 또는 ADMIN (스펙 FR-10a). 아니면 `403 FORBIDDEN_NOT_OWNER`.
     - **처리:** 보낸 필드만 반영한다. `team_lock_request`는 원래 등록자 기준으로 대상을 잡는다.
-    - **오류:** `403 FORBIDDEN_NOT_OWNER`, `404 NOT_FOUND` — 이 회차에 없는 게스트.
+    - **오류:** `403 FORBIDDEN_NOT_OWNER`, `404 NOT_FOUND` — 이 회차에 없는 게스트,
+      `422 RSVP_CLOSED` — 응답 마감 · 확정 뒤 매니저가 아닌 사람이 참석 상태를 바꿈.
     - **상태:** `구현됨`.
     - **설계서:** 스펙 3 · 5 · 7절.
     """
@@ -269,7 +270,7 @@ def update_event_guest(db: DB, me: EventMember, user: CurrentUser, event: Annota
 
 @router.delete(
     "/events/{event_id}/guests/{player_id}", status_code=204,
-    responses=errors(_403="FORBIDDEN_NOT_OWNER"), summary="회차 게스트 삭제 (불참 처리)",
+    responses=errors(_403="FORBIDDEN_NOT_OWNER", _422="RSVP_CLOSED"), summary="회차 게스트 삭제 (불참 처리)",
 )
 def remove_event_guest(db: DB, me: EventMember, user: CurrentUser, event: Annotated[Event, Depends(get_event_or_404)], player_id: int):
     """이 회차의 게스트 참석을 취소한다. `event_attendances` 행만 지우고 게스트 레코드는 남긴다.
@@ -277,7 +278,7 @@ def remove_event_guest(db: DB, me: EventMember, user: CurrentUser, event: Annota
     - **권한:** 등록자 본인 또는 팀 매니저 또는 ADMIN.
     - **처리:** 참석 행 삭제. `players` 원본은 다음 방문 때 재사용(FR-12). 이미 배정이 실행된 뒤라면
       배정 결과는 그대로 두고 프론트가 "재배정" 버튼을 보인다 (스펙 7절).
-    - **오류:** `403 FORBIDDEN_NOT_OWNER`, `404 NOT_FOUND`.
+    - **오류:** `403 FORBIDDEN_NOT_OWNER`, `404 NOT_FOUND`, `422 RSVP_CLOSED` — 응답 마감 · 확정 뒤 매니저가 아닌 사람.
     - **상태:** `구현됨`.
     - **설계서:** 스펙 5 · 7절, 5.4절 노쇼 / 당일 인원 변동.
     """

@@ -294,6 +294,9 @@ def merge(db: Session, guest: Player, into_player_id: int) -> Player:
     lock_team_stats(db, guest.team_id)  # 쓰기 전에 (잠금 순서)
     guest.merged_into_player_id = target.id
     guest.status = PlayerStatus.LEFT
+    from app.services import event_service  # 순환 import 방지
+
+    event_service.withdraw_from_upcoming(db, guest, into=target)
     db.add(
         SkillRatingHistory(
             player_id=target.id, source=RatingSource.MERGE, ref_type="players", ref_id=guest.id,

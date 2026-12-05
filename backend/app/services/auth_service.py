@@ -312,8 +312,11 @@ def delete_account(db: Session, user: User) -> None:
         if others is not None and other_mgr is None:
             raise errors.CannotDemoteLastManager(f"'{p.team.name}' 팀의 유일한 매니저예요. 다른 팀원에게 매니저를 넘긴 뒤 탈퇴해 주세요.")
     now = datetime.now(UTC)
+    from app.services import event_service
+
     for p in players:
         p.status = PlayerStatus.LEFT
+        event_service.withdraw_from_upcoming(db, p)
         team = p.team
         if team.owner_user_id == user.id:
             heir = db.scalar(

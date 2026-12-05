@@ -245,7 +245,7 @@ Table of Contents
 | FR-07 | 팀장은 매니저 권한을 부여·회수하고 팀장을 다른 팀원에게 넘길 수 있다. 매니저는 팀원을 제외하고 스스로 매니저를 그만둘 수 있다. 매니저를 제외하는 것은 팀장만 할 수 있고, 팀장은 누구도 제외할 수 없다(`403 FORBIDDEN_NOT_OWNER`) | OWNER, MANAGER | F3 | S-08 | `PATCH /teams/{id}/players/{pid}/role`, `DELETE /teams/{id}/players/{pid}`, `POST /teams/{id}:transfer-owner` |
 | FR-08 | 매니저는 일정을 등록·수정·취소하고 응답을 미리 마감할 수 있다. 미리 마감한 응답은 팀 확정 전 · 마감 시각 전이면 다시 받을 수 있고, 마감을 앞으로 늦춰도 다시 열린다 | MANAGER | F4 | S-09, S-10 | `POST/PATCH/DELETE /events…`, `POST /events/{id}/rsvp:close` · `:reopen` |
 | FR-09 | 플레이어는 마감 전까지 참석/불참을 바꿀 수 있다. 마감 · 확정 뒤에는 매니저만 바꾼다. 마감을 정하지 않았어도 일정이 끝나면(종료 시각, 없으면 그날 23:59) 응답이 닫힌다(매니저 대리 변경은 계속 된다). 응답을 받는 다음 일정은 홈 카드에서 바로 참석 · 불참을 고른다 | PLAYER | F4 | S-04, S-10 | `PUT /events/{id}/attendance` |
-| FR-10 | 팀원 누구나 게스트를 이름으로 등록해 회차 참석자에 추가한다. 응답 마감 뒤에는 매니저만(경기 기록 전이면 확정 뒤에도) | PLAYER | F13 | S-10, S-11 | `POST /events/{id}/guests` |
+| FR-10 | 팀원 누구나 게스트를 이름으로 등록해 회차 참석자에 추가한다. 응답 마감 뒤에는 추가 · 취소 모두 매니저만(경기 기록 전이면 확정 뒤에도) | PLAYER | F13 | S-10, S-11 | `POST /events/{id}/guests` |
 | FR-11 | 게스트 등록 시 등급(1~5)·키·포지션을 지정할 수 있고 미지정 시 클럽 평균. 등급은 게스트 기록(`players.guest_grade`) 하나에 두고, 다시 부르며 정보를 바꾸는 것은 등록한 사람 · 매니저만 | PLAYER | F13 | S-11 | 같은 API |
 | FR-12 | 동명이인 게스트는 기존 레코드 재사용 여부를 확인한다 | SYSTEM | F13 | S-11 | 200 `similar[]` 응답 |
 | FR-13 | 게스트가 가입하면 기록을 병합·되돌릴 수 있다. 이름이 달라도 매니저가 이어 줄 수 있고, 이름만 같은 다른 사람은 "다른 사람" 으로 숨긴다 | MANAGER | F13 | S-08 | `POST /players/{id}:merge`, `:unmerge`, `GET /teams/{id}/guests/merged`, `POST …/merge-candidates:dismiss` |
@@ -279,7 +279,7 @@ Table of Contents
 | FR-64 | 확정 뒤 참석으로 바뀐 사람은 "아직 팀이 없는 사람"으로 떠서 매니저가 추천 팀에 넣고(다른 사람의 팀은 그대로, 묶기 · 갈라놓기 · 미리 배치를 지킴), 불참으로 바뀐 사람은 자동으로 빠진다. 경기 기록 전까지 | MANAGER | F7 | S-10, S-14 | `POST /events/{id}/assignment/adopted:add` |
 | FR-65 | 게스트 이름을 치면 팀에 왔던 게스트가 앞글자 일치(자모 단위)로 최근 온 순 자동완성된다 | PLAYER | F13 | S-11 | `GET /events/{id}/guests/suggest?q=` |
 | FR-66 | 매니저는 응답을 받는 일정을 카카오톡으로 알린다 — 일시 · 장소 · 참석/미응답 인원과 일정 주소. 미응답 팀원이 10명 이하면 이름을 모두 적고(아직 아무도 응답하지 않았으면 적지 않는다), 본문은 카카오톡 상한 200자를 넘지 않는다 | MANAGER | F4, F19 | S-10 | — (화면이 받은 값으로 문구를 만든다) |
-| FR-67 | 매니저는 일정에 정원(1~100, 선택)을 정할 수 있다. 차면 본인 "참석" 은 대기가 되고 순번이 보인다. 참석자가 빠지면(불참 · 응답 취소 · 게스트 취소) 먼저 대기한 사람부터, 정원을 늘리거나 없애면 빈자리만큼 참석으로 올라간다. 대기 중에 참석을 다시 눌러도 순번을 잃지 않는다. 팀원이 부른 게스트도 정원을 지키고, 매니저 대리 등록은 넘길 수 있다 | MANAGER, PLAYER | F4 | S-04, S-09, S-10 | `POST/PATCH /events…` `capacity`, `PUT /events/{id}/attendance` → `WAITLIST` |
+| FR-67 | 매니저는 일정에 정원(1~100, 선택)을 정할 수 있다. 차면 본인 "참석" 은 대기가 되고 순번이 보인다. 참석자가 빠지면(불참 · 응답 취소 · 게스트 취소 · 팀을 나가거나 제외됨) 먼저 대기한 사람부터(일정이 끝난 뒤에는 올리지 않는다), 정원을 늘리거나 없애면 빈자리만큼 참석으로 올라간다. 대기 중에 참석을 다시 눌러도 순번을 잃지 않는다. 팀원이 부른 게스트도 정원을 지키고, 매니저 대리 등록은 넘길 수 있다 | MANAGER, PLAYER | F4 | S-04, S-09, S-10 | `POST/PATCH /events…` `capacity`, `PUT /events/{id}/attendance` → `WAITLIST` |
 | FR-68 | 로그인한 사용자의 마지막 접속 시각을 10분 단위로 남기고, 매니저는 팀원 관리 화면에서 본다(도움말에 밝힌다) | SYSTEM, MANAGER | F3 | S-08 | `GET /teams/{id}/players` `last_seen_at` (매니저 뷰) |
 
 ### 전술 · AI 요구사항 (FR-38~61, 정본 `docs/07-AI전술-요구사항.md`)
@@ -1213,7 +1213,7 @@ MVP에서는 **카카오 먼저** 만드는 편이 낫습니다. 이메일 경�
 | 1 | 서비스명 · 목적 · 페인포인트 · 액터 · 기능 요구사항 | ✅ HOOPLY, `docs/01` |
 | 2 | 화면 설계 · ERD · API 명세 · 배정 알고리즘 검증 | ✅ `docs/02` · `03` · `04`, 시뮬레이션(`scripts/simulate_rating.py`) |
 | 3 | 애플리케이션 개발 (9.8절 순서) | ✅ 운영 중 — https://hooply-green.vercel.app |
-| 4 | 테스트 · 디버깅 | ✅ pytest 292개 · Vitest 178개 · Playwright 23개(한 DB 를 같이 쓰므로 차례로), GitHub Actions |
+| 4 | 테스트 · 디버깅 | ✅ pytest 297개 · Vitest 179개 · Playwright 23개(한 DB 를 같이 쓰므로 차례로), GitHub Actions |
 | 5 | AI 설명 · 전술 (14장) | ✅ `docs/07` v1.9, AI 검증 `docs/eval_result.md` |
 | 6 | 데모 · 포트폴리오 | ✅ `docs/05` 데모 시나리오, 데모 데이터 매주 자동 갱신 |
 

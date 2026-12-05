@@ -336,6 +336,9 @@ def leave_team(db: Session, team: Team, me: Player) -> None:
         if heir is not None and team.owner_user_id == me.user_id:
             team.owner_user_id = heir.user_id
     me.status = PlayerStatus.LEFT
+    from app.services import event_service  # 순환 import 방지
+
+    event_service.withdraw_from_upcoming(db, me)
     user = db.get(User, me.user_id) if me.user_id else None
     if user is not None and user.primary_team_id == team.id:
         user.primary_team_id = None

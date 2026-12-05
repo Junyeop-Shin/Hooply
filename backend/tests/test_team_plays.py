@@ -273,6 +273,8 @@ def test_tactic_comments(client, club, signup):
 
     assert client.post(url, json={"body": "   "}, headers=a).status_code == 400
     assert client.post(f"{API}/teams/{tid}/tactics/preset:nope/comments", json={"body": "?"}, headers=a).status_code == 404
+    for bad in ("team:99999999999", "team:%C2%B2"):  # int4 를 넘는 수 · 숫자 기호(²) → 500 이 아니라 없는 전술
+        assert client.get(f"{API}/teams/{tid}/tactics/{bad}/comments", headers=a).status_code == 404, bad
     outsider = signup("out@x.com")
     assert client.get(url, headers=outsider).status_code == 403
     assert client.delete(f"{API}/teams/{tid}/tactic-comments/{c['id']}", headers=b).status_code == 403

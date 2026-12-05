@@ -400,6 +400,36 @@ def _apply_status(db: Session, event: Event, row: EventAttendance, status: Atten
         promote_waitlist(db, event)
 
 
+def withdraw_from_upcoming(db: Session, player: Player, *, into: Player | None = None) -> None:
+    """팀을 나간 · 제외된 · 탈퇴한 · 병합된 참가자의 다가오는 일정 참석을 정리한다. flush 까지 — commit 은 호출자.
+
+    참석 · 대기를 불참으로 바꿔 정원 자리를 내주고(대기 1번이 올라온다) 확정 팀에서도 뺀다 — 그대로 두면 팀에 없는 사람이
+    정원을 차지하고 팀 배정에 들어갔다. 끝난 일정과 쿼터 기록이 있는 일정은 그날 기록이라 건드리지 않는다.
+    `into` (게스트 → 회원 병합): 회원이 그 일정에 아직 응답하지 않았으면(미응답) 게스트의 응답을 회원에게 넘긴다 — 가입했다고 자리를 잃지 않게.
+    확정 팀에서는 빠지므로 매니저가 "아직 팀이 없는 사람" 에서 다시 넣는다(FR-64).
+    """
+    rows = db.execute(
+        select(EventAttendance, Event).join(Event, Event.id == EventAttendance.event_id).where(
+            EventAttendance.player_id == player.id,
+            EventAttendance.status.in_((AttendanceStatus.ATTEND, AttendanceStatus.WAITLIST)),
+            Event.status.in_((EventStatus.OPEN, EventStatus.CLOSED)),
+        )
+    ).all()
+    for row, event in rows:
+        if has_ended(event) or assignment_service.is_locked(db, event.id):
+            continue
+        mine = _get_row(db, event.id, into.id) if into is not None else None
+        if into is not None and (mine is None or mine.status == AttendanceStatus.PENDING):
+            if mine is not None:
+                db.delete(mine)  # 미응답 행 — 게스트로 해 둔 응답이 대신한다
+                db.flush()
+            row.player_id = into.id
+            db.flush()
+            _drop_from_adopted(db, event, player.id)
+            continue
+        _apply_status(db, event, row, AttendanceStatus.ABSENT, over_capacity=False)
+
+
 def _lock_event(db: Session, event: Event) -> None:
     """정원 계산을 일정마다 차례로 — 두 사람이 마지막 한 자리에 동시에 참석해 정원을 넘지 않게."""
     db.execute(select(Event.id).where(Event.id == event.id).with_for_update())
@@ -420,7 +450,12 @@ def _is_full(db: Session, event: Event) -> bool:
 
 
 def promote_waitlist(db: Session, event: Event) -> None:
-    """빈자리만큼 먼저 대기한 사람(응답 시각 순)부터 참석으로 올린다. 정원이 없으면 대기 전원. flush 까지."""
+    """빈자리만큼 먼저 대기한 사람(응답 시각 순)부터 참석으로 올린다. 정원이 없으면 대기 전원. flush 까지.
+
+    끝난 · 취소된 일정은 올리지 않는다 — 경기 뒤 노쇼를 불참으로 바꾸면 오지 않은 대기자가 참석이 돼 투표 자격까지 생겼다.
+    """
+    if event.status in (EventStatus.DONE, EventStatus.CANCELED) or has_ended(event):
+        return
     _lock_event(db, event)
     stmt = (
         select(EventAttendance)
@@ -647,9 +682,17 @@ def my_presets(db: Session, team_id: int, by: User) -> list[GuestInvitePreset]:
     )
 
 
+def _require_rsvp_open_or_manager(db: Session, event: Event, by: User) -> None:
+    """응답 마감 · 팀 확정 뒤 참석 변경은 매니저만 — 게스트 추가와 같은 규칙 (확정한 팀이 매니저 모르게 바뀌지 않게)."""
+    if not rsvp_open(event) and not guest_service.is_manager(db, by, event.team_id):
+        raise errors.RsvpClosed("응답이 마감돼서 매니저만 게스트 참석을 바꿀 수 있어요. 매니저에게 알려 주세요.")
+
+
 def update_event_guest(db: Session, event: Event, me: Player, by: User, guest: Player, body: EventGuestUpdate) -> AttendanceView:
     if not guest_service.can_manage_guest(db, by, guest):
         raise errors.ForbiddenNotOwner()
+    if body.status is not None:
+        _require_rsvp_open_or_manager(db, event, by)
     row = _get_row(db, event.id, guest.id)
     if row is None:
         raise errors.NotFound("이 일정에 등록하지 않은 게스트예요.")
@@ -677,6 +720,7 @@ def remove_event_guest(db: Session, event: Event, by: User, guest: Player) -> No
     """참석 행만 지운다 (불참 처리). players 원본은 남겨 다음 방문 때 재사용 (FR-12)."""
     if not guest_service.can_manage_guest(db, by, guest):
         raise errors.ForbiddenNotOwner()
+    _require_rsvp_open_or_manager(db, event, by)
     row = _get_row(db, event.id, guest.id)
     if row is None:
         raise errors.NotFound("이 일정에 등록하지 않은 게스트예요.")

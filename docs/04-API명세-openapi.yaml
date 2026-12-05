@@ -1566,6 +1566,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: RSVP_CLOSED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       summary: 회차 게스트 삭제 (불참 처리)
       tags:
@@ -1586,6 +1592,12 @@ paths:
           description: 성공
         '403':
           description: FORBIDDEN_NOT_OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: RSVP_CLOSED
           content:
             application/json:
               schema:

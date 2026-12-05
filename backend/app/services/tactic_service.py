@@ -85,7 +85,8 @@ def find_play(db: Session, team_id: int, key: str) -> Play | None:
     """"preset:high_pnr" · "high_pnr" → 프리셋, "team:12" · "team_12" → 그 팀이 만든 전술 (다른 팀 것이면 None)."""
     if key.startswith((TEAM_KEY_PREFIX, "team_")):
         raw = key.removeprefix(TEAM_KEY_PREFIX).removeprefix("team_")
-        tp = db.get(TeamPlay, int(raw)) if raw.isdigit() else None
+        ok = raw.isascii() and raw.isdigit() and int(raw) < 2**31  # '²' 같은 숫자 기호 · int4 넘는 수는 500 이 아니라 없는 전술로
+        tp = db.get(TeamPlay, int(raw)) if ok else None
         return team_play_to_play(tp) if tp is not None and tp.team_id == team_id else None
     return get_play(key)
 

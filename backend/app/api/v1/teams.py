@@ -36,7 +36,7 @@ from app.schemas.team import (
     TeamJoinRequest,
     TeamUpdate,
 )
-from app.services import player_service, survey_service, team_service
+from app.services import event_service, player_service, survey_service, team_service
 
 router = APIRouter(tags=["팀 · 참가자"])
 
@@ -372,5 +372,6 @@ def remove_player(db: DB, me: TeamManager, user: CurrentUser, team: Annotated[Te
         if other is None:
             raise E.CannotDemoteLastManager("팀에 매니저가 한 명은 남아 있어야 해요. 먼저 다른 팀원에게 매니저 권한을 넘겨 주세요.")
     target.status = PlayerStatus.REMOVED
+    event_service.withdraw_from_upcoming(db, target)
     team_service.refresh_team_status(db, team)
     db.commit()
