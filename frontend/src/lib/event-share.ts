@@ -2,7 +2,7 @@
  * 일정 알리기 문구 (docs/10 F-1, FR-66) — 매니저가 응답을 받는 일정을 카카오톡 단톡방에 보낸다.
  * 화면이 이미 받은 값으로 만든다: 누르는 순간 공유 창이 떠야 하는데, 서버를 한 번 더 부르면 그 사이 브라우저가 창을 막을 수 있다.
  */
-import type { EventView } from '../api/types'
+import type { EventView, QuarterSummary } from '../api/types'
 import { fmtDeadline, fmtEvent } from './format'
 
 /** 카카오톡 텍스트 메시지의 본문 상한 */
@@ -46,3 +46,16 @@ export const sharesNames = (text: string) => text.includes(NAMES_LABEL)
 
 /** 받은 사람이 눌러 들어올 일정 주소 (로그인이 풀려 있으면 로그인 뒤 이 주소로 돌아온다) */
 export const eventShareUrl = (eventId: number) => `${window.location.origin}/events/${eventId}`
+
+/**
+ * 경기 결과 보내기 — "[HOOPLY] 제목 · 11/29 (일) 경기 결과 / 블랙 34 : 28 화이트 / 8쿼터 · 블랙 5승 · 화이트 3승".
+ * 3팀이면 팀마다 한 줄(승패 · 득실). 실력 수치는 싣지 않는다 — 점수는 누구나 보는 기록이다
+ */
+export function resultShareText(e: EventView, s: QuarterSummary): string {
+  const head = `[HOOPLY] ${e.title ? `${e.title} · ` : ''}${fmtEvent(e)} 경기 결과`
+  const lines = (s.team_count ?? 2) === 3
+    ? [`${s.quarter_count}쿼터`, ...s.squads.map((t) => `${t.squad_name} ${t.wins}승 ${t.losses}패 · ${t.points_for} : ${t.points_against}`)]
+    : [`블랙 ${s.black_total} : ${s.white_total} 화이트`, `${s.quarter_count}쿼터 · 블랙 ${s.black_wins}승 · 화이트 ${s.white_wins}승`]
+  const text = [head, ...lines].join('\n')
+  return text.length <= SHARE_TEXT_MAX ? text : `${text.slice(0, SHARE_TEXT_MAX - 1)}…`
+}

@@ -7,7 +7,9 @@
  *   별도의 명단 요약 섹션은 두지 않는다 — 확정 배정은 일정 화면에서 보고, 여기서는 체크 칸 자체가 명단이다.
  * - 출전 명단은 확정 배정을 기본값으로 삼되 그날 실제로 온 사람에 맞춰 고칠 수 있다 (2.5절 "인원이 매번 가변").
  *   어느 쿼터에 이미 체크된 사람은 그 사이드 명단에서 자동으로 유지된다 — 옮겨도 지난 쿼터 기록이 깨지지 않는다.
- * - "+ 쿼터 추가" 는 직전 쿼터의 라인업을 복사한다 (로테이션 1~2명만 바꾸면 되도록).
+ * - 새 쿼터는 두 팀 명단 **전원이 체크된 채로** 시작한다 — 쉰 사람만 풀면 된다. 팀이 딱 5명이면 그대로가 정답이고,
+ *   6~7명이면 5명이 넘어 저장되지 않으므로 손대지 않은 명단이 "뛴 것" 으로 저장되는 일이 없다 (X-6).
+ * - 저장은 5명씩 채운 쿼터만 보낸다. 덜 채운 새 쿼터는 이 기기에 남기고 화면에 머문다 (X-19). 마지막 쿼터까지 지우고 저장하면 기록 전체를 지운다 (X-12).
  * - 저장 전 입력은 localStorage 에 임시 저장한다 (5.4절 네트워크 오류 대비).
  * - 플레이어에게는 읽기 전용 결과 화면.
  * - 3팀(v1.7): 쿼터 카드 위에 작게 "대진"(첫째 칸 팀 vs 둘째 칸 팀)을 고른다. 두 칸은 그 쿼터에 뛴 두 팀이 되고,
@@ -22,9 +24,9 @@ import { assignmentsApi } from '../api/assignments'
 import { eventsApi } from '../api/events'
 import { quartersApi } from '../api/quarters'
 import { teamsApi } from '../api/teams'
-import type { PlayerCard, QuarterIn, Side, SquadTally } from '../api/types'
+import type { PlayerCard, QuarterIn, QuarterView, Side, SquadTally } from '../api/types'
 import { squadName, squadStyle } from '../lib/squads'
-import { MAX_SCORE, draftMatchesServer, isPristineQuarter, lineupSig } from '../lib/quarter-draft'
+import { MAX_SCORE, draftMatchesServer, isPristineQuarter, lineupSig, splitForSave } from '../lib/quarter-draft'
 import { invalidateEvent } from '../lib/invalidate'
 import { Alert, Badge, Button, Card, LoadError, Spinner } from '../components/ui'
 import { BottomAction, Content, Screen, TopBar, useGoBack } from '../components/layout'
@@ -49,6 +51,14 @@ const MAX_DURATION = 10
 const DURATIONS = Array.from({ length: MAX_DURATION - MIN_DURATION + 1 }, (_, k) => MIN_DURATION + k)
 
 const draftKey = (eventId: number) => `quarters-draft-${eventId}`
+
+/** 서버 기록 → 비교용 한 줄 · 초안. 저장 직후 다시 받은 기록으로 초안의 바탕을 맞출 때도 쓴다 */
+const serverKey = (items: QuarterView[]) => JSON.stringify(items.map((q) => [
+  q.quarter_no, q.black_score, q.white_score, q.duration_min, q.home_squad_no, q.away_squad_no, q.lineups.map((l) => `${l.player_id}${l.side}`).sort(),
+]))
+const toDrafts = (items: QuarterView[]): Draft[] => items.map((q) => ({ quarter_no: q.quarter_no, black_score: q.black_score, white_score: q.white_score, duration_min: q.duration_min, home: q.home_squad_no ?? 1, away: q.away_squad_no ?? 2, black: q.lineups.filter((l) => l.side === 'BLACK').map((l) => l.player_id), white: q.lineups.filter((l) => l.side === 'WHITE').map((l) => l.player_id) }))
+/** 두 칸 전원 체크 — 두 팀에 다 든 사람(팀을 옮긴 사람)은 첫째 칸에만 */
+const everyone = (home: number[], away: number[]) => { const black = [...new Set(home)]; return { black, white: [...new Set(away)].filter((pid) => !black.includes(pid)) } }
 
 const emptyExtra: Extra = {}
 const uniq = (ids: number[]) => [...new Set(ids)]
@@ -111,10 +121,8 @@ export function QuartersPage() {
   const nameOf = (pid: number) => people.get(pid)?.display_name ?? `#${pid}`
 
   // 임시 저장이 어느 서버 기록을 바탕으로 고친 것인지 — 서버 기록이 그대로일 때만 임시 저장을 되살린다
-  const serverBase = useMemo(() => JSON.stringify((saved.data?.items ?? []).map((q) => [
-    q.quarter_no, q.black_score, q.white_score, q.duration_min, q.home_squad_no, q.away_squad_no, q.lineups.map((l) => `${l.player_id}${l.side}`).sort(),
-  ])), [saved.data])
-  const fromServer: Draft[] = useMemo(() => (saved.data?.items ?? []).map((q) => ({ quarter_no: q.quarter_no, black_score: q.black_score, white_score: q.white_score, duration_min: q.duration_min, home: q.home_squad_no ?? 1, away: q.away_squad_no ?? 2, black: q.lineups.filter((l) => l.side === 'BLACK').map((l) => l.player_id), white: q.lineups.filter((l) => l.side === 'WHITE').map((l) => l.player_id) })), [saved.data])
+  const serverBase = useMemo(() => serverKey(saved.data?.items ?? []), [saved.data])
+  const fromServer: Draft[] = useMemo(() => toDrafts(saved.data?.items ?? []), [saved.data])
   // 초안을 만들 때의 서버 기록 — 임시 저장의 base 는 이 값이다. 뒤에서 서버 기록이 바뀌어도(다른 기기에서 저장) 초안의 바탕은 그대로
   const base = useRef<{ key: string; drafts: Draft[] } | null>(null)
   // 초안을 만든 뒤 서버 기록이 달라졌는데 매니저가 이미 고치고 있던 경우 — 저장을 막고 다시 불러오게 한다
@@ -124,11 +132,10 @@ export function QuartersPage() {
     setQuarters(next); setConflict(false)
   }, [serverBase, fromServer])
 
-  /** 기록이 없을 때 미리 만들어 두는 빈 쿼터 1개 — 배정 팀원 5명씩 미리 체크 */
+  /** 기록이 없을 때 미리 만들어 두는 빈 쿼터 1개 — 배정 팀원 전원을 체크해 둔다 (쉰 사람만 풀면 된다) */
   const seeded = useCallback((): Draft => {
-    const b = hasAssignment ? (squadIds[1] ?? []).slice(0, 5) : []
-    const w = hasAssignment ? (squadIds[2] ?? []).slice(0, 5) : []
-    return { quarter_no: 1, black_score: 0, white_score: 0, duration_min: DEFAULT_DURATION, black: b, white: w, home: 1, away: 2, seed: lineupSig({ black: b, white: w, home: 1, away: 2 }) }
+    const lineup = { ...(hasAssignment ? everyone(squadIds[1] ?? [], squadIds[2] ?? []) : { black: [], white: [] }), home: 1, away: 2 }
+    return { quarter_no: 1, black_score: 0, white_score: 0, duration_min: DEFAULT_DURATION, ...lineup, seed: lineupSig(lineup) }
   }, [hasAssignment, squadIds])
 
   // 초기값: 이 서버 기록을 고치던 로컬 임시 저장 > 서버 기록 > (기록 없음) 로컬 임시 저장 > 빈 쿼터 1개
@@ -186,20 +193,33 @@ export function QuartersPage() {
   }, [])
 
   const save = useMutation({
-    mutationFn: () => {
-      const payload: QuarterIn[] = quarters!.map((q) => ({
+    mutationFn: (send: Draft[]) => {
+      const payload: QuarterIn[] = send.map((q) => ({
         quarter_no: q.quarter_no, black_score: q.black_score, white_score: q.white_score, duration_min: q.duration_min,
         home_squad_no: q.home, away_squad_no: q.away,
         lineups: [...q.black.map((pid) => ({ player_id: pid, side: 'BLACK' as Side })), ...q.white.map((pid) => ({ player_id: pid, side: 'WHITE' as Side }))],
       }))
       return quartersApi.bulkSave(id, payload)
     },
-    onSuccess: async () => {
+    onSuccess: async (_r, send) => {
+      const later = quarters!.filter((q) => !send.includes(q))
+      if (later.length > 0) {
+        // 덜 채운 쿼터가 남았다 — 화면에 머물고 초안도 이 기기에 둔다. 초안의 바탕을 방금 저장한 기록으로 맞춘다
+        // (그 전에 바탕을 비워 둬야 재조회가 "다른 기기의 변경" 으로 보이지 않는다)
+        base.current = null
+        toast(`${send.length}쿼터를 저장했어요. ${later.map((q) => q.quarter_no).join(', ')}쿼터는 출전이 5명이 아니라 이 기기에 남겨 뒀어요.`)
+        invalidateEvent(qc, id, teamId)
+        qc.invalidateQueries({ queryKey: ['team'] }); qc.invalidateQueries({ queryKey: ['profile'] }); qc.invalidateQueries({ queryKey: ['stats'] })
+        const r = await saved.refetch()
+        if (r.data) base.current = { key: serverKey(r.data.items), drafts: toDrafts(r.data.items) }
+        flush.current()
+        return
+      }
       flush.current = () => {}  // 화면을 떠날 때 방금 지운 임시 저장을 다시 쓰지 않게
       try { localStorage.removeItem(draftKey(id)) } catch { /* ignore */ }
       base.current = null  // 저장한 것이 곧 서버 기록 — 뒤따르는 재조회를 "다른 기기의 변경" 으로 보지 않는다
       // 뛴 사람은 서버가 참석으로 맞춘다. 참석인데 한 쿼터도 안 뛴 사람은 안 왔을 수도, 와서 쉬기만 했을 수도 있어 묻는다 (docs/09 2-1)
-      const played = new Set((quarters ?? []).flatMap((q) => [...q.black, ...q.white]))
+      const played = new Set(send.flatMap((q) => [...q.black, ...q.white]))
       const idle = played.size > 0 ? attendIds.filter((pid) => !played.has(pid)) : []
       if (idle.length > 0) {
         const names = idle.map(nameOf)
@@ -218,6 +238,7 @@ export function QuartersPage() {
       // 이 일정(쿼터 · 상태 · 쿼터 수 · 참석)과 팀 일정 목록 · 리더보드 기간, 실력이 바뀐 팀원 · 프로필 · 기록
       invalidateEvent(qc, id, teamId)
       qc.invalidateQueries({ queryKey: ['team'] }); qc.invalidateQueries({ queryKey: ['profile'] }); qc.invalidateQueries({ queryKey: ['stats'] })
+      toast(send.length ? `${send.length}쿼터 기록을 저장했어요.` : '경기 기록을 모두 지웠어요.')
       goBack(`/events/${id}`)
     },
     onError: (e) => toast(errMsg(e, '저장하지 못했어요.'), 'error'),
@@ -234,7 +255,13 @@ export function QuartersPage() {
   }
   if (ev.isLoading || att.isLoading || saved.isLoading || !quarters || !ev.data) return <Screen><TopBar title="경기 기록" back={`/events/${id}`} /><Spinner page /></Screen>
   const total = quarters.reduce((a, q) => ({ black: a.black + q.black_score, white: a.white + q.white_score }), { black: 0, white: 0 })
-  const invalid = quarters.filter((q) => q.black.length !== 5 || q.white.length !== 5)
+  const savedCount = saved.data?.summary.quarter_count ?? 0
+  const { full, later, blocked } = splitForSave(quarters, fromServer.map((q) => q.quarter_no))
+  const clearAll = quarters.length === 0 && savedCount > 0  // 마지막 쿼터까지 지웠다 — 저장하면 기록 전체를 지운다
+  const onSave = async () => {
+    if (clearAll && !(await confirm({ title: '경기 기록을 모두 지울까요?', body: `저장된 ${savedCount}쿼터와 출전 기록이 지워지고, 실력 지표도 기록 전으로 돌아가요. 지운 뒤에는 팀을 다시 배정할 수 있어요.`, confirmLabel: '모두 지우기', danger: true }))) return
+    save.mutate(full)
+  }
   const update = (i: number, patch: Partial<Draft>) => setQuarters((qs) => qs!.map((q, j) => (j === i ? { ...q, ...patch } : q)))
   const toggle = (i: number, side: SideKey, pid: number) =>
     setQuarters((qs) => qs!.map((q, j) => {
@@ -244,20 +271,23 @@ export function QuartersPage() {
       if (other.includes(pid)) return q  // 같은 쿼터에 양 팀으로 동시에 뛸 수 없다
       return { ...q, [side]: list.includes(pid) ? list.filter((x) => x !== pid) : [...list, pid] }
     }))
+  /** 새 쿼터 — 앞 쿼터의 대진 · 길이를 잇고, 출전은 두 팀 명단 전원을 체크해 둔다 (쉰 사람만 풀면 된다) */
   const addQuarter = () => setQuarters((qs) => {
     const last = qs![qs!.length - 1]
-    const lineup = { black: last?.black ?? [], white: last?.white ?? [], home: last?.home ?? 1, away: last?.away ?? 2 }
-    return [...qs!, { quarter_no: (last?.quarter_no ?? 0) + 1, black_score: 0, white_score: 0, duration_min: last?.duration_min ?? DEFAULT_DURATION, ...lineup, seed: lineupSig(lineup) }]
+    if (!last) return [seeded()]
+    const ids = (sq: number) => (pool[sq] ?? []).map((p) => p.id)
+    const lineup = { ...everyone(ids(last.home), ids(last.away)), home: last.home, away: last.away }
+    return [...qs!, { quarter_no: last.quarter_no + 1, black_score: 0, white_score: 0, duration_min: last.duration_min, ...lineup, seed: lineupSig(lineup) }]
   })
-  /** 3팀 대진 바꾸기 — 한 칸의 팀을 바꾸면 그 칸 출전은 새 팀 앞 5명으로. 이미 다른 칸에 있는 팀을 고르면 두 칸을 맞바꾼다 */
+  /** 3팀 대진 바꾸기 — 한 칸의 팀을 바꾸면 그 칸 출전은 새 팀 전원으로. 이미 다른 칸에 있는 팀을 고르면 두 칸을 맞바꾼다 */
   const setMatchup = (i: number, side: SideKey, sq: number) => setQuarters((qs) => qs!.map((q, j) => {
     if (j !== i) return q
     const cur = side === 'black' ? q.home : q.away
     const other = side === 'black' ? q.away : q.home
     if (sq === cur) return q
     if (sq === other) return { ...q, home: q.away, away: q.home, black: q.white, white: q.black, black_score: q.white_score, white_score: q.black_score }
-    const firstFive = (pool[sq] ?? []).map((p) => p.id).filter((pid) => !(side === 'black' ? q.white : q.black).includes(pid)).slice(0, 5)
-    return side === 'black' ? { ...q, home: sq, black: firstFive } : { ...q, away: sq, white: firstFive }
+    const all = (pool[sq] ?? []).map((p) => p.id).filter((pid) => !(side === 'black' ? q.white : q.black).includes(pid))
+    return side === 'black' ? { ...q, home: sq, black: all } : { ...q, away: sq, white: all }
   }))
   const removeQuarter = async (i: number) => {
     const q = quarters[i]
@@ -357,7 +387,7 @@ export function QuartersPage() {
                   </select>분
                 </label>
               </p>
-              {quarters.length > 1 && <button type="button" aria-label={`${q.quarter_no}쿼터 지우기`} className="-my-2 -mr-2 min-h-11 px-3 text-xs font-semibold text-danger-ink" onClick={() => removeQuarter(i)}>지우기</button>}
+              <button type="button" aria-label={`${q.quarter_no}쿼터 지우기`} className="-my-2 -mr-2 min-h-11 px-3 text-xs font-semibold text-danger-ink" onClick={() => removeQuarter(i)}>지우기</button>
             </div>
             {three && (
               <div className="flex items-center gap-2 text-xs" aria-label={`${q.quarter_no}쿼터 대진`}>
@@ -401,7 +431,7 @@ export function QuartersPage() {
                 }
                 return (
                   <div key={side} className={`rounded-xl border p-2 ${st.card}`}>
-                    <p className={`mb-1 text-[11px] font-bold ${ok ? '' : sq === 2 ? 'text-rose-800' : 'text-rose-100'}`}>{nameOfSquad(sq)} 출전 {list.length}/5</p>
+                    <p className={`mb-1 text-[11px] font-bold ${ok ? '' : sq === 2 ? 'text-rose-800' : 'text-rose-100'}`}>{nameOfSquad(sq)} 출전 {list.length}/5{list.length > 5 && ` · 쉰 ${list.length - 5}명 풀기`}</p>
                     <div className="space-y-0.5" data-roster={`${side}-own`}>{(pool[sq] ?? []).map((p) => row(p, false))}</div>
                     {others.length > 0 && (
                       <>
@@ -431,9 +461,9 @@ export function QuartersPage() {
         ))}
         <div>
           <Button variant="ghost" full onClick={addQuarter}>+ 쿼터 추가</Button>
-          <p className="mt-1 px-1 text-center text-xs text-muted">앞 쿼터 명단을 그대로 가져와요.</p>
+          <p className="mt-1 px-1 text-center text-xs text-muted">팀원 전원이 체크된 채로 시작해요. 쉰 사람만 풀어 주세요.</p>
         </div>
-        {invalid.length > 0 && <Alert kind="warn">{invalid.map((q) => `${q.quarter_no}쿼터`).join(', ')}의 출전이 5명이 아니에요.</Alert>}
+        {later.length + blocked.length > 0 && <Alert kind="warn">{[...blocked, ...later].sort((a, b) => a.quarter_no - b.quarter_no).map((q) => `${q.quarter_no}쿼터`).join(', ')}의 출전이 5명이 아니에요.</Alert>}
         {saved.data && saved.data.summary.quarter_count > 0 && <PlayTime per={saved.data.summary.per_player} squadNos={squadNos} nameOf={nameOfSquad} />}
         <p className="px-1 text-[11px] text-faint">명단에 넣은 사람: {Object.values(extra).flat().length ? uniq(Object.values(extra).flat()).map(nameOf).join(' · ') : '없음'}</p>
       </Content>
@@ -441,9 +471,14 @@ export function QuartersPage() {
         {/* 서버 기록을 지금 받은 상태일 때만 저장한다 (불러오기에 실패한 채로 저장하면 서버 쿼터를 덮어쓴다) */}
         {saved.isError && <div className="mb-2"><LoadError message="저장된 기록을 다시 확인하지 못했어요. 다시 불러온 뒤 저장할 수 있어요." onRetry={() => saved.refetch()} retrying={saved.isFetching} /></div>}
         {conflict ? <p className="mb-2 px-1 text-xs text-warn-ink">다른 기기에서 기록이 바뀌어 저장할 수 없어요. 위에서 다시 불러와 주세요.</p>
-          : invalid.length > 0 && <p className="mb-2 px-1 text-xs text-muted">쿼터마다 팀별로 5명씩 골라야 저장할 수 있어요.</p>}
-        <Button full loading={save.isPending} disabled={invalid.length > 0 || quarters.length === 0 || !saved.isSuccess || saved.isFetching || conflict} onClick={() => save.mutate()}>
-          {quarters.length}쿼터 {saved.data && saved.data.summary.quarter_count > 0 ? '고쳐서 저장' : '저장'}
+          : blocked.length > 0 ? <p className="mb-2 px-1 text-xs text-muted">{blocked.map((q) => q.quarter_no).join(', ')}쿼터는 저장된 기록이라 팀별로 5명씩 맞춰야 저장할 수 있어요.</p>
+          : quarters.length > 0 && full.length === 0 ? <p className="mb-2 px-1 text-xs text-muted">쿼터마다 팀별로 5명씩 골라야 저장할 수 있어요.</p>
+          : later.length > 0 && <p className="mb-2 px-1 text-xs text-muted">5명씩 채운 쿼터만 저장하고, 나머지는 이 기기에 남겨 둬요.</p>}
+        <Button
+          full loading={save.isPending} variant={clearAll ? 'danger' : undefined} onClick={onSave}
+          disabled={(full.length === 0 && !clearAll) || blocked.length > 0 || !saved.isSuccess || saved.isFetching || conflict}
+        >
+          {clearAll ? '경기 기록 모두 지우기' : `${full.length}쿼터 ${savedCount > 0 ? '고쳐서 저장' : '저장'}`}
         </Button>
       </BottomAction>
     </Screen>
@@ -573,6 +608,12 @@ function RosterEditor({
   )
 }
 
+/** 화면 순서상 다음 득점 칸으로 (한 자리 점수는 Enter · 키보드의 "다음") */
+function nextScore(from: HTMLInputElement) {
+  const all = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-score]'))
+  all[all.indexOf(from) + 1]?.focus()
+}
+
 function Stepper({ label, squadNo, value, onChange }: { label: string; squadNo: number; value: number; onChange: (v: number) => void }) {
   const dark = squadNo !== 2
   return (
@@ -581,8 +622,13 @@ function Stepper({ label, squadNo, value, onChange }: { label: string; squadNo: 
       <div className="flex items-center justify-between">
         <button type="button" aria-label={`${label} 1점 빼기`} onClick={() => onChange(Math.max(0, value - 1))} className={`size-11 shrink-0 rounded-lg text-lg font-bold ${dark ? 'bg-white/10' : 'bg-stone-200'}`}>−</button>
         <input
-          type="text" inputMode="numeric" pattern="[0-9]*" value={value} aria-label={`${label} 득점`}
-          onChange={(e) => { const d = e.target.value.replace(/\D/g, '').slice(-2); onChange(d === '' ? 0 : Math.min(MAX_SCORE, Number(d))) }}  // 두 자리가 찬 뒤 더 치면 앞자리가 밀린다 (13 → 4 입력 → 34)
+          type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="next" value={value} aria-label={`${label} 득점`} data-score
+          onChange={(e) => {
+            const d = e.target.value.replace(/\D/g, '').slice(-2)  // 두 자리가 찬 뒤 더 치면 앞자리가 밀린다 (13 → 4 입력 → 34)
+            onChange(d === '' ? 0 : Math.min(MAX_SCORE, Number(d)))
+            if (d.length === 2) nextScore(e.target)  // 두 자리를 치면 다음 득점 칸으로
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); nextScore(e.currentTarget) } }}
           onFocus={(e) => e.target.select()}
           className="w-10 min-w-0 flex-1 bg-transparent text-center font-display text-[30px] font-bold tabular-nums outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand"
         />

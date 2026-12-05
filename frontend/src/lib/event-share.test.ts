@@ -1,7 +1,7 @@
 /** 일정 알리기 문구 (docs/10 F-1) — 카카오톡 텍스트 메시지는 200자까지라 그 안에 들어와야 한다. */
 import { describe, expect, it } from 'vitest'
-import type { EventView } from '../api/types'
-import { SHARE_TEXT_MAX, eventShareText } from './event-share'
+import type { EventView, QuarterSummary } from '../api/types'
+import { SHARE_TEXT_MAX, eventShareText, resultShareText } from './event-share'
 
 const ev = (over: Partial<EventView> = {}): EventView => ({
   id: 7, team_id: 1, title: '일요 정기전', event_date: '2026-11-29', start_time: '10:00:00', end_time: '12:00:00',
@@ -59,5 +59,24 @@ describe('eventShareText', () => {
     const text = eventShareText(ev({ title: '나'.repeat(100), venue: '가'.repeat(150) }), { attend: 0, responded: 0, pending: [] })
     expect(text.length).toBe(SHARE_TEXT_MAX)
     expect(text.endsWith('…')).toBe(true)
+  })
+})
+
+describe('resultShareText', () => {
+  const sum = (over: Partial<QuarterSummary> = {}): QuarterSummary => ({
+    quarter_count: 8, black_total: 34, white_total: 28, black_wins: 5, white_wins: 3, per_player: [], team_count: 2, squads: [], ...over,
+  })
+  it('2팀이면 합계 점수와 쿼터 승수', () => {
+    expect(resultShareText(ev(), sum())).toBe('[HOOPLY] 일요 정기전 · 11/29 (일) 10:00~12:00 경기 결과\n블랙 34 : 28 화이트\n8쿼터 · 블랙 5승 · 화이트 3승')
+  })
+  it('3팀이면 팀마다 승패와 득실', () => {
+    const squads = [
+      { squad_no: 1, squad_name: '블랙', quarters: 6, points_for: 40, points_against: 35, wins: 4, losses: 2 },
+      { squad_no: 2, squad_name: '화이트', quarters: 5, points_for: 30, points_against: 33, wins: 2, losses: 3 },
+      { squad_no: 3, squad_name: '레드', quarters: 5, points_for: 31, points_against: 33, wins: 2, losses: 3 },
+    ]
+    const text = resultShareText(ev(), sum({ team_count: 3, squads }))
+    expect(text.split('\n').slice(1)).toEqual(['8쿼터', '블랙 4승 2패 · 40 : 35', '화이트 2승 3패 · 30 : 33', '레드 2승 3패 · 31 : 33'])
+    expect(text.length).toBeLessThanOrEqual(SHARE_TEXT_MAX)
   })
 })

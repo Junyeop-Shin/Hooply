@@ -145,3 +145,31 @@ describe('HomePage — 다음 일정에 바로 응답', () => {
     await waitFor(() => expect(pressed(group, '불참')).toBe('false'))
   })
 })
+
+describe('HomePage — 밀린 경기 기록', () => {
+  beforeEach(() => {
+    useFeedback.setState({ pending: null, toasts: [] })
+    localStorage.clear()
+    vi.mocked(authApi.me).mockResolvedValue(me)
+    vi.mocked(authApi.myTeams).mockResolvedValue({ items: [{ ...team, role: 'MANAGER' }] })
+    vi.mocked(teamsApi.myGuestClaims).mockResolvedValue({ items: [] })
+  })
+
+  it('마지막으로 기록한 일정 뒤에 끝난 기록 없는 일정을 모두 보여 준다 (그 전 일정 · 10명 미만은 빼고)', async () => {
+    const ended = (id: number, date: string, over: Partial<EventView> = {}) =>
+      event({ id, event_date: date, status: 'CLOSED', survey_open: true, rsvp_open: false, attend_count: 12, my_role: 'MANAGER', ...over })
+    vi.mocked(eventsApi.list).mockReset().mockResolvedValue(page([
+      ended(5, '2026-11-29'), ended(4, '2026-11-22'), ended(3, '2026-11-15', { attend_count: 8 }),
+      ended(2, '2026-11-08', { status: 'DONE', quarter_count: 8 }), ended(1, '2026-11-01'),
+    ]))
+    renderHome()
+    await userEvent.click(await screen.findByRole('button', { name: /기록 안 한 일정 2개/ }))
+    expect(screen.getByText('11/29')).toBeInTheDocument()
+    expect(screen.getByText('11/22')).toBeInTheDocument()
+    expect(screen.queryByText('11/1')).not.toBeInTheDocument()  // 11/8 을 기록했으니 그 전 일정은 붙들지 않는다
+    expect(screen.getAllByRole('link', { name: '기록하기' }).map((a) => a.getAttribute('href'))).toEqual(['/events/5/quarters', '/events/4/quarters'])
+
+    await userEvent.click(screen.getAllByRole('button', { name: '기록 안 함' })[0])  // 하나 남으면 한 줄로
+    expect(await screen.findByText('11/22 기록이 없어요')).toBeInTheDocument()
+  })
+})

@@ -16,6 +16,25 @@ export const lineupSig = (q: Lineup) =>
 export const isPristineQuarter = (q: Lineup & { black_score: number; white_score: number; seed?: string }) =>
   q.black_score === 0 && q.white_score === 0 && q.seed !== undefined && q.seed === lineupSig(q)
 
+/** 출전을 팀마다 5명씩 채운 쿼터 */
+export const isFullQuarter = (q: Lineup) => q.black.length === 5 && q.white.length === 5
+
+/**
+ * 저장할 쿼터 나누기. 저장은 전체 교체(PUT)라 목록에서 빠진 서버 쿼터는 지워진다.
+ * - full: 5명씩 채운 쿼터 — 보낸다
+ * - later: 덜 채운 **새** 쿼터 — 보내지 않고 이 기기에 남긴다
+ * - blocked: 덜 채운 쿼터인데 그 번호가 이미 저장돼 있다 — 빼고 보내면 서버 기록이 지워지므로 저장을 막는다
+ */
+export function splitForSave<T extends Lineup & { quarter_no: number }>(draft: T[], savedNos: number[]) {
+  const saved = new Set(savedNos)
+  const partial = draft.filter((q) => !isFullQuarter(q))
+  return {
+    full: draft.filter(isFullQuarter),
+    later: partial.filter((q) => !saved.has(q.quarter_no)),
+    blocked: partial.filter((q) => saved.has(q.quarter_no)),
+  }
+}
+
 type QuarterDraft = Lineup & { quarter_no: number; black_score: number; white_score: number; duration_min: number; seed?: string }
 
 /** 쿼터 하나를 비교용 한 줄로 — 명단 순서와 seed(화면에서 만든 표시)는 무시한다 */

@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { errorMessage as errMsg } from '../api/client'
 import { eventsApi } from '../api/events'
 import { peerApi } from '../api/peer'
+import { quartersApi } from '../api/quarters'
 import { announceShare, shareText } from '../lib/kakao'
 import { POSITIONS, localISODate, type AttendanceView, type EventCreateInput, type EventGuestInput, type EventGuestUpdate, type EventUpdateInput, type EventView, type GuestSuggestion, type PlayerCard, type Position } from '../api/types'
 import { invalidateAssignment, invalidateEvent } from '../lib/invalidate'
@@ -15,7 +16,7 @@ import { confirm, toast } from '../store/feedback'
 import { CLOSE_RSVP_CONFIRM } from '../lib/copy'
 import { dateParts, fmtDeadline, fmtEvent, fmtTime } from '../lib/format'
 import { CourtLines } from '../components/court-lines'
-import { eventShareText, eventShareUrl, sharesNames } from '../lib/event-share'
+import { eventShareText, eventShareUrl, resultShareText, sharesNames } from '../lib/event-share'
 import { useMe } from '../lib/me'
 import { Alert, Avatar, Badge, Button, Card, Field, GradeDot, LoadError, Sheet, Spinner } from '../components/ui'
 import { BottomAction, Content, Screen, TopBar, useFinish, useGoBack } from '../components/layout'
@@ -311,12 +312,8 @@ export function EventDetailPage() {
     : canAssign ? { label: '팀 배정하기', go: () => nav(`/events/${id}/assign`), off: attend < 10 }
     : started ? { label: '경기 기록하기', go: toQuarters, off: false }
     : null
-  // 팀원에게는 결과로 가는 한 줄 (매니저는 아래 고정 버튼)
-  const quarterBlock = !isManager && e.quarter_count > 0 && (
-    <button onClick={toQuarters} className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-brand-line bg-brand-soft px-4 py-3 text-left text-sm font-semibold text-brand-ink">
-      <span>경기 기록 {e.quarter_count}쿼터 · 결과 보기</span><span>→</span>
-    </button>
-  )
+  // 경기 결과 — 기록이 있으면 모두에게 점수를, 매니저에게는 "결과 보내기" 도
+  const quarterBlock = e.quarter_count > 0 && <ResultCard event={e} onOpen={toQuarters} />
 
   // 참석 응답 · 요약 · 참석자 목록 (S-10 · S-11). 배정이 확정되면 매니저에게만, 접어서 보여 준다
   const attendanceBlock = (
@@ -496,6 +493,7 @@ export function EventDetailPage() {
 
         {/* 내 팀이 이 화면의 주인공 — 머리 바로 아래, 배정 설명 · 명단보다 먼저 */}
         {e.adopted_candidate_id && <MyTeamCard eventId={id} />}
+        {quarterBlock}
 
         {/* 끝난 일정의 매니저 도구는 그다음: 경기 후 투표 독려 (경기 기록은 아래 고정 버튼) */}
         {isManager && past && surveyBlock}
@@ -525,7 +523,6 @@ export function EventDetailPage() {
             )}
             <EventTactics event={e} />
             {!(isManager && past) && surveyBlock}
-            {quarterBlock}
             {/* 참석 현황은 매니저만 — 팀원에게는 누가 불참했는지 보여 줄 필요가 없다 */}
             {isManager && (
               <section ref={attRef} className="scroll-mt-16 space-y-3">
@@ -542,7 +539,6 @@ export function EventDetailPage() {
             {attendanceBlock}
             {/* 경기 후 투표 진입은 팀 화면의 일정 배너에서만 (사용자 결정). 여기서는 매니저 독려 카드만 */}
             {!(isManager && past) && surveyBlock}
-            {quarterBlock}
           </>
         )}
       </Content>
@@ -565,6 +561,39 @@ export function EventDetailPage() {
         />
       )}
     </Screen>
+  )
+}
+
+/** 경기 결과 카드 — 합계 점수(3팀이면 팀별 승패 · 득실). 누르면 경기 기록 화면, 매니저는 결과를 카카오톡으로 보낸다 */
+function ResultCard({ event: e, onOpen }: { event: EventView; onOpen: () => void }) {
+  const q = useQuery({ queryKey: ['events', e.id, 'quarters'], queryFn: () => quartersApi.list(e.id) })
+  const s = q.data?.summary
+  // 문구는 이미 받은 값으로 — 누르는 순간 공유 창이 떠야 한다 (서버를 한 번 더 부르면 브라우저가 창을 막을 수 있다)
+  const send = async () => { if (s) announceShare(await shareText(resultShareText(e, s), eventShareUrl(e.id))) }
+  return (
+    <Card className="space-y-2">
+      <button onClick={onOpen} className="-my-2 flex min-h-11 w-full items-center justify-between text-left">
+        <span className="text-sm font-bold text-ink">경기 결과 <span className="font-normal text-muted">{e.quarter_count}쿼터</span></span>
+        <span className="text-xs font-semibold text-brand-ink">자세히 →</span>
+      </button>
+      {!s ? (q.isError ? <LoadError message={errMsg(q.error, '경기 결과를 불러오지 못했어요.')} onRetry={() => q.refetch()} retrying={q.isFetching} /> : <Spinner />)
+        : (s.team_count ?? 2) === 3 ? (
+          <div className="space-y-1 text-sm">
+            {s.squads.map((t) => (
+              <p key={t.squad_no} className="flex items-baseline justify-between gap-2">
+                <span className="font-semibold text-ink">{t.squad_name}</span>
+                <span className="text-muted"><b className="font-display text-lg text-ink">{t.wins}승 {t.losses}패</b> · {t.points_for} : {t.points_against}</span>
+              </p>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center">
+            <p className="text-sm font-bold"><span className="text-ink">블랙 <span className="font-display text-3xl">{s.black_total}</span></span> <span className="text-faint">:</span> <span className="text-muted"><span className="font-display text-3xl">{s.white_total}</span> 화이트</span></p>
+            <p className="text-xs text-muted">블랙 {s.black_wins}승 · 화이트 {s.white_wins}승</p>
+          </div>
+        )}
+      {e.my_role === 'MANAGER' && <Button variant="secondary" full className="text-sm" disabled={!s} onClick={send}>결과 보내기</Button>}
+    </Card>
   )
 }
 

@@ -44,7 +44,8 @@ function readSkipped(): number[] {
 }
 
 /**
- * 매니저의 경기 후 할 일 — 내가 매니저인 팀마다 최근 일정을 한 번씩만 받아, 팀마다 **가장 최근에 끝난 일정**에 기록이 없을 때만.
+ * 매니저의 경기 후 할 일 — 내가 매니저인 팀마다 최근 일정 20개를 한 번씩만 받아, 팀마다 **마지막으로 기록한 일정 뒤에 끝난**
+ * 기록 없는 일정을 모두 (가장 최근 1개만 보여 주면 밀린 기록이 몇 주씩 쌓여도 몰랐다).
  * 그 뒤 일정을 기록했으면 옛 일정을 몇 달씩 붙들고 있지 않는다. "기록 안 함"으로 닫은 일정은 이 기기에서 다시 묻지 않는다 (docs/09 3-11)
  */
 function useUnrecorded(managerTeamIds: number[]) {
@@ -57,14 +58,41 @@ function useUnrecorded(managerTeamIds: number[]) {
     setSkipped(next)
     try { localStorage.setItem(SKIP_KEY, JSON.stringify(next)) } catch { /* 저장 못 해도 이번 화면에서는 닫힌다 */ }
   }
-  const event = results
-    .map((r) => (r.data?.items ?? [])
-      .filter((e) => e.status !== 'CANCELED' && (e.status === 'DONE' || e.survey_open))
-      .sort((a, b) => b.event_date.localeCompare(a.event_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''))[0])
+  const events = results
+    .flatMap((r) => {
+      const ended = (r.data?.items ?? [])
+        .filter((e) => e.status !== 'CANCELED' && (e.status === 'DONE' || e.survey_open))
+        .sort((a, b) => b.event_date.localeCompare(a.event_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''))
+      const lastRecorded = ended.findIndex((e) => e.quarter_count > 0)
+      return lastRecorded < 0 ? ended : ended.slice(0, lastRecorded)
+    })
     // 10명이 안 모인 날은 기록할 수 없으니 묻지 않는다
-    .filter((e) => e && e.quarter_count === 0 && e.attend_count >= 10 && !skipped.includes(e.id))
-    .sort((a, b) => b!.event_date.localeCompare(a!.event_date))[0]
-  return { event, skip }
+    .filter((e) => e.quarter_count === 0 && e.attend_count >= 10 && !skipped.includes(e.id))
+    .sort((a, b) => b.event_date.localeCompare(a.event_date))
+  return { events, skip }
+}
+
+/** 기록 안 한 일정 — 하나면 한 줄, 여럿이면 개수를 보여 주고 펴서 하나씩 */
+function Unrecorded({ events, onSkip }: { events: EventView[]; onSkip: (id: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const row = (e: EventView, label: string) => (
+    <div key={e.id} className="flex min-h-11 items-center gap-1 pl-4 pr-1">
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <Link to={`/events/${e.id}/quarters`} state={{ from: '/' }} className="flex min-h-11 shrink-0 items-center px-2 font-bold underline underline-offset-2">기록하기</Link>
+      <button type="button" onClick={() => onSkip(e.id)} className="min-h-11 shrink-0 px-2 text-xs text-bar-sub">기록 안 함</button>
+    </div>
+  )
+  const md = (e: EventView) => `${Number(e.event_date.slice(5, 7))}/${Number(e.event_date.slice(8, 10))}`
+  if (events.length === 1) return <div className="mt-4 rounded-xl bg-white/10 text-sm">{row(events[0], `${md(events[0])} 기록이 없어요`)}</div>
+  return (
+    <div className="mt-4 rounded-xl bg-white/10 text-sm">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between px-4 text-left">
+        <span>기록 안 한 일정 <b>{events.length}개</b></span>
+        <span className="text-xs text-bar-sub">{open ? '접기 ▴' : '보기 ▾'}</span>
+      </button>
+      {open && <div className="border-t border-white/10">{events.map((e) => row(e, md(e)))}</div>}
+    </div>
+  )
 }
 
 export function HomePage() {
@@ -83,7 +111,7 @@ export function HomePage() {
   const [showAll, setShowAll] = useState(false)
   const shownLater = showAll ? later : later.slice(0, 3)
   const displayName = me.data ? (me.data.nickname ?? me.data.name) : ''
-  const { event: unrecorded, skip: skipUnrecorded } = useUnrecorded(teamList.filter((t) => t.role === 'MANAGER').map((t) => t.team_id))
+  const { events: unrecorded, skip: skipUnrecorded } = useUnrecorded(teamList.filter((t) => t.role === 'MANAGER').map((t) => t.team_id))
 
   return (
     <Screen>
@@ -105,13 +133,7 @@ export function HomePage() {
           </div>
         )}
         <div className="relative">
-          {unrecorded && (
-            <div className="mt-4 flex min-h-11 items-center gap-1 rounded-xl bg-white/10 pl-4 pr-1 text-sm">
-              <span className="min-w-0 flex-1 truncate">{Number(unrecorded.event_date.slice(5, 7))}/{Number(unrecorded.event_date.slice(8, 10))} 기록이 없어요</span>
-              <Link to={`/events/${unrecorded.id}/quarters`} state={{ from: '/' }} className="flex min-h-11 shrink-0 items-center px-2 font-bold underline underline-offset-2">기록하기</Link>
-              <button type="button" onClick={() => skipUnrecorded(unrecorded.id)} className="min-h-11 shrink-0 px-2 text-xs text-bar-sub">기록 안 함</button>
-            </div>
-          )}
+          {unrecorded.length > 0 && <Unrecorded events={unrecorded} onSkip={skipUnrecorded} />}
           {me.data && !me.data.onboarding_completed && me.data.tutorial_state !== 'ACTIVE' ? (  /* 시작 안내 중이면 체크리스트가 대신 안내한다 */
             <Link to="/survey" className="mt-3 flex min-h-11 items-center justify-between rounded-xl border border-brand-line bg-brand-soft px-4 py-3 text-sm font-semibold text-brand-ink">
               실력 설문을 아직 안 하셨어요 · 2분이면 끝나요 <span>→</span>

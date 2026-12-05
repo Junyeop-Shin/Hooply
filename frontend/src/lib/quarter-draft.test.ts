@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftMatchesServer, isPristineQuarter, lineupSig } from './quarter-draft'
+import { draftMatchesServer, isPristineQuarter, lineupSig, splitForSave } from './quarter-draft'
 
 const base = { black: [3, 1, 2, 4, 5], white: [6, 7, 8, 9, 10], home: 1, away: 2 }
 
@@ -39,5 +39,20 @@ describe('draftMatchesServer', () => {
     expect(draftMatchesServer([{ ...base, quarter_no: 1, black_score: 0, white_score: 0, duration_min: 8, seed }], [])).toBe(true)
     expect(draftMatchesServer([{ ...base, quarter_no: 1, black_score: 3, white_score: 0, duration_min: 8, seed }], [])).toBe(false)
     expect(draftMatchesServer([{ ...base, quarter_no: 1, black_score: 0, white_score: 0, duration_min: 8 }], [])).toBe(false)
+  })
+})
+
+describe('splitForSave', () => {
+  const q = (quarter_no: number, black: number[]) => ({ ...base, quarter_no, black })
+  it('5명씩 채운 쿼터만 보내고, 덜 채운 새 쿼터는 남긴다', () => {
+    const r = splitForSave([q(1, base.black), q(2, [1, 2, 3, 4, 5, 11]), q(3, base.black)], [1])
+    expect(r.full.map((x) => x.quarter_no)).toEqual([1, 3])
+    expect(r.later.map((x) => x.quarter_no)).toEqual([2])
+    expect(r.blocked).toEqual([])
+  })
+  it('이미 저장된 번호를 덜 채웠으면 막는다 — 빼고 보내면 서버에서 지워진다', () => {
+    const r = splitForSave([q(1, [1, 2, 3, 4])], [1])
+    expect(r.blocked.map((x) => x.quarter_no)).toEqual([1])
+    expect(r.full).toEqual([])
   })
 })
