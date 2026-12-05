@@ -32,6 +32,10 @@ def test_unremove_lets_one_person_back_with_current_code(client, signup):
         assert client.delete(f"{API}/teams/{tid}/players/{pid}", headers=owner).status_code == 204
     removed = client.get(f"{API}/teams/{tid}/players?status=REMOVED", headers=owner).json()["items"]
     assert {p["id"] for p in removed} == {p0, p1}
+    # 나간 · 제외된 사람 명단은 매니저만 본다 — 팀원은 활성 명단만
+    for q in ("status=REMOVED", "status=LEFT"):
+        assert client.get(f"{API}/teams/{tid}/players?{q}", headers=members[2]).status_code == 403, q
+    assert client.get(f"{API}/teams/{tid}/players", headers=members[2]).status_code == 200
     # 플레이어는 못 푼다 · 제외 상태가 아니면 400
     assert client.post(f"{API}/teams/{tid}/players/{p0}:unremove", headers=members[2]).status_code == 403
     assert client.post(f"{API}/teams/{tid}/players/{p0}:unremove", headers=owner).status_code == 200

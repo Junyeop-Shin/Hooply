@@ -270,6 +270,6 @@ class AuditAdmin(ModelView, model=AuditLog):
 
 def mount_admin(app: FastAPI) -> None:
     settings = get_settings()
-    admin = Admin(app, engine, base_url="/admin", title="HOOPLY 관리자", authentication_backend=AdminAuth(secret_key=settings.jwt_secret_key, https_only=settings.admin_cookie_secure, same_site="lax"))
+    admin = Admin(app, engine, base_url="/admin", title="HOOPLY 관리자", authentication_backend=AdminAuth(secret_key=settings.jwt_secret_key, https_only=settings.admin_cookie_secure, same_site="strict"))  # 승인 · 거절이 GET 링크라 다른 사이트에서 연 요청엔 쿠키를 싣지 않는다
     for view in (UserAdmin, TeamAdmin, PlayerAdmin, ProfileAdmin, EventAdmin, AttendanceAdmin, QuarterAdmin, LineupAdmin, RunAdmin, CandidateAdmin, SurveyAdmin, VoteAdmin, RankingAdmin, HistoryAdmin, AuditAdmin):
         admin.add_view(view)

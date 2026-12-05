@@ -5,7 +5,7 @@
 
 지우는 범위
 - users: 이메일이 @demo.com 으로 끝나는 계정 (관리자 admin@demo.com 포함) 과 그 로그인 수단·설문 응답
-- teams: 위 계정이 만든 팀 + 데모 팀 이름 3개 → 참가자(게스트 포함)·프로필·일정·참석·배정·쿼터·투표·정렬·초대 이력 전부 (FK CASCADE)
+- teams: 위 계정이 만든 팀 + 데모 계정이 속한, 데모 팀 이름 3개 중 하나인 팀 → 참가자(게스트 포함)·프로필·일정·참석·배정·쿼터·투표·정렬·초대 이력 전부 (FK CASCADE)
 - chemistry_scores / 감사 로그의 actor 참조처럼 CASCADE 가 없는 곳은 먼저 정리한다
 데모 팀에 팀 코드로 들어온 실제 계정은 계정은 남고 그 팀 소속만 사라진다.
 """
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import sys
 
-from sqlalchemy import delete, or_, select, text, update
+from sqlalchemy import and_, delete, or_, select, text, update
 
 from app.db.session import SessionLocal
 from app.models import (
@@ -72,7 +72,11 @@ def _detach_from_other_teams(db, demo_users: list[int], demo_teams: list[int]) -
 def main() -> None:
     with SessionLocal() as db:
         demo_users = db.scalars(select(User.id).where(User.email.like("%@demo.com"))).all()
-        demo_teams = db.scalars(select(Team.id).where(or_(Team.owner_user_id.in_(demo_users or [-1]), Team.name.in_(DEMO_TEAM_NAMES)))).all()
+        demo_teams = db.scalars(select(Team.id).where(or_(
+            Team.owner_user_id.in_(demo_users or [-1]),
+            # 이름만 같은 실제 팀은 지우지 않는다 — 데모 계정이 들어 있는 팀만 (팀장이 넘어간 데모 팀)
+            and_(Team.name.in_(DEMO_TEAM_NAMES), Team.id.in_(select(Player.team_id).where(Player.user_id.in_(demo_users or [-1])))),
+        ))).all()
         demo_players = db.scalars(select(Player.id).where(Player.team_id.in_(demo_teams or [-1]))).all()
         print(f"삭제 대상: 계정 {len(demo_users)}개 · 팀 {len(demo_teams)}개 · 참가자 행 {len(demo_players)}개")
         if not demo_users and not demo_teams:

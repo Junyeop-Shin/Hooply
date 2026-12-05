@@ -175,11 +175,15 @@ def list_players(
       `PlayerCardDetailed`(`skill_overall`·6축·`skill_confidence`·평균 마진 포함), PLAYER면
       `PlayerCard`(5등급 `skill_grade`·포지션만)로 변환한다. `sort=skill`은 수치가 있는
       매니저 뷰에서만 적용되고, 그 외에는 이름순이다.
-    - **오류:** `404 NOT_FOUND`, `403 NOT_A_MEMBER`, `400 VALIDATION_ERROR` — 잘못된 enum 값.
+    - **오류:** `404 NOT_FOUND`, `403 NOT_A_MEMBER`, `403 FORBIDDEN_ROLE` — 매니저가 아닌데
+      `status` 를 ACTIVE 외(LEFT · REMOVED · 전체)로 요청, `400 VALIDATION_ERROR` — 잘못된 enum 값.
     - **상태:** `구현됨`.
     - **설계서:** 7.3절 (`GET /teams/{team_id}/players`), 3.3절 "선수 상세 데이터 조회"
       (MANAGER △ 등급·요약, PLAYER ✕), 7.2절 `PlayerCard` / `PlayerCardDetailed`, S-08 팀원 관리.
     """
+    detailed = me.role == TeamRole.MANAGER
+    if status != PlayerStatus.ACTIVE and not detailed:
+        raise E.ForbiddenRole()  # 나간 · 제외된 사람 명단은 매니저만 (팀원 관리 화면)
     stmt = select(Player).where(Player.team_id == team.id).options(
         selectinload(Player.profile), selectinload(Player.positions), selectinload(Player.user)
     )
@@ -188,7 +192,6 @@ def list_players(
     if status:
         stmt = stmt.where(Player.status == status)
     players = list(db.scalars(stmt).all())
-    detailed = me.role == TeamRole.MANAGER
     if detailed:
         attended = team_service.attended_event_counts(db, team.id)
         cards = [player_service.to_card_detailed(p, attended_events=attended.get(p.id, 0)) for p in players]
