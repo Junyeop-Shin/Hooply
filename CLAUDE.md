@@ -1099,7 +1099,7 @@ POST /api/v1/events/{event_id}/assignments
 | 레이어 | 선택 | 선정 이유 · 쓰임 |
 | --- | --- | --- |
 | **Backend** | **FastAPI** (Python 3.12) | ① 알고리즘 코드(NumPy)와 같은 언어 ② **Pydantic 스키마가 곧 OpenAPI 명세** → `docs/04-API명세-openapi.yaml` 을 코드에서 생성 ③ 구조가 명시적 |
-| ORM / 마이그레이션 | SQLAlchemy 2.0 \+ Alembic | ERD 를 코드로, 스키마 이력 0001~0029. 앱이 뜰 때 스키마가 뒤처졌으면 `alembic upgrade head` 를 돌린다(최신이면 버전 한 줄만 읽고 넘어간다). CI 는 `alembic check` 로 모델과 마이그레이션이 어긋나지 않았는지 확인한다 |
+| ORM / 마이그레이션 | SQLAlchemy 2.0 \+ Alembic | ERD 를 코드로, 스키마 이력 0001~0029. 앱이 뜰 때 스키마가 뒤처졌으면 `alembic upgrade head` 를 돌린다(최신이면 버전 한 줄만 읽고 넘어간다. 배포를 되돌려 DB 가 코드보다 앞서 있으면 경고만 남기고 그대로 뜬다). CI 는 `alembic check` 로 모델과 마이그레이션이 어긋나지 않았는지 확인한다 |
 | 검증 | Pydantic v2 | Request/Response 스키마, 비밀번호는 `SecretStr` |
 | **Database** | **PostgreSQL** — 운영 **Neon**(18), 로컬 Docker(16) | JSONB(배정 파라미터 · 전술 본문 · AI 결과), 부분 유니크 인덱스, ENUM 타입 |
 | 인증 | JWT(python\-jose) \+ passlib(bcrypt), 카카오 OAuth | refresh 회전 · 폐기 목록, 토큰 세대(비밀번호 변경 · 재설정 시 다른 기기 로그아웃), 로그인 경로 요청 제한. 운영 환경에서 기본 JWT 키면 서버가 시작을 거부한다 |
@@ -1213,7 +1213,7 @@ MVP에서는 **카카오 먼저** 만드는 편이 낫습니다. 이메일 경�
 | 1 | 서비스명 · 목적 · 페인포인트 · 액터 · 기능 요구사항 | ✅ HOOPLY, `docs/01` |
 | 2 | 화면 설계 · ERD · API 명세 · 배정 알고리즘 검증 | ✅ `docs/02` · `03` · `04`, 시뮬레이션(`scripts/simulate_rating.py`) |
 | 3 | 애플리케이션 개발 (9.8절 순서) | ✅ 운영 중 — https://hooply-green.vercel.app |
-| 4 | 테스트 · 디버깅 | ✅ pytest 298개 · Vitest 187개 · Playwright 23개(한 DB 를 같이 쓰므로 차례로), GitHub Actions |
+| 4 | 테스트 · 디버깅 | ✅ pytest 300개 · Vitest 200개 · Playwright 23개(한 DB 를 같이 쓰므로 차례로), GitHub Actions |
 | 5 | AI 설명 · 전술 (14장) | ✅ `docs/07` v1.9, AI 검증 `docs/eval_result.md` |
 | 6 | 데모 · 포트폴리오 | ✅ `docs/05` 데모 시나리오, 데모 데이터 매주 자동 갱신 |
 

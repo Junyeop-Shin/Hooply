@@ -22,6 +22,16 @@ describe('피드백', () => {
     expect(screen.queryByText('복사했어요.')).not.toBeInTheDocument()
   })
 
+  it('버튼이 있는 토스트는 누르면 그 일을 하고 닫힌다 (되돌리기)', async () => {
+    const user = userEvent.setup()
+    host()
+    const undo = vi.fn()
+    act(() => { toast('마감했어요.', 'info', { label: '되돌리기', run: undo }) })
+    await user.click(screen.getByRole('button', { name: '되돌리기' }))
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('마감했어요.')).not.toBeInTheDocument()
+  })
+
   it('확인을 누르면 true, Esc 면 false 로 끝나고, 열려 있는 동안 뒤 화면 스크롤을 막는다', async () => {
     const user = userEvent.setup()
     host()

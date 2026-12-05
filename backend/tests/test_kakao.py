@@ -137,3 +137,17 @@ def test_name_change_updates_team_display_name(client, signup):
     assert "농구대통령" in shown()
     assert client.patch(f"{API}/me", json={"name": None}, headers=h).status_code == 200  # 무시
     assert client.get(f"{API}/me", headers=h).json()["name"] == "허재원"
+
+
+# 검증: 카카오가 인증한 이메일만 받는다 — 인증 안 된 남의 주소로 계정이 생기지 않게
+def test_kakao_email_only_when_verified():
+    from app.services.kakao_service import profile_from
+
+    base = {"id": 5, "kakao_account": {"profile": {"nickname": "카"}, "email": "a@x.com"}}
+    def with_flags(**f):
+        return {**base, "kakao_account": {**base["kakao_account"], **f}}
+    assert profile_from(with_flags(is_email_valid=True, is_email_verified=True)).email == "a@x.com"
+    assert profile_from(with_flags(is_email_valid=True, is_email_verified=False)).email is None
+    assert profile_from(with_flags(is_email_valid=False, is_email_verified=True)).email is None
+    assert profile_from(base).email is None  # 표시가 없으면 믿지 않는다
+    assert profile_from({"id": 6}).email is None and profile_from({"id": 6}).uid == "6"

@@ -106,12 +106,18 @@ def fetch_profile(code: str, redirect_uri: str) -> KakaoProfile:
                 raise errors.KakaoAuthFailed("카카오에서 프로필을 받지 못했어요.")
     except httpx.HTTPError:
         raise errors.KakaoAuthFailed("카카오에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.") from None
-    body = me.json()
+    return profile_from(me.json())
+
+
+def profile_from(body: dict) -> KakaoProfile:
+    """`/v2/user/me` 응답 → 프로필. 이메일은 카카오가 인증했고 유효하다고 할 때만 받는다 —
+    인증 안 된 남의 주소로 계정이 만들어지면 그 주인이 이메일로 가입할 수 없고, 비밀번호 재설정 메일도 그 주소로 간다."""
     account = body.get("kakao_account") or {}
     profile = account.get("profile") or {}
+    trusted = account.get("is_email_valid") is True and account.get("is_email_verified") is True
     return KakaoProfile(
         uid=str(body["id"]), nickname=profile.get("nickname"), profile_image_url=profile.get("profile_image_url"),
-        email=account.get("email") if account.get("is_email_valid", True) else None,
+        email=account.get("email") if trusted else None,
     )
 
 

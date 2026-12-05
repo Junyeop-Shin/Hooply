@@ -9,12 +9,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, errorMessage } from '../api/client'
 import { invalidateEvent } from '../lib/invalidate'
-import { confirm } from '../store/feedback'
+import { confirm, toast } from '../store/feedback'
 import { eventsApi } from '../api/events'
 import { peerApi } from '../api/peer'
 import { REASON_TAGS, reasonLabel, type ReasonTag, type VoteCandidate, type VoteIn } from '../api/types'
 import { Alert, Avatar, Badge, Button, Card, EmptyState, LoadError, Spinner } from '../components/ui'
-import { BottomAction, Content, Screen, TopBar } from '../components/layout'
+import { BottomAction, Content, Screen, TopBar, useFinish } from '../components/layout'
 import { FirstTimeTip } from '../components/tutorial'
 import { fmtEvent } from '../lib/format'
 
@@ -25,6 +25,7 @@ export function VotePage() {
   const id = Number(eventId)
   const nav = useNavigate()
   const qc = useQueryClient()
+  const finish = useFinish()
   const ev = useQuery({ queryKey: ['events', id], queryFn: () => eventsApi.get(id) })
   const t = useQuery({ queryKey: ['events', id, 'vote'], queryFn: () => peerApi.targets(id), retry: false })
 
@@ -36,7 +37,12 @@ export function VotePage() {
   const submit = useMutation({
     mutationFn: (votes: VoteIn[]) => peerApi.submit(id, votes),
     // 이 일정(내 제출 여부 · 응답 수) · 팀 일정 목록(투표 배너) · 받은 표가 들어가는 기록
-    onSuccess: () => { invalidateEvent(qc, id, ev.data?.team_id); qc.invalidateQueries({ queryKey: ['stats'] }); qc.invalidateQueries({ queryKey: ['me', 'badges'] }) },
+    // 내면 온 곳(일정 · 홈)으로 되돌아간다 — 완료 화면에 남겨 두면 뒤로 가기를 한 번 더 눌러야 했다
+    onSuccess: () => {
+      invalidateEvent(qc, id, ev.data?.team_id); qc.invalidateQueries({ queryKey: ['stats'] }); qc.invalidateQueries({ queryKey: ['me', 'badges'] })
+      toast('투표를 냈어요. 다음 팀을 나눌 때 반영돼요.')
+      finish(`/events/${id}`, 1)
+    },
     onError: (e) => setMsg(errorMessage(e, '투표를 내지 못했어요. 다시 시도해 주세요.')),
   })
 
@@ -188,13 +194,23 @@ export function VotePage() {
           </section>
         ))}
       </Content>
+      {/* 주 버튼은 고른 사람을 내는 것 하나 — 아무도 안 뽑고 마치기는 작은 링크로. 한 번 내면 못 고치므로 고른 이름을 확인받는다 */}
       <BottomAction>
-        <Button full loading={submit.isPending} onClick={async () => {
+        <Button full disabled={votes.length === 0} loading={submit.isPending} onClick={async () => {
           const names = picked.map((pid) => byId.get(pid)?.player.display_name).filter(Boolean).join(', ')
-          if (await confirm({ title: votes.length ? '이대로 투표를 마칠까요?' : '아무도 뽑지 않고 투표를 마칠까요?', body: `${votes.length ? `${names}\n` : ''}한 번 내면 고칠 수 없어요.`, confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate(votes)
+          if (await confirm({ title: '이대로 투표를 마칠까요?', body: `${names}\n한 번 내면 고칠 수 없어요.`, confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate(votes)
         }}>
-          {votes.length === 0 ? '아무도 안 뽑고 마치기' : `${votes.length}명 뽑고 투표 마치기`}
+          {votes.length === 0 ? '같이 뛰고 싶은 사람을 골라 주세요' : `${votes.length}명 뽑고 투표 마치기`}
         </Button>
+        {votes.length === 0 && (
+          <button
+            type="button" disabled={submit.isPending}
+            onClick={async () => { if (await confirm({ title: '아무도 뽑지 않고 투표를 마칠까요?', body: '한 번 내면 고칠 수 없어요.', confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate([]) }}
+            className="mt-1 min-h-11 w-full text-sm font-semibold text-muted underline underline-offset-2"
+          >
+            아무도 안 뽑고 마치기
+          </button>
+        )}
       </BottomAction>
     </Screen>
   )

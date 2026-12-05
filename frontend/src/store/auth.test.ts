@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryClient } from '../queryClient'
-import { useAuthStore } from './auth'
+import { AUTH_STORAGE_KEY, tokenUser, useAuthStore } from './auth'
 
 describe('auth store', () => {
   beforeEach(() => { useAuthStore.getState().logout(); vi.restoreAllMocks() })
@@ -48,5 +48,31 @@ describe('auth store — 기기에 남긴 화면 (docs/10 C-9)', () => {
     localStorage.setItem('hooply-cache-v1', '{}')
     useAuthStore.getState().login({ access_token: 'a', refresh_token: 'r', token_type: 'bearer' })
     expect(localStorage.getItem('hooply-cache-v1')).toBeNull()
+  })
+})
+
+describe('auth store — 다른 탭에서 계정이 바뀜', () => {
+  const jwt = (sub: number) => `h.${btoa(JSON.stringify({ sub: String(sub) })).replace(/=+$/, '')}.s`
+  // 다른 탭이 localStorage 를 바꾼 것처럼 — 값을 쓰고 storage 이벤트를 보낸다
+  const otherTabWrites = (access: string) => {
+    const v = JSON.stringify({ state: { accessToken: access, refreshToken: 'r' }, version: 0 })
+    localStorage.setItem(AUTH_STORAGE_KEY, v)
+    window.dispatchEvent(new StorageEvent('storage', { key: AUTH_STORAGE_KEY, newValue: v }))
+  }
+
+  it('같은 사람의 토큰 회전은 캐시를 두고, 다른 계정이면 비운다', async () => {
+    useAuthStore.getState().setTokens({ access_token: jwt(1), refresh_token: 'r', token_type: 'bearer' })
+    const clear = vi.spyOn(queryClient, 'clear')
+    otherTabWrites(jwt(1) + 'x')
+    await vi.waitFor(() => expect(useAuthStore.getState().accessToken).toBe(jwt(1) + 'x'))
+    expect(clear).not.toHaveBeenCalled()
+    otherTabWrites(jwt(2))
+    await vi.waitFor(() => expect(clear).toHaveBeenCalled())  // jsdom 은 setItem 에도 storage 를 쏴서 두 번일 수 있다
+  })
+
+  it('tokenUser 는 sub 를 읽고, 깨진 토큰은 null', () => {
+    expect(tokenUser(jwt(7))).toBe('7')
+    expect(tokenUser('garbage')).toBeNull()
+    expect(tokenUser(null)).toBeNull()
   })
 })

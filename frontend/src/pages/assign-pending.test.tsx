@@ -16,6 +16,7 @@ import { assignmentsApi } from '../api/assignments'
 import { eventsApi } from '../api/events'
 import { answerConfirm, useFeedback } from '../store/feedback'
 import { AssignPage } from './assignment'
+import { writeAssignDraft } from '../lib/assign-draft'
 
 const player = (id: number): PlayerCard => ({
   id, user_id: id, kind: 'MEMBER', display_name: `선수${id}`, role: 'PLAYER', profile_image_url: null, height_cm: null,
@@ -36,8 +37,7 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>
 }
 
-function renderPage() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderPage(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/events/1/assign']}>
@@ -92,5 +92,23 @@ describe('AssignPage — 확정하지 않은 배정안', () => {
     await user.click(btn)
     await waitFor(() => expect(assignmentsApi.run).toHaveBeenCalled())
     expect(useFeedback.getState().pending).toBeNull()
+  })
+
+  it('묶어 둔 사람이 불참으로 바뀌면 조건에서도 빠진다 (이름 없는 번호로 남지 않게)', async () => {
+    vi.mocked(assignmentsApi.runs).mockResolvedValue({ items: [] })
+    writeAssignDraft(1, { locks: [[1, 2]], seps: [], pins: { 3: 1 }, three: false })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const user = userEvent.setup()
+    renderPage(qc)
+    expect(await screen.findByText(/묶1: 선수1 · 선수2/)).toBeInTheDocument()
+    vi.mocked(eventsApi.attendances).mockResolvedValue({ items: [1, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(attend) } as never)
+    await qc.invalidateQueries()
+    await waitFor(() => expect(screen.queryByText(/묶1:/)).not.toBeInTheDocument())
+    const btn = screen.getByRole('button', { name: '3가지 배정안 만들기' })
+    await waitFor(() => expect(btn).toBeEnabled())
+    await user.click(btn)
+    await waitFor(() => expect(assignmentsApi.run).toHaveBeenCalled())
+    const body = vi.mocked(assignmentsApi.run).mock.calls.at(-1)![1]
+    expect(body.constraints).toEqual({ lock_groups: [], separate_groups: [], pins: [] })
   })
 })

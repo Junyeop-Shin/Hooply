@@ -42,6 +42,12 @@ export const useAuthStore = create<AuthState>()(
   ),
 )
 
+/** access 토큰의 사용자(JWT sub). 서명 검증은 서버가 한다 — 여기서는 "다른 계정으로 바뀌었나"만 본다 */
+export function tokenUser(token: string | null): string | null {
+  if (!token) return null
+  try { return String(JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub ?? '') || null } catch { return null }
+}
+
 /**
  * 탭끼리 토큰 맞추기. 다른 탭이 refresh 로 토큰을 바꾸거나(회전) 로그아웃하면 localStorage 가 바뀌고
  * 이 탭에는 'storage' 이벤트가 온다 — 그 값을 읽어 와서, 이미 버려진 refresh 토큰으로 요청하다 로그아웃되지 않게 한다.
@@ -49,11 +55,13 @@ export const useAuthStore = create<AuthState>()(
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key !== null && e.key !== AUTH_STORAGE_KEY) return  // key=null 은 저장소 전체 비우기
-    const wasLoggedIn = useAuthStore.getState().accessToken !== null
+    const before = useAuthStore.getState().accessToken
     Promise.resolve(useAuthStore.persist.rehydrate()).then(() => {
       if (e.newValue === null) useAuthStore.setState({ accessToken: null, refreshToken: null })  // 키가 지워졌다
-      // 다른 탭에서 로그아웃했다 → 이 탭의 서버 캐시도 비운다 (화면은 RequireAuth 가 로그인으로 보낸다)
-      if (wasLoggedIn && useAuthStore.getState().accessToken === null) { queryClient.clear(); clearSavedCache() }
+      const after = useAuthStore.getState().accessToken
+      // 다른 탭에서 로그아웃했거나 다른 계정으로 로그인했다 → 이 탭의 서버 캐시 · 초안도 비운다 (앞 계정의 화면이 남지 않게).
+      // 토큰 회전(같은 사람)은 그대로 둔다
+      if ((before !== null && after === null) || (before !== null && after !== null && tokenUser(before) !== tokenUser(after))) { queryClient.clear(); clearDrafts(); clearSavedCache() }
     }).catch(() => { /* 저장소를 못 읽으면 그대로 */ })
   })
 }

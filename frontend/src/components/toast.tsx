@@ -13,7 +13,12 @@ export function ToastHost() {
       style={{ bottom: 'calc(max(1rem, env(safe-area-inset-bottom)) + 5.5rem)' }}
       role="status" aria-live="polite"
     >
-      {toasts.map((t) => (
+      {toasts.map((t) => t.action ? (
+        <div key={t.id} className="pointer-events-auto flex max-w-full items-center gap-3 rounded-2xl bg-inverse py-1.5 pl-4 pr-1.5 text-sm font-semibold text-on-inverse shadow-lg">
+          <span className="min-w-0">{t.text}</span>
+          <button type="button" onClick={() => { dismissToast(t.id); t.action!.run() }} className="min-h-11 shrink-0 rounded-xl px-3 font-bold text-brand underline underline-offset-2">{t.action.label}</button>
+        </div>
+      ) : (
         <button
           key={t.id} type="button" role={t.kind === 'error' ? 'alert' : undefined} onClick={() => dismissToast(t.id)}
           className={`pointer-events-auto max-w-full rounded-2xl px-4 py-3 text-left text-sm font-semibold shadow-lg ${t.kind === 'error' ? 'bg-danger-ink text-white dark:text-navy-900' : 'bg-inverse text-on-inverse'}`}

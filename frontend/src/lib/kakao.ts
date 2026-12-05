@@ -49,7 +49,9 @@ export async function shareText(text: string, url: string): Promise<ShareResult>
   }
   try {
     if (navigator.share) { await navigator.share({ text: `${text}\n${url}` }); return 'sheet' }
-  } catch { return 'none' }  // 사용자가 취소
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') return 'none'  // 사용자가 취소. 그 밖(권한 · 미지원)은 복사로 넘긴다
+  }
   try { await navigator.clipboard.writeText(`${text}\n${url}`); return 'clipboard' } catch { return 'none' }
 }
 

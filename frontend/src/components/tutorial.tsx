@@ -166,19 +166,27 @@ export function TutorialCard({ me }: { me: UserDetail }) {
 export function FirstTimeTip({ id }: { id: TipId }) {
   const me = useQuery({ queryKey: ['me'], queryFn: authApi.me, staleTime: ME_STALE })
   const upd = useTutorialUpdate()
+  // 처음에는 제목 한 줄만 — 펼쳐 놓으면 여섯 화면에서 4분의 1을 차지했다. 궁금하면 눌러서 본다
+  const [open, setOpen] = useState(false)
   const u = me.data
   if (!u || !['ACTIVE', 'CLOSED', 'DONE'].includes(u.tutorial_state) || u.tutorial_tips_seen.includes(id)) return null
   const t = TIPS[id]
   return (
-    <div className="rounded-2xl border border-info-line bg-info-soft px-4 py-3" role="note" aria-label={t.title}>
-      <p className="text-sm font-bold text-info-ink">{t.title}</p>
-      <ul className="mt-1.5 space-y-1">
-        {t.lines.map((l) => <li key={l} className="flex gap-1.5 text-xs leading-relaxed text-ink-2"><span className="text-info-ink" aria-hidden="true">·</span><span>{l}</span></li>)}
-      </ul>
-      <div className="mt-2.5 flex items-center justify-between">
-        <Link to={`/help#${t.help}`} className="-my-1 flex min-h-11 items-center text-xs font-semibold text-info-ink underline underline-offset-2">도움말에서 더 보기</Link>
-        <button type="button" onClick={() => upd.mutate({ tip_seen: id })} className="-my-1 -mr-1 flex min-h-11 items-center"><span className="rounded-lg bg-surface px-3 py-2 text-xs font-semibold text-ink-2">알겠어요</span></button>
+    <div className="rounded-2xl border border-info-line bg-info-soft px-4" role="note" aria-label={t.title}>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-bold text-info-ink">
+          <span className="min-w-0 truncate">{t.title}</span><span aria-hidden="true" className="shrink-0 text-xs">{open ? '▴' : '▾'}</span>
+        </button>
+        <button type="button" onClick={() => upd.mutate({ tip_seen: id })} className="-mr-1 flex min-h-11 shrink-0 items-center"><span className="rounded-lg bg-surface px-3 py-1.5 text-xs font-semibold text-ink-2">알겠어요</span></button>
       </div>
+      {open && (
+        <div className="pb-2">
+          <ul className="space-y-1">
+            {t.lines.map((l) => <li key={l} className="flex gap-1.5 text-xs leading-relaxed text-ink-2"><span className="text-info-ink" aria-hidden="true">·</span><span>{l}</span></li>)}
+          </ul>
+          <Link to={`/help#${t.help}`} className="flex min-h-11 items-center text-xs font-semibold text-info-ink underline underline-offset-2">도움말에서 더 보기</Link>
+        </div>
+      )}
     </div>
   )
 }

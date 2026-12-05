@@ -18,7 +18,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
-import { errorMessage, errorMessageWithDetails as errMsg } from '../api/client'
+import { ApiError, errorMessage, errorMessageWithDetails as errMsg } from '../api/client'
 import { confirm, toast } from '../store/feedback'
 import { assignmentsApi } from '../api/assignments'
 import { eventsApi } from '../api/events'
@@ -75,6 +75,8 @@ export function QuartersPage() {
   const ev = useQuery({ queryKey: ['events', id], queryFn: () => eventsApi.get(id) })
   const att = useQuery({ queryKey: ['events', id, 'attendances'], queryFn: () => eventsApi.attendances(id) })
   const adopted = useQuery({ queryKey: ['events', id, 'adopted'], queryFn: () => assignmentsApi.adopted(id), retry: false })
+  // 404 만 "확정한 팀이 없다". 통신 오류를 "없다"로 읽으면 참석자 전원이 양쪽에 깔린 쿼터가 만들어진다
+  const adoptFailed = adopted.isError && !adopted.data && !(adopted.error instanceof ApiError && adopted.error.status === 404)
   const saved = useQuery({ queryKey: ['events', id, 'quarters'], queryFn: () => quartersApi.list(id) })
   const [quarters, setQuarters] = useState<Draft[] | null>(null)
   const [extra, setExtra] = useState<Extra>(emptyExtra)
@@ -143,7 +145,7 @@ export function QuartersPage() {
   // 고치고 있었으면 알리고 저장을 막는다 (저장은 전체 교체라 다른 기기의 기록을 덮어쓴다)
   useEffect(() => {
     // 서버 기록을 못 받았으면 초안을 만들지 않는다 — 빈 초안을 저장하면 전체 교체(PUT)라 서버 쿼터가 지워진다
-    if (!saved.isSuccess || adopted.isLoading) return
+    if (!saved.isSuccess || adopted.isLoading || adoptFailed) return
     if (quarters) {
       if (!base.current || base.current.key === serverBase) return
       if (draftMatchesServer(quarters, base.current.drafts)) adoptServer(fromServer.length ? fromServer : [seeded()])
@@ -172,7 +174,7 @@ export function QuartersPage() {
       }
     } catch { /* 저장소 없음 */ }
     setQuarters(hasSaved ? fromServer : [seeded()])
-  }, [quarters, saved.isSuccess, adopted.isLoading, fromServer, serverBase, id, seeded, adoptServer])
+  }, [quarters, saved.isSuccess, adopted.isLoading, adoptFailed, fromServer, serverBase, id, seeded, adoptServer])
 
   // 임시 저장 — 누를 때마다 쓰지 않고 입력이 0.3초 멈추면 한 번. 바탕이 된 서버 기록(base)을 같이 적는다 — 초안을 만들 때의 것
   const flush = useRef(() => {})
@@ -250,6 +252,14 @@ export function QuartersPage() {
       <Screen>
         <TopBar title="경기 기록" back={`/events/${id}`} />
         <Content><LoadError message={errorMessage(saved.error, '저장된 경기 기록을 불러오지 못했어요. 불러온 뒤에 고칠 수 있어요.')} onRetry={() => saved.refetch()} retrying={saved.isFetching} /></Content>
+      </Screen>
+    )
+  }
+  if (!quarters && adoptFailed) {
+    return (
+      <Screen>
+        <TopBar title="경기 기록" back={`/events/${id}`} />
+        <Content><LoadError message={errorMessage(adopted.error, '확정된 팀 배정을 불러오지 못했어요. 불러온 뒤에 기록할 수 있어요.')} onRetry={() => adopted.refetch()} retrying={adopted.isFetching} /></Content>
       </Screen>
     )
   }
@@ -369,7 +379,8 @@ export function QuartersPage() {
             </div>
           </Alert>
         )}
-        {!hasAssignment && <Alert kind="warn">확정된 팀 배정이 없어 참석자 전원이 양쪽에 보여요. 팀마다 5명씩 골라 주세요.</Alert>}
+        {adoptFailed && <LoadError message="확정된 팀 배정을 불러오지 못했어요." onRetry={() => adopted.refetch()} retrying={adopted.isFetching} />}
+        {!hasAssignment && !adoptFailed && <Alert kind="warn">확정된 팀 배정이 없어 참석자 전원이 양쪽에 보여요. 팀마다 5명씩 골라 주세요.</Alert>}
         {three && <p className="px-1 text-xs text-muted">세 팀이에요. 쿼터마다 위의 <b>대진</b>에서 뛴 두 팀을 골라 주세요.</p>}
 
         {quarters.map((q, i) => (

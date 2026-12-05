@@ -14,7 +14,7 @@ import { announceShare, shareText } from '../lib/kakao'
 import { POSITIONS, localISODate, type AttendanceView, type EventCreateInput, type EventGuestInput, type EventGuestUpdate, type EventUpdateInput, type EventView, type GuestSuggestion, type PlayerCard, type Position } from '../api/types'
 import { invalidateAssignment, invalidateEvent } from '../lib/invalidate'
 import { confirm, toast } from '../store/feedback'
-import { CLOSE_RSVP_CONFIRM } from '../lib/copy'
+import { CLOSE_RSVP_DONE } from '../lib/copy'
 import { dateParts, fmtDeadline, fmtEvent, fmtTime } from '../lib/format'
 import { CourtLines } from '../components/court-lines'
 import { eventShareText, eventShareUrl, resultShareText, sharesNames } from '../lib/event-share'
@@ -263,7 +263,11 @@ export function EventDetailPage() {
     onSuccess: () => { deleted.current = true; goBack('/'); qc.invalidateQueries({ queryKey: ev.data?.team_id ? ['events', 'team', ev.data.team_id] : ['events', 'team'] }) },
     onError: (e) => toast(errMsg(e, '일정을 지우지 못했어요.'), 'error'),
   })
-  const closeRsvp = useMutation({ mutationFn: () => eventsApi.closeRsvp(id), onSuccess: refresh, onError: (e) => toast(errMsg(e, '마감하지 못했어요.'), 'error') })
+  const closeRsvp = useMutation({
+    mutationFn: () => eventsApi.closeRsvp(id),
+    onSuccess: () => { refresh(); toast(CLOSE_RSVP_DONE, 'info', { label: '되돌리기', run: () => reopenRsvp.mutate() }) },
+    onError: (e) => toast(errMsg(e, '마감하지 못했어요.'), 'error'),
+  })
   const reopenRsvp = useMutation({
     mutationFn: () => eventsApi.reopenRsvp(id),
     onSuccess: () => { toast('응답을 다시 받아요. 팀원이 참석을 바꿀 수 있어요.'); refresh() },
@@ -356,7 +360,7 @@ export function EventDetailPage() {
           {isManager && e.rsvp_open && (
             <div className="mt-1 flex justify-end">
               <button
-                onClick={async () => { if (await confirm(CLOSE_RSVP_CONFIRM)) closeRsvp.mutate() }}
+                onClick={() => closeRsvp.mutate()}
                 disabled={closeRsvp.isPending}
                 className="-mr-2 min-h-11 px-2 text-xs font-semibold text-ink-2 disabled:opacity-50"
               >
@@ -617,14 +621,13 @@ function ResultCard({ event: e, onOpen }: { event: EventView; onOpen: () => void
 
 /** 매니저 뷰 — "경기 후 투표 현황 N/M명 응답" + 독려 메시지 공유. 자동 발송은 없다 (스펙 3.3절) */
 function SurveyProgressCard({ eventId, responded, total, onMsg }: { eventId: number; responded: number; total: number; onMsg: (m: string | null) => void }) {
-  const share = useMutation({
-    mutationFn: () => peerApi.shareMessage(eventId),
-    onSuccess: async (m) => {
-      // 카카오톡 → OS 공유 시트 → 클립보드 순 (lib/kakao). 링크는 서버가 준 투표 주소. 결과는 다른 공유와 같이 토스트로
-      announceShare(await shareText(m.text.replace(m.link, '').trim(), m.link))
-    },
-    onError: (e) => onMsg(errMsg(e, '메시지를 만들지 못했어요.')),
-  })
+  // 문구를 미리 받아 둔다 — 누른 뒤 서버를 기다리면 브라우저가 "사용자가 누른 것"으로 치지 않아 공유 창이 조용히 막혔다
+  const msg = useQuery({ queryKey: ['events', eventId, 'vote-share'], queryFn: () => peerApi.shareMessage(eventId) })
+  const share = async () => {
+    if (!msg.data) { onMsg(msg.isError ? errMsg(msg.error, '메시지를 만들지 못했어요.') : null); if (msg.isError) msg.refetch(); return }
+    // 카카오톡 → OS 공유 시트 → 클립보드 순 (lib/kakao). 링크는 서버가 준 투표 주소. 결과는 다른 공유와 같이 토스트로
+    announceShare(await shareText(msg.data.text.replace(msg.data.link, '').trim(), msg.data.link))
+  }
   const pct = total ? Math.round((responded / total) * 100) : 0
   return (
     <Card>
@@ -634,7 +637,7 @@ function SurveyProgressCard({ eventId, responded, total, onMsg }: { eventId: num
           <p className="text-sm font-bold text-ink">경기 후 투표 현황</p>
           <p className="text-xs text-muted"><span className="inline-block">{responded}/{total}명 응답</span> <span className="inline-block">(팀원 참석자 기준)</span></p>
         </div>
-        <Button variant="secondary" className="shrink-0 px-3 text-sm" loading={share.isPending} onClick={() => share.mutate()}>독려 메시지 공유</Button>
+        <Button variant="secondary" className="shrink-0 px-3 text-sm" loading={msg.isLoading} onClick={share}>독려 메시지 공유</Button>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${pct}%` }} /></div>
     </Card>

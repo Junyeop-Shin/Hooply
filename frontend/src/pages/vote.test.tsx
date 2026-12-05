@@ -83,6 +83,16 @@ describe('VotePage', () => {
     ]))
   })
 
+  it('아무도 안 골랐으면 주 버튼은 꺼져 있고, 작은 링크로 확인받은 뒤에만 빈 투표를 낸다', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('button', { name: '같이 뛰고 싶은 사람을 골라 주세요' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: '아무도 안 뽑고 마치기' }))
+    expect(useFeedback.getState().pending?.title).toBe('아무도 뽑지 않고 투표를 마칠까요?')
+    answerConfirm(true)
+    await waitFor(() => expect(peerApi.submit).toHaveBeenCalledWith(1, []))
+  })
+
   it('종료 전이면 폼 대신 안내만 보여준다', async () => {
     vi.mocked(peerApi.targets).mockRejectedValue(new ApiError(403, { code: 'SURVEY_NOT_OPEN', message: '일정이 끝나면 투표할 수 있어요.', details: [] }))
     renderPage()

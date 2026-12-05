@@ -34,3 +34,16 @@ def test_skips_when_at_head_and_upgrades_when_behind():
         assert _version() == head
     finally:
         command.upgrade(_cfg(), "head")  # 실패해도 다른 테스트가 최신 스키마를 쓰게
+
+
+def test_db_ahead_of_code_starts_without_migrating():
+    """배포를 되돌려 DB 가 코드가 모르는 리비전이면 alembic 을 돌리지 않고(실패해서 서버가 안 뜬다) 그대로 띄운다."""
+    head = _version()
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num = '9999_future'"))
+    try:
+        assert migrate_if_behind() is False
+        assert _version() == "9999_future"
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE alembic_version SET version_num = :h"), {"h": head})

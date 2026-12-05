@@ -10,7 +10,9 @@
 import { create } from 'zustand'
 
 export type ToastKind = 'info' | 'error'
-export interface ToastItem { id: number; text: string; kind: ToastKind }
+/** 토스트 안의 버튼 — "되돌리기" 처럼 방금 한 일을 바로 무를 때 */
+export interface ToastAction { label: string; run: () => void }
+export interface ToastItem { id: number; text: string; kind: ToastKind; action?: ToastAction }
 
 export interface ConfirmOptions {
   title: string
@@ -36,12 +38,12 @@ export const TOAST_MS = { info: 2500, error: 6000 } as const
 let seq = 0
 
 /** 한 줄 알림. 같은 문구가 이미 떠 있으면 하나만 남긴다 (같은 오류를 두 번 보여 주지 않게) */
-export function toast(text: string, kind: ToastKind = 'info') {
+export function toast(text: string, kind: ToastKind = 'info', action?: ToastAction) {
   const { toasts } = useFeedback.getState()
   if (toasts.some((t) => t.text === text)) return
   const id = ++seq
-  useFeedback.setState({ toasts: [...toasts.slice(-2), { id, text, kind }] })  // 많아야 3개
-  setTimeout(() => dismissToast(id), TOAST_MS[kind])
+  useFeedback.setState({ toasts: [...toasts.slice(-2), { id, text, kind, action }] })  // 많아야 3개
+  setTimeout(() => dismissToast(id), action ? TOAST_MS.error : TOAST_MS[kind])  // 버튼이 있으면 누를 시간을 더 준다
 }
 
 export function dismissToast(id: number) {

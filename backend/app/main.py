@@ -161,13 +161,19 @@ def migrate_if_behind() -> bool:
 
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    head = ScriptDirectory.from_config(cfg).get_current_head()
+    script = ScriptDirectory.from_config(cfg)
+    head = script.get_current_head()
     try:
         with engine.connect() as conn:
             current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
     except ProgrammingError:  # 빈 DB — alembic_version 표가 아직 없다
         current = None
     if current == head:
+        return False
+    # DB 가 이 코드보다 앞선 리비전이면(새 배포를 되돌림) alembic 이 실패해 서버가 안 뜬다 — 경고만 남기고 띄운다.
+    # 마이그레이션은 더한 것만 있어서(컬럼 · 표 · CHECK) 옛 코드가 새 스키마에서도 돈다
+    if current is not None and current not in {r.revision for r in script.walk_revisions()}:
+        logging.getLogger("hooply").warning("DB 스키마 %s 가 이 코드(%s)보다 앞서요 — 마이그레이션하지 않고 그대로 띄워요", current, head)
         return False
     logging.getLogger("hooply").info("DB 스키마 %s → %s 마이그레이션", current, head)
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND_DIR, check=True)

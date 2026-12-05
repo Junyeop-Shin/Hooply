@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { errorMessage, errorMessageWithDetails as errMsg } from '../api/client'
 import { confirm, toast } from '../store/feedback'
-import { CLOSE_RSVP_CONFIRM } from '../lib/copy'
+import { CLOSE_RSVP_DONE } from '../lib/copy'
 import { invalidateAssignment, invalidateEvent } from '../lib/invalidate'
 import { fromConstraintSet, isEmptyDraft, keepAttendees, readAssignDraft, writeAssignDraft } from '../lib/assign-draft'
 import { assignmentsApi } from '../api/assignments'
@@ -85,7 +85,13 @@ export function AssignPage() {
   const qc = useQueryClient()
   const closeRsvp = useMutation({
     mutationFn: () => eventsApi.closeRsvp(id),
-    onSuccess: () => { invalidateEvent(qc, id, ev.data?.team_id); setMsg('참석 응답을 마감했어요.') },
+    onSuccess: () => {
+      invalidateEvent(qc, id, ev.data?.team_id)
+      toast(CLOSE_RSVP_DONE, 'info', {
+        label: '되돌리기',
+        run: () => eventsApi.reopenRsvp(id).then(() => invalidateEvent(qc, id, ev.data?.team_id), (e) => toast(errMsg(e, '응답을 다시 열지 못했어요.'), 'error')),
+      })
+    },
     onError: (e) => toast(errMsg(e, '마감하지 못했어요.'), 'error'),
   })
   const loadLast = useMutation({
@@ -118,6 +124,14 @@ export function AssignPage() {
   }
   // 2팀으로 돌아오면(체크 해제 · 참석이 줄어듦) 레드 칸의 사전 배치는 지운다 — 보이지 않는 채 초안과 "설정 초기화" 에 남지 않게
   if (teams === 2 && Object.values(pins).some((sq) => sq > 2)) setPins(Object.fromEntries(Object.entries(pins).filter(([, sq]) => sq <= 2)) as Record<number, number>)
+  // 참석이 바뀌어 빠진 사람은 조건에서도 뺀다 — 이름 없이 번호로 남거나, 그대로 보내 서버가 거절하지 않게
+  if (hydrated && att.data) {
+    const gone = (p: number) => !byId.has(p)
+    if (locks.some((g) => g.some(gone)) || seps.some((g) => g.some(gone)) || Object.keys(pins).some((p) => gone(Number(p)))) {
+      const d = keepAttendees({ locks, seps, pins, three: threeChosen }, new Set(byId.keys()))
+      setLocks(d.locks); setSeps(d.seps); setPins(d.pins)
+    }
+  }
   // 고칠 때마다 이 탭에 보관 — 결과 화면에 갔다가 돌아와도 남는다
   useEffect(() => {
     if (hydrated) writeAssignDraft(id, { locks, seps, pins, three: threeChosen })
@@ -177,7 +191,7 @@ export function AssignPage() {
               <p className="text-sm font-semibold text-ink">아직 참석 응답을 받고 있어요</p>
               <p className="text-xs text-muted">지금 마감하면 참석자가 확정되고 팀원은 응답을 바꿀 수 없어요.</p>
             </div>
-            <Button variant="secondary" className="shrink-0 whitespace-nowrap text-sm" loading={closeRsvp.isPending} onClick={async () => { if (await confirm(CLOSE_RSVP_CONFIRM)) closeRsvp.mutate() }}>응답 마감</Button>
+            <Button variant="secondary" className="shrink-0 whitespace-nowrap text-sm" loading={closeRsvp.isPending} onClick={() => closeRsvp.mutate()}>응답 마감</Button>
           </Card>
         )}
         {pendingRun && !locked && (
@@ -254,7 +268,8 @@ export function AssignPage() {
             대기 칸 · 참석자 {attendees.length}명 {Object.keys(activePins).length > 0 && `(미리 배치 ${Object.keys(activePins).length}명 제외)`}
           </SectionTitle>
           <Card>
-            <div className="flex flex-wrap gap-2">
+            {/* 3열 낮은 칩 — 한 줄에 둘씩이면 16명에 여덟 줄이라 아래 "미리 배치" 칸이 화면 밖으로 밀렸다 */}
+            <div className="grid grid-cols-3 gap-1.5">
               {pool.map((a) => {
                 const p = a.player
                 const on = selected.includes(p.id)
@@ -265,19 +280,18 @@ export function AssignPage() {
                     key={p.id}
                     onClick={() => toggle(p.id)}
                     aria-pressed={on}
-                    className={`relative flex min-h-11 items-center gap-1.5 rounded-full border-2 bg-surface pl-1 pr-3 text-sm font-semibold ${on ? 'border-court-500 bg-brand-soft ring-2 ring-brand-line' : li >= 0 ? LOCK_COLORS[li % LOCK_COLORS.length] + ' ring-2' : si >= 0 ? 'border-dashed border-danger-line' : 'border-line'}`}
+                    className={`relative flex min-h-11 min-w-0 items-center gap-1 rounded-xl border-2 bg-surface pl-1 pr-1.5 text-[13px] font-semibold ${on ? 'border-court-500 bg-brand-soft ring-2 ring-brand-line' : li >= 0 ? LOCK_COLORS[li % LOCK_COLORS.length] + ' ring-2' : si >= 0 ? 'border-dashed border-danger-line' : 'border-line'}`}
                   >
-                    <GradeDot grade={p.skill_grade} />
-                    {p.display_name}
-                    <span className="text-[10px] text-faint">{p.primary_position ?? '?'}</span>
-                    {p.kind === 'GUEST' && <span className="text-[10px] text-faint">G</span>}
-                    {li >= 0 && <span className="text-[10px] font-bold text-muted">묶{li + 1}</span>}
-                    {si >= 0 && <span className="text-[10px] font-bold text-danger-ink">갈{si + 1}</span>}
+                    <GradeDot grade={p.skill_grade} small />
+                    <span className="min-w-0 flex-1 truncate text-left">{p.display_name}</span>
+                    {li >= 0 ? <span className="shrink-0 text-[10px] font-bold text-muted">묶{li + 1}</span>
+                      : si >= 0 ? <span className="shrink-0 text-[10px] font-bold text-danger-ink">갈{si + 1}</span>
+                      : <span className="shrink-0 text-[10px] text-faint">{p.kind === 'GUEST' ? 'G' : p.primary_position ?? '?'}</span>}
                     {a.team_lock_request_player_id && li < 0 && <span className="absolute -right-1 -top-1.5 rounded-full bg-brand px-1.5 text-[9px] text-on-brand">제안</span>}
                   </button>
                 )
               })}
-              {pool.length === 0 && <p className="text-sm text-muted">아직 참석한다고 답한 사람이 없어요. 일정 화면에서 응답을 기다려 주세요.</p>}
+              {pool.length === 0 && <p className="col-span-3 text-sm text-muted">아직 참석한다고 답한 사람이 없어요. 일정 화면에서 응답을 기다려 주세요.</p>}
             </div>
             {selected.length >= 2 && (
               <div className="mt-3 flex flex-wrap gap-2">
