@@ -289,21 +289,23 @@ def remove_event_guest(db: DB, me: EventMember, user: CurrentUser, event: Annota
 @router.get("/events/{event_id}/guests/suggest", response_model=ItemList[GuestSuggestion], summary="게스트 이름 자동완성")
 def guest_suggest(
     db: DB, me: EventMember, user: CurrentUser, event: Annotated[Event, Depends(get_event_or_404)],
-    q: Annotated[str, Query(min_length=1, max_length=50, description="입력한 이름 앞부분. 받침을 치기 전 글자도 잡힌다 (\"시\" → 신준엽)")],
+    q: Annotated[str, Query(max_length=50, description="입력한 이름 앞부분. 받침을 치기 전 글자도 잡힌다 (\"시\" → 신준엽). 비우면 최근에 온 게스트")] = "",
+    limit: Annotated[int, Query(ge=1, le=30)] = 8,
 ):
-    """이 팀에 게스트로 왔던 사람 중 이름이 `q` 로 시작하는 사람을 최근에 온 순으로 8명까지 돌려준다.
+    """이 팀에 게스트로 왔던 사람 중 이름이 `q` 로 시작하는 사람을 최근에 온 순으로 `limit` 명(기본 8)까지 돌려준다.
+    `q` 를 비우면 전에 온 적이 있는 게스트를 최근 순으로 — 게스트 시트에서 여러 명을 한 번에 고르는 목록.
 
     - **권한:** 팀원 누구나 (팀에 게스트로 왔던 사람 전체가 대상 — 내가 부른 사람만이 아니다).
     - **처리:** 공백 · 대소문자 · 앞의 '게스트' 접두어를 무시하고 한글을 자모로 풀어 앞부분을 비교한다. 이 일정에 이미
       참석인 게스트와 병합된 게스트는 뺀다. 실력 등급(A~E)은 매니저에게만, 고른 등급 1~5 는 고칠 수 있는 사람
       (초대한 사람 · 매니저)에게만 싣는다.
-    - **오류:** `404 NOT_FOUND`, `403 NOT_A_MEMBER`, `400 VALIDATION_ERROR` — 빈 검색어.
+    - **오류:** `404 NOT_FOUND`, `403 NOT_A_MEMBER`.
     - **상태:** `구현됨`.
     - **설계서:** FR-12, docs/09 (지난 초대 칩 목록을 대신한다).
     """
     manager = me.role == TeamRole.MANAGER or guest_service.is_manager(db, user, event.team_id)
     items = []
-    for g, last, n in guest_service.suggest_guests(db, event, q):
+    for g, last, n in guest_service.suggest_guests(db, event, q, limit):
         editable = manager or g.created_by == user.id
         items.append(GuestSuggestion(
             player=to_card(g, include_grade=manager), last_attended=last, attended_count=n,

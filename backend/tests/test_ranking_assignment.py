@@ -96,6 +96,28 @@ def test_manager_ranking_versions_and_prior(client, club):
     assert r.status_code == 422 and r.json()["code"] == "PLAYER_NOT_IN_TEAM"
 
 
+# 검증: 단골 게스트(두 번 이상 온 사람)를 불러와 실력 정렬에 넣으면, 게스트도 정렬 순위가 사전값에 들어간다
+def test_regular_guests_join_ranking(client, club):
+    m, tid, pid = club["manager"], club["team_id"], club["pid"]
+    e1 = client.post(f"{API}/teams/{tid}/events", json={"event_date": "2026-09-06"}, headers=m).json()["id"]
+    e2 = client.post(f"{API}/teams/{tid}/events", json={"event_date": "2026-09-13"}, headers=m).json()["id"]
+    regular = client.post(f"{API}/events/{e1}/guests", json={"display_name": "단골", "skill_grade": 1}, headers=m).json()["player"]["id"]
+    assert client.post(f"{API}/events/{e2}/guests", json={"display_name": "단골", "existing_player_id": regular}, headers=m).status_code == 201
+    once = client.post(f"{API}/events/{e2}/guests", json={"display_name": "한번"}, headers=m).json()["player"]["id"]
+
+    items = client.get(f"{API}/teams/{tid}/guests", params={"min_events": 2}, headers=m).json()["items"]
+    assert [g["id"] for g in items] == [regular]  # 한 번 온 게스트는 빠진다
+    assert once in {g["id"] for g in client.get(f"{API}/teams/{tid}/guests", headers=m).json()["items"]}
+
+    def prior(player_id):
+        return float(client.get(f"{API}/players/{player_id}/stats", headers=m).json()["prior_overall"])
+
+    before = prior(regular)  # 등급 1 = 팀 하위
+    order = [regular] + [pid[n] for n, *_ in ROSTER]
+    assert client.post(f"{API}/teams/{tid}/rankings", json={"player_ids": order}, headers=m).status_code == 201
+    assert prior(regular) > before  # 정렬 1위라 올라간다
+
+
 # ---------------------------------------------------------------------------
 # F5 · F15 배정
 # ---------------------------------------------------------------------------

@@ -26,7 +26,7 @@ import { quartersApi } from '../api/quarters'
 import { teamsApi } from '../api/teams'
 import type { PlayerCard, QuarterIn, QuarterView, Side, SquadTally } from '../api/types'
 import { squadName, squadStyle } from '../lib/squads'
-import { MAX_SCORE, draftMatchesServer, isPristineQuarter, lineupSig, splitForSave } from '../lib/quarter-draft'
+import { MAX_SCORE, draftMatchesServer, isPristineQuarter, lineupSig, scoreTone, splitForSave } from '../lib/quarter-draft'
 import { invalidateEvent } from '../lib/invalidate'
 import { Alert, Badge, Button, Card, LoadError, Spinner } from '../components/ui'
 import { BottomAction, Content, Screen, TopBar, useGoBack } from '../components/layout'
@@ -331,7 +331,7 @@ export function QuartersPage() {
                   <Card key={q.id} className={`space-y-1 ${played ? 'border-brand ring-1 ring-brand' : ''}`}>
                     <div className="flex items-center justify-between">
                       <p className="flex items-center gap-1.5 font-bold text-ink">{q.quarter_no}쿼터{played && <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-ink">출전</span>}</p>
-                      <p className="text-sm font-bold"><span className="text-ink">{nameOfSquad(q.home_squad_no)} <span className="font-display text-xl">{q.black_score}</span></span> : <span className="text-muted"><span className="font-display text-xl">{q.white_score}</span> {nameOfSquad(q.away_squad_no)}</span></p>
+                      <p className="text-sm font-bold"><span className={scoreTone(q.black_score, q.white_score)}>{nameOfSquad(q.home_squad_no)} <span className="font-display text-xl">{q.black_score}</span></span> : <span className={scoreTone(q.white_score, q.black_score)}><span className="font-display text-xl">{q.white_score}</span> {nameOfSquad(q.away_squad_no)}</span></p>
                     </div>
                     <p className="text-xs text-muted"><b>{nameOfSquad(q.home_squad_no)}</b> {names('BLACK')}</p>
                     <p className="text-xs text-muted"><b>{nameOfSquad(q.away_squad_no)}</b> {names('WHITE')}</p>
@@ -349,7 +349,7 @@ export function QuartersPage() {
   // ---- 매니저: 입력 ----
   return (
     <Screen>
-      <TopBar title="경기 기록" back={`/events/${id}`} right={three ? undefined : <span className="mr-2 text-sm font-bold"><span className="text-ink">블랙 <span className="font-display text-lg">{total.black}</span></span> <span className="text-faint">:</span> <span className="text-muted"><span className="font-display text-lg">{total.white}</span> 화이트</span></span>} />
+      <TopBar title="경기 기록" back={`/events/${id}`} right={three ? undefined : <span className="mr-2 text-sm font-bold"><span className={scoreTone(total.black, total.white)}>블랙 <span className="font-display text-lg">{total.black}</span></span> <span className="text-faint">:</span> <span className={scoreTone(total.white, total.black)}><span className="font-display text-lg">{total.white}</span> 화이트</span></span>} />
       <Content>
         <FirstTimeTip id="quarters" />
         <p className="px-1 text-xs text-muted">경기가 끝난 뒤 한 번에 입력해 주세요. 저장 전 내용은 이 기기에 임시로 보관돼요.</p>

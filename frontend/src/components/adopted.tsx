@@ -34,7 +34,7 @@ export function SquadCard({ squad, picked, onPick, showSkill, highlightId, marks
     <div className={`min-w-0 rounded-2xl border-2 ${narrow ? 'p-2' : 'p-3'} ${st.card}`}>
       <div className={`flex flex-wrap items-center justify-between gap-1 font-bold ${narrow ? 'text-xs' : 'text-sm'}`}>
         <span>{title ?? squad.squad_name} ({squad.members.length})</span>
-        {!compact && showSkill && squad.avg_skill !== null && <Badge tone={dark ? 'court' : 'navy'}>{narrow ? '' : '팀 평균 '}{Number(squad.avg_skill) > 0 ? '+' : ''}{squad.avg_skill}</Badge>}
+        {!compact && showSkill && squad.avg_skill !== null && <Badge tone={dark ? 'court' : 'navy'}>{narrow ? '' : '평균 '}{Number(squad.avg_skill) > 0 ? '+' : ''}{squad.avg_skill}</Badge>}
       </div>
       {!compact && squad.avg_height_cm !== null && <p className={`text-[11px] ${st.sub}`}>{narrow ? '' : '평균 키 '}{squad.avg_height_cm}cm</p>}
       <ul className="mt-2 space-y-1">
@@ -263,7 +263,7 @@ export function AdoptedSummary({ eventId, isManager }: { eventId: number; isMana
         ))}
       </div>
       <MarkLegend squads={ordered} />
-      {v.total_score !== null && v.total_score !== undefined && (
+      {isManager && v.total_score !== null && v.total_score !== undefined && (
         <div className="flex items-center justify-between rounded-lg bg-surface px-3 py-1.5 text-xs">
           <span className="text-muted">균형 점수</span>
           <span className="font-bold text-ink">{v.total_score} <span className="text-[10px] font-normal text-faint">낮을수록 고르게 나뉜 거예요</span></span>

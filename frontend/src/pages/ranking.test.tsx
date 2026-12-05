@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlayerCard, RankingView } from '../api/types'
 
-vi.mock('../api/teams', () => ({ teamsApi: { players: vi.fn() } }))
+vi.mock('../api/teams', () => ({ teamsApi: { players: vi.fn(), regularGuests: vi.fn() } }))
 vi.mock('../api/assignments', () => ({ rankingsApi: { latest: vi.fn(), create: vi.fn(), history: vi.fn() } }))
 
 import { rankingsApi } from '../api/assignments'
@@ -42,6 +42,7 @@ function renderPage() {
 describe('RankingPage — 새로 온 사람과 지난 순서', () => {
   beforeEach(() => {
     vi.mocked(teamsApi.players).mockResolvedValue({ items: [a, b, c, newbie] } as never)
+    vi.mocked(teamsApi.regularGuests).mockResolvedValue({ items: [] })
     const active = version(2, [b, a, c], true, '2026-11-10T10:00:00Z')
     vi.mocked(rankingsApi.latest).mockResolvedValue(active)
     vi.mocked(rankingsApi.history).mockResolvedValue({ items: [active, version(1, [a, b, c], false, '2026-10-01T10:00:00Z')] })
@@ -73,5 +74,29 @@ describe('RankingPage — 새로 온 사람과 지난 순서', () => {
     expect(screen.getByRole('button', { name: '1위 가 집기' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '이 순서로 저장' }))
     await waitFor(() => expect(rankingsApi.create).toHaveBeenCalledWith(1, [1, 2, 3]))
+  })
+})
+
+describe('RankingPage — 단골 게스트', () => {
+  const guest = { ...player(9, '단골'), user_id: null, kind: 'GUEST' as const }
+  beforeEach(() => {
+    vi.mocked(teamsApi.players).mockResolvedValue({ items: [a, b, c] } as never)
+    vi.mocked(teamsApi.regularGuests).mockResolvedValue({ items: [guest] })
+    vi.mocked(rankingsApi.latest).mockRejectedValue(new Error('NO_RANKING'))
+    vi.mocked(rankingsApi.history).mockResolvedValue({ items: [] })
+    vi.mocked(rankingsApi.create).mockReset().mockResolvedValue(version(3, [a, b, c], true, '2026-12-01T10:00:00Z'))
+  })
+
+  it('처음 정렬에도 게스트는 저절로 들어가지 않고, 넣으면 함께 저장 · 빼면 다시 단골 목록으로', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByText('단골 게스트 1')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '순서에 넣기' }))
+    expect(screen.getByRole('button', { name: '4위 단골 집기' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '단골 순서에서 빼기' }))
+    expect(await screen.findByText('단골 게스트 1')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '순서에 넣기' }))
+    await user.click(screen.getByRole('button', { name: '이 순서로 저장' }))
+    await waitFor(() => expect(rankingsApi.create).toHaveBeenCalledWith(1, [1, 2, 3, 9]))
   })
 })

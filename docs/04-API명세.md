@@ -112,7 +112,7 @@
 | Method | Path | 기능 | 응답 코드 |
 | --- | --- | --- | --- |
 | POST | `/teams/{team_id}/guests` | 게스트 레코드 등록 | 201 · 200 |
-| GET | `/teams/{team_id}/guests` | 기존 게스트 검색 | 200 |
+| GET | `/teams/{team_id}/guests` | 기존 게스트 검색. `min_events=N` 이면 지난 일정에 N번 이상 참석한 게스트만, 많이 온 순 (실력 정렬의 단골 게스트) | 200 |
 | GET | `/teams/{team_id}/guests/merge-candidates` | 게스트–회원 병합 후보 | 200 · 403 |
 | POST | `/teams/{team_id}/guests/merge-candidates:dismiss` | 병합 후보 숨기기 (다른 사람이에요) | 204 · 403 · 404 · 422 |
 | GET | `/teams/{team_id}/guests/merged` | 기록을 이어 준 게스트 | 200 · 403 |
@@ -147,7 +147,7 @@
 | POST | `/events/{event_id}/guests` | 회차에 게스트 등록 — 응답 마감 뒤에는 매니저만(`422 RSVP_CLOSED`). `existing_player_id` 로 다시 부를 때 정보 수정은 등록한 사람 · 매니저만 반영 | 201 · 200 · 422 |
 | PATCH | `/events/{event_id}/guests/{player_id}` | 회차 게스트 수정 | 200 · 403 |
 | DELETE | `/events/{event_id}/guests/{player_id}` | 회차 게스트 삭제 (불참 처리, 확정 팀에서도 빠진다) | 204 · 403 |
-| GET | `/events/{event_id}/guests/suggest?q=` | 게스트 이름 자동완성 — 팀에 왔던 게스트 중 앞글자(자모 단위) 일치, 최근 온 순 8명. 이 일정 참석자 · 병합된 게스트 제외. 등급은 매니저에게만, `guest_grade` · `can_edit` 은 등록한 사람 · 매니저에게만 | 200 · 400 |
+| GET | `/events/{event_id}/guests/suggest?q=&limit=` | 게스트 이름 자동완성 — 팀에 왔던 게스트 중 앞글자(자모 단위) 일치, 최근 온 순 `limit`명(기본 8, 최대 30). `q` 가 비면 최근 온 게스트 전체(초대 시트의 여러 명 고르기). 이 일정 참석자 · 병합된 게스트 제외. 등급은 매니저에게만, `guest_grade` · `can_edit` 은 등록한 사람 · 매니저에게만 | 200 |
 | GET | `/events/{event_id}/guests/presets` | 이전에 초대한 게스트 목록 (화면에서는 더 쓰지 않음 — 자동완성으로 바뀜) | 200 |
 
 ### 팀 배정

@@ -53,6 +53,8 @@ def test_leaderboard(client, club):
     assert items[0]["rank"] == 1 and float(items[0]["value"]) == 1.0 and items[0]["player"]["skill_grade"] is None
     assert {i["player"]["display_name"] for i in items[:3]} == {"최준용", "이정현", "함지훈"}
     assert float(items[-1]["value"]) == 0.0
+    # 같은 값은 같은 순위 (1 · 1 · 1 · 4)
+    assert [i["rank"] for i in items[:4]] == [1, 1, 1, 4] and items[-1]["rank"] == 4
     assert client.get(f"{API}/teams/{tid}/stats/leaderboard?metric=residual", headers=p1).status_code == 403
     r = client.get(f"{API}/teams/{tid}/stats/leaderboard?metric=residual", headers=m)
     assert r.status_code == 200 and r.json()["items"][0]["player"]["skill_grade"] is not None

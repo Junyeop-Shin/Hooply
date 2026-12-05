@@ -923,6 +923,12 @@ paths:
         schema:
           type: string
           nullable: true
+      - name: min_events
+        in: query
+        required: false
+        schema:
+          type: integer
+          nullable: true
       responses:
         '200':
           description: 성공
@@ -1615,9 +1621,14 @@ paths:
           type: integer
       - name: q
         in: query
-        required: true
+        required: false
         schema:
           type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
       responses:
         '200':
           description: 성공

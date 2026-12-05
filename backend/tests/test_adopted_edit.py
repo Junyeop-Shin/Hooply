@@ -170,7 +170,12 @@ def test_guest_suggest_prefix_recent_and_masking(client, club):
     assert mgr[sjy]["guest_grade"] == 4 and mgr[sjy]["player"]["skill_grade"] is not None
     # 이 일정에 이미 참석인 게스트는 빠진다
     assert sjy not in {i["player"]["id"] for i in suggest(e1, "신", m)}
-    assert client.get(f"{API}/events/{e3}/guests/suggest", params={"q": ""}, headers=m).status_code == 400
+    # 빈 검색어 = 최근에 온 게스트 (게스트 시트에서 여러 명을 한 번에 고르는 목록). 온 적 없는 · 이미 참석한 게스트는 뺀다
+    recent = suggest(e3, "", m)
+    assert recent[0]["player"]["id"] == sdy and sjy in {i["player"]["id"] for i in recent} and len(recent) == 3
+    never = client.post(f"{API}/events/{future}/guests", json={"display_name": "미래게스트"}, headers=m).json()["player"]["id"]
+    assert never not in {i["player"]["id"] for i in suggest(e3, "", m)}
+    assert sdy not in {i["player"]["id"] for i in suggest(e2, "", m)}
 
 
 # 검증: 다시 초대하며 바꾼 정보는 초대한 사람 · 매니저만 반영된다. 등급을 비워 보내면 매니저가 고친 등급이 그대로 남는다

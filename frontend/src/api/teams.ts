@@ -37,6 +37,8 @@ export const teamsApi = {
   // 게스트 레코드 (회차와 무관)
   guests: (teamId: number, q?: string) =>
     api<{ items: PlayerCard[] }>(`/teams/${teamId}/guests${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  /** 이만큼 이상 온 단골 게스트 — 많이 온 순 (실력 정렬) */
+  regularGuests: (teamId: number, minEvents = 2) => api<{ items: PlayerCard[] }>(`/teams/${teamId}/guests?min_events=${minEvents}`),
   mergeCandidates: (teamId: number) => api<{ items: MergeCandidate[] }>(`/teams/${teamId}/guests/merge-candidates`),
   mergeGuest: (guestPlayerId: number, intoPlayerId: number) =>
     api<PlayerCard>(`/players/${guestPlayerId}:merge`, { method: 'POST', body: { into_player_id: intoPlayerId } }),

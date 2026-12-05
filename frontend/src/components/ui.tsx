@@ -32,6 +32,8 @@ export function Button({
   type = 'button',
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; full?: boolean; loading?: boolean }) {
+  // 꺼진 주 버튼은 반투명 대신 흐린 회색 — 연한 바탕 위 50% 투명 글자는 읽히지 않았다. 처리 중(loading)은 색을 그대로 둔다
+  const off = rest.disabled && !loading
   // type 기본값이 'submit' 이면 form 안의 보조 버튼(불러오기 등)이 눌릴 때 폼이 제출된다. 제출 버튼만 type="submit" 을 명시한다
   return (
     <button
@@ -41,8 +43,8 @@ export function Button({
       aria-busy={loading || undefined}
       className={cx(
         'inline-flex items-center justify-center gap-2 rounded-xl px-4 font-semibold transition',
-        'min-h-11 text-[15px] disabled:opacity-50 disabled:cursor-not-allowed',
-        variants[variant],
+        'min-h-11 text-[15px]',
+        off ? (variant === 'primary' ? 'cursor-not-allowed bg-sunken text-muted' : 'cursor-not-allowed opacity-50') : variants[variant],
         full && 'w-full',
         className,
       )}

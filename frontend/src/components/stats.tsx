@@ -64,12 +64,12 @@ export function QuarterList({ records }: { records: QuarterRecord[] }) {
     <Paged items={records} unit="쿼터" render={(r) => {
         const win = r.raw_margin > 0
         return (
-          <div key={`${r.event_id}-${r.quarter_no}`} className="flex items-center gap-3 px-4 py-2 text-xs">
+          <div key={`${r.event_id}-${r.quarter_no}`} className="flex items-center gap-2 px-4 py-2 text-xs">
             <span className="w-12 shrink-0 text-muted">{r.event_date.slice(5).split('-').map(Number).join('/')}</span>
             <span className="w-10 shrink-0 font-semibold text-ink">{r.quarter_no}쿼터</span>
             {/* 칸(side)이 아니라 내가 뛴 팀 — 3팀인 날 레드가 블랙 · 화이트 칸에 설 수 있다 */}
             <span className={`inline-flex w-12 shrink-0 items-center justify-center rounded-full border py-0.5 text-[10px] font-semibold ${squadStyle(squadOf(r)).card}`}>{squadName(squadOf(r))}</span>
-            <span className="flex-1 text-muted">{r.my_score} : {r.their_score}{r.position ? ` · ${r.position}` : ''}</span>
+            <span className="min-w-0 flex-1 truncate whitespace-nowrap text-muted">{r.my_score} : {r.their_score}{r.position ? ` · ${r.position}` : ''}</span>
             {/* 작은 흰 글자라 짙은 색 — emerald-700 5.48:1 · rose-700 6.29:1 */}
             <span className={`inline-flex w-12 shrink-0 items-center justify-center rounded-full py-0.5 text-[11px] font-bold ${win ? 'bg-emerald-700 text-white' : r.raw_margin < 0 ? 'bg-rose-700 text-white' : 'bg-line text-muted'}`}>{r.raw_margin > 0 ? '+' : ''}{r.raw_margin}</span>
           </div>

@@ -49,3 +49,6 @@ export function draftMatchesServer(draft: QuarterDraft[], fromServer: QuarterDra
   if (fromServer.length === 0) return draft.every(isPristineQuarter)
   return draft.length === fromServer.length && draft.every((q, i) => quarterSig(q) === quarterSig(fromServer[i]))
 }
+
+/** 점수 색 — 진 쪽만 흐리게, 비기면 둘 다 진하게 (블랙이 늘 진해 보이지 않게) */
+export const scoreTone = (mine: number, other: number) => (mine < other ? 'text-muted' : 'text-ink')

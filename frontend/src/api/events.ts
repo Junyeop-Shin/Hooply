@@ -52,6 +52,7 @@ export const eventsApi = {
   removeGuest: (eventId: number, playerId: number) =>
     api<void>(`/events/${eventId}/guests/${playerId}`, { method: 'DELETE' }),
   /** 게스트 이름 자동완성 — 팀에 게스트로 왔던 사람 중 이름이 q 로 시작하는 사람 (최근 온 순) */
-  suggestGuests: (eventId: number, q: string) => api<{ items: GuestSuggestion[] }>(`/events/${eventId}/guests/suggest?q=${encodeURIComponent(q)}`),
+  /** q 를 비우면 최근에 온 게스트 (여러 명을 한 번에 고르는 목록) */
+  suggestGuests: (eventId: number, q: string, limit?: number) => api<{ items: GuestSuggestion[] }>(`/events/${eventId}/guests/suggest?q=${encodeURIComponent(q)}${limit ? `&limit=${limit}` : ''}`),
   suggestions: (eventId: number) => api<{ items: LockSuggestion[] }>(`/events/${eventId}/assignment/suggestions`),
 }

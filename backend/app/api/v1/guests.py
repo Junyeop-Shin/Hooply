@@ -86,18 +86,20 @@ def create_guest(db: DB, me: TeamMember, user: CurrentUser, team: Annotated[Team
 def search_guests(
     db: DB, me: TeamMember, team: Annotated[Team, Depends(get_team_or_404)],
     q: Annotated[str | None, Query(description="이름 부분 일치 검색어. 생략 시 팀의 게스트 전체")] = None,
+    min_events: Annotated[int | None, Query(ge=1, le=100, description="이만큼 이상 참석한 단골만, 많이 온 순 (실력 정렬 화면)")] = None,
 ):
     """재방문 게스트를 골라 기록을 이어 붙이기 위해 기존 게스트 레코드를 검색한다.
 
     - **권한:** 팀원 또는 ADMIN. 실력 등급은 매니저에게만 실린다.
     - **처리:** `players(team_id, kind=GUEST, status=ACTIVE)` 를 이름 부분 일치로 찾는다.
-      회차 게스트 등록 시 `existing_player_id` 로 넘길 후보 목록이다.
+      회차 게스트 등록 시 `existing_player_id` 로 넘길 후보 목록이다. `min_events` 를 주면 오늘까지 그만큼 이상
+      참석한 단골만 많이 온 순으로 — 실력 정렬(S-19)에 단골 게스트를 넣을 때.
     - **오류:** `404 NOT_FOUND`, `403 NOT_A_MEMBER`.
     - **상태:** `구현됨`.
     - **설계서:** 7.3절, FR-12, S-11.
     """
     show_grade = me.role == TeamRole.MANAGER  # 매니저가 매긴 등급은 매니저에게만 (9.2절)
-    return ItemList(items=[to_card(p, include_grade=show_grade) for p in guest_service.search_guests(db, team.id, q)])
+    return ItemList(items=[to_card(p, include_grade=show_grade) for p in guest_service.search_guests(db, team.id, q, min_events)])
 
 
 @router.get(

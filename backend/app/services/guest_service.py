@@ -192,6 +192,7 @@ def _name_key(name: str | None) -> str:
 
 def suggest_guests(db: Session, event: Event, q: str, limit: int = 8) -> list[tuple[Player, date | None, int]]:
     """이 팀에 게스트로 왔던 사람 중 이름이 `q` 로 시작하는 사람 — 최근에 온 순. 이 일정에 이미 참석인 사람은 뺀다.
+    `q` 가 비면 전에 한 번이라도 온 게스트를 최근 순으로 — 게스트 시트의 "최근에 온 게스트" 체크 목록.
 
     반환 (게스트, 마지막으로 온 날, 온 횟수). 오늘까지의 일정만 센다 — 다음 주 일정에 미리 등록해 둔 것을 "지난번" 으로
     보이지 않게. 취소된 일정은 세지 않는다. 팀 게스트는 많아야 수백 명이라
@@ -201,8 +202,6 @@ def suggest_guests(db: Session, event: Event, q: str, limit: int = 8) -> list[tu
     from app.models.enums import AttendanceStatus, EventStatus
 
     key = _name_key(q)
-    if not key:
-        return []
     guests = db.scalars(
         select(Player).where(
             Player.team_id == event.team_id, Player.kind == PlayerKind.GUEST, Player.status == PlayerStatus.ACTIVE,
@@ -226,22 +225,38 @@ def suggest_guests(db: Session, event: Event, q: str, limit: int = 8) -> list[tu
         .group_by(EventAttendance.player_id)
     ).all()}
     rows = [(g, *stats.get(g.id, (None, 0))) for g in hits if g.id not in here]
+    if not key:
+        rows = [r for r in rows if r[1] is not None]  # 빈 검색어는 실제로 온 적이 있는 사람만
     rows.sort(key=lambda r: (r[1] is None, -(r[1].toordinal() if r[1] else 0), r[0].display_name))
     top = rows[:limit]
     loaded = {p.id: p for p in db.scalars(select(Player).where(Player.id.in_([r[0].id for r in top])).options(*PLAYER_LOAD)).all()}
     return [(loaded[g.id], last, n) for g, last, n in top]
 
 
-def search_guests(db: Session, team_id: int, q: str | None) -> list[Player]:
+def search_guests(db: Session, team_id: int, q: str | None, min_events: int | None = None) -> list[Player]:
+    """팀 게스트 — 이름순. `min_events` 를 주면 그만큼 이상 참석한 단골만, 많이 온 순 (실력 정렬에 넣을 후보)."""
+    from app.models import EventAttendance
+    from app.models.enums import AttendanceStatus, EventStatus
+
     stmt = (
         select(Player)
         .where(Player.team_id == team_id, Player.kind == PlayerKind.GUEST, Player.status == PlayerStatus.ACTIVE)
         .options(*PLAYER_LOAD)
-        .order_by(Player.display_name)
     )
     if q:
         stmt = stmt.where(Player.display_name.ilike(f"%{q.strip()}%"))
-    return list(db.scalars(stmt).all())
+    if min_events:
+        came = (
+            select(EventAttendance.player_id, func.count().label("n"))
+            .join(Event, Event.id == EventAttendance.event_id)
+            .where(
+                EventAttendance.status == AttendanceStatus.ATTEND, Event.team_id == team_id, Event.status != EventStatus.CANCELED,
+                Event.event_date <= datetime.now(ZoneInfo(get_settings().timezone)).date(),
+            )
+            .group_by(EventAttendance.player_id).subquery()
+        )
+        return list(db.scalars(stmt.join(came, came.c.player_id == Player.id).where(came.c.n >= min_events).order_by(came.c.n.desc(), Player.display_name)).all())
+    return list(db.scalars(stmt.order_by(Player.display_name)).all())
 
 
 def create_guest(

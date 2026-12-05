@@ -313,7 +313,7 @@ export function AssignPage() {
                 {list.length === 0 ? <p className={`mt-3 text-center text-[11px] ${st.sub}`}>{narrow ? '고른 뒤 배치해 주세요' : '이름을 고른 뒤 배치해 주세요'}</p> : (
                   <ul className={`mt-2 space-y-1 ${narrow ? 'text-xs' : 'text-sm'}`}>
                     {list.map((a) => (
-                      <li key={a.player.id} className={narrow ? 'space-y-0.5' : 'flex items-center justify-between gap-2'}>
+                      <li key={a.player.id} className="space-y-0.5">
                         <span className="block truncate">{a.player.display_name}</span>
                         <span className="flex shrink-0 gap-2">
                           <button onClick={() => flipPin(a.player.id)} className={`-my-1 min-h-11 text-[11px] font-semibold ${st.sub}`}>{moveLabel(sq, nextTeam(sq), toTeam(nextTeam(sq)))}</button>
@@ -460,25 +460,6 @@ export function RunResultPage() {
         </div>
         <MarkLegend squads={cand.squads} marks={marks} />
         {cand.is_adopted && editable && <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand-ink">확정한 팀이에요. 옮기거나 맞바꾸면 팀원에게 바로 보여요.</p>}
-        {editable && hasPick && (
-          <div className="space-y-2">
-            {picked.length === 1 && cand.squads.filter((s) => s.squad_no !== picked[0][0]).map((s) => (
-              <Button key={s.squad_no} variant="secondary" full disabled={exchange.isPending} loading={exchange.isPending && exchange.variables?.to === s.squad_no} onClick={() => exchange.mutate({ cid: cand.id, a: [...picked[0][1]], b: [], to: s.squad_no })}>
-                {moveLabel(picked[0][0], s.squad_no, `선택한 ${label(picked[0][1])}을 ${toTeam(s.squad_no)} 옮기기`)}
-              </Button>
-            ))}
-            {picked.length === 2 && (
-              <>
-                <p className="px-1 text-center text-xs text-muted">{teamName(picked[0][0])} 팀 {label(picked[0][1])} ↔ {teamName(picked[1][0])} 팀 {label(picked[1][1])}</p>
-                <Button variant="secondary" full loading={exchange.isPending} onClick={() => exchange.mutate({ cid: cand.id, a: [...picked[0][1]], b: [...picked[1][1]] })}>
-                  {pickedSep ? '갈라놓은 두 사람의 팀 맞바꾸기' : picked.every(([, ids]) => ids.length === 1) ? '두 사람 맞바꾸기' : '서로 맞바꾸기'}
-                </Button>
-              </>
-            )}
-            {pickedSep && <p className="px-1 text-center text-xs text-muted">갈라놓은 사람은 한 명만 옮길 수 없어요. 두 사람의 팀을 통째로 맞바꿀 수만 있어요.</p>}
-            {!pickedSep && picked.some(([, ids]) => ids.some((x) => marks.locked.has(x))) && <p className="px-1 text-center text-xs text-muted">묶은 사람들은 함께 골라지고 함께 움직여요.</p>}
-          </div>
-        )}
         {!hasPick && editable && (
           <p className="px-1 text-center text-xs text-faint">
             {three ? '사람을 누른 뒤 옮길 팀을 고르거나, 두 팀에서 골라 맞바꿀 수 있어요.' : '한 명을 누르면 다른 팀으로 옮기고, 양 팀에서 골라 맞바꿀 수 있어요.'} 팀에는 최소 5명이 남아야 해요.
@@ -490,7 +471,26 @@ export function RunResultPage() {
        </div>
       </Content>
       <BottomAction>
-        {cand.is_adopted ? (
+        {/* 고른 동안에는 옮기기 · 맞바꾸기를 아래 고정 칸에 — 팀 카드 아래로 내려가야 보이던 버튼 */}
+        {editable && hasPick ? (
+          <div className="space-y-2">
+            {picked.length === 1 && cand.squads.filter((s) => s.squad_no !== picked[0][0]).map((s) => (
+              <Button key={s.squad_no} full disabled={exchange.isPending} loading={exchange.isPending && exchange.variables?.to === s.squad_no} onClick={() => exchange.mutate({ cid: cand.id, a: [...picked[0][1]], b: [], to: s.squad_no })}>
+                {moveLabel(picked[0][0], s.squad_no, `선택한 ${label(picked[0][1])}을 ${toTeam(s.squad_no)} 옮기기`)}
+              </Button>
+            ))}
+            {picked.length === 2 && (
+              <>
+                <p className="px-1 text-center text-xs text-muted">{teamName(picked[0][0])} 팀 {label(picked[0][1])} ↔ {teamName(picked[1][0])} 팀 {label(picked[1][1])}</p>
+                <Button full loading={exchange.isPending} onClick={() => exchange.mutate({ cid: cand.id, a: [...picked[0][1]], b: [...picked[1][1]] })}>
+                  {pickedSep ? '갈라놓은 두 사람의 팀 맞바꾸기' : picked.every(([, ids]) => ids.length === 1) ? '두 사람 맞바꾸기' : '서로 맞바꾸기'}
+                </Button>
+              </>
+            )}
+            {pickedSep && <p className="px-1 text-center text-xs text-muted">갈라놓은 사람은 한 명만 옮길 수 없어요. 두 사람의 팀을 통째로 맞바꿀 수만 있어요.</p>}
+            {!pickedSep && picked.some(([, ids]) => ids.some((x) => marks.locked.has(x))) && <p className="px-1 text-center text-xs text-muted">묶은 사람들은 함께 골라지고 함께 움직여요.</p>}
+          </div>
+        ) : cand.is_adopted ? (
           <Button full variant="secondary" onClick={() => finish(`/events/${r.event_id}`, backDepth)}>확정된 결과 보기</Button>
         ) : (
           <Button full loading={adopt.isPending} onClick={async () => { if (await confirm({ title: `[${STRATEGY_LABEL[cand.strategy]}] 배정안으로 확정할까요?`, body: `참석자에게 보여요.${adoptedAny ? ' 먼저 확정한 배정은 풀려요.' : ''}`, confirmLabel: '확정' })) adopt.mutate(cand.id) }}>

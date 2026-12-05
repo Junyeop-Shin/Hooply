@@ -144,7 +144,7 @@ function MonthlyMarginSection({ teamId, myPlayerId, newMonth }: { teamId: number
 
   return (
     <section>
-      <SectionTitle action={<button onClick={toggle} aria-expanded={!collapsed} className="-my-2 min-h-11 rounded-lg px-2 text-xs font-semibold text-ink-2">{collapsed ? '펼치기 ▾' : '접기 ▴'}</button>}>이달의 점수 차 순위 <span className="ml-1 text-[11px] font-normal">코트 마진</span></SectionTitle>
+      <SectionTitle action={<button onClick={toggle} aria-expanded={!collapsed} className="-my-2 min-h-11 rounded-lg px-2 text-xs font-semibold text-ink-2">{collapsed ? '펼치기 ▾' : '접기 ▴'}</button>}>이달의 점수 차 순위</SectionTitle>
       <Card className="space-y-2 p-0">
         {!collapsed && (
           <div className="flex items-center gap-2 px-4 pt-3">

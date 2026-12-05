@@ -39,7 +39,8 @@ def test_monthly_margin_ranks_by_average_with_share_threshold(client, club):
     assert top["quarters"] == 10 and top["eligible"] and float(top["avg_margin"]) == 5.6 and top["wins"] == 6
     # 기준 충족자는 평균 내림차순, 순위는 1부터 이어진다
     elig = [e for e in v["items"] if e["eligible"]]
-    assert [e["rank"] for e in elig] == list(range(1, len(elig) + 1))
+    # 같은 평균이면 같은 순위 (1 · 1 · 3) — 순위 = 나보다 평균이 높은 사람 수 + 1
+    assert [e["rank"] for e in elig] == [1 + sum(float(o["avg_margin"]) > float(e["avg_margin"]) for o in elig) for e in elig]
     assert [float(e["avg_margin"]) for e in elig] == sorted((float(e["avg_margin"]) for e in elig), reverse=True)
     # 그 달 출전이 없는 사람(names[11])은 목록에 없다
     assert names[11] not in by

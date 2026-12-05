@@ -640,11 +640,12 @@ def monthly_margin(db: Session, team_id: int, period: str):
             quarters=q, wins=wins[p.id], eligible=q >= threshold,
         ))
     entries.sort(key=lambda e: (not e.eligible, -float(e.avg_margin) if e.eligible else -e.quarters, e.player.display_name))
-    rank = 0
-    for e in entries:
-        if e.eligible:
-            rank += 1
-            e.rank = rank
+    # 같은 값이면 같은 순위 (1 · 1 · 3) — 이름순으로 한 명만 위에 올리지 않는다
+    prev = None
+    for i, e in enumerate(x for x in entries if x.eligible):
+        if e.avg_margin != prev:
+            rank, prev = i + 1, e.avg_margin
+        e.rank = rank
     return MonthlyMarginView(period=period, total_quarters=total, threshold_quarters=threshold, min_share=share, items=entries)
 
 
@@ -716,7 +717,10 @@ def leaderboard(db: Session, team_id: int, *, metric: str, period: str | None, i
         out.append((has_data, LeaderboardEntry(player=to_card(p, include_grade=include_grade), value=value, detail=detail)))
     # 그 기간에 기록이 아예 없는 사람은 맨 아래로. 0 을 성적으로 치면 못한 사람이 안 나온 사람보다 아래로 간다
     out.sort(key=lambda x: (not x[0], -float(x[1].value), x[1].player.display_name))
-    entries = [e for _, e in out]
-    for i, e in enumerate(entries):
-        e.rank = i + 1
-    return entries
+    # 같은 값이면 같은 순위 (1 · 1 · 3). 표시하는 값이 반올림한 값이라 화면에서 같아 보이면 같은 순위다
+    prev = None
+    for i, (has, e) in enumerate(out):
+        if (has, e.value) != prev:
+            rank, prev = i + 1, (has, e.value)
+        e.rank = rank
+    return [e for _, e in out]

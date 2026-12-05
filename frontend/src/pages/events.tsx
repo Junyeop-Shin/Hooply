@@ -9,6 +9,7 @@ import { errorMessage as errMsg } from '../api/client'
 import { eventsApi } from '../api/events'
 import { peerApi } from '../api/peer'
 import { quartersApi } from '../api/quarters'
+import { scoreTone } from '../lib/quarter-draft'
 import { announceShare, shareText } from '../lib/kakao'
 import { POSITIONS, localISODate, type AttendanceView, type EventCreateInput, type EventGuestInput, type EventGuestUpdate, type EventUpdateInput, type EventView, type GuestSuggestion, type PlayerCard, type Position } from '../api/types'
 import { invalidateAssignment, invalidateEvent } from '../lib/invalidate'
@@ -278,6 +279,12 @@ export function EventDetailPage() {
     onSuccess: refresh,
     onError: (e) => toast(errMsg(e, '참석 상태를 바꾸지 못했어요.'), 'error'),
   })
+  // 마감 뒤 남은 미응답을 한 번에 불참으로 — 되돌릴 수 있어(한 명씩 참석 처리) 묻지 않는다
+  const pendingToAbsent = useMutation({
+    mutationFn: async (pids: number[]) => { for (const pid of pids) await eventsApi.setAttendance(id, pid, 'ABSENT') },
+    onSuccess: (_r, pids) => { toast(`미응답 ${pids.length}명을 불참으로 바꿨어요.`); refresh() },
+    onError: (e) => { toast(errMsg(e, '불참으로 바꾸지 못했어요.'), 'error'); refresh() },
+  })
 
   if (ev.isLoading) return <Screen><TopBar title="일정" back="/" /><Spinner page /></Screen>
   if (!ev.data) return <Screen><TopBar title="일정" back="/" /><Content><LoadError message={errMsg(ev.error, '일정을 불러오지 못했어요.')} onRetry={() => ev.refetch()} retrying={ev.isFetching} /></Content></Screen>
@@ -331,8 +338,9 @@ export function EventDetailPage() {
                   disabled={!e.rsvp_open}
                   aria-pressed={on}
                   onClick={() => { if (!on) respond.mutate(st) }}
-                  className={`min-h-12 rounded-xl border-2 text-[15px] font-bold transition disabled:opacity-50 ${
-                    on ? (st === 'ATTEND' ? 'border-brand bg-brand text-on-brand' : 'border-inverse bg-inverse text-on-inverse') : 'border-line bg-surface text-muted'
+                  className={`min-h-12 rounded-xl border-2 text-[15px] font-bold transition disabled:cursor-not-allowed ${
+                    // 마감 뒤에도 내가 고른 쪽은 진하게 — 흐리게 하면 무엇을 골랐는지 안 보였다
+                    on ? (st === 'ATTEND' ? 'border-brand bg-brand text-on-brand' : 'border-inverse bg-inverse text-on-inverse') : 'border-line bg-surface text-muted disabled:opacity-50'
                   }`}
                 >
                   {waiting ? `대기${e.my_waitlist_no ? ` ${e.my_waitlist_no}번` : ''}` : st === 'ATTEND' ? '참석' : '불참'}
@@ -405,7 +413,7 @@ export function EventDetailPage() {
                 <span key={p} className={`rounded-md px-2 py-0.5 text-xs font-semibold ${s.position_counts[p] ? 'bg-info-soft text-ink-2' : 'bg-sunken text-faint'}`}>{p} {s.position_counts[p]}</span>
               ))}
             </div>
-            {s.warnings.map((w) => <p key={w} className="mt-2 text-xs text-warn-ink">주의 · {w}</p>)}
+            {isManager && s.warnings.map((w) => <p key={w} className="mt-2 text-xs text-warn-ink">주의 · {w}</p>)}
             {canAnnounce && (
               <div className="mt-3 border-t border-line pt-3">
                 <Button variant="secondary" full className="text-sm" onClick={announce}>카카오톡으로 일정 알리기</Button>
@@ -426,10 +434,20 @@ export function EventDetailPage() {
         {att.isLoading ? <Spinner /> : (
           (['ATTEND', 'WAITLIST', 'PENDING', 'ABSENT'] as const).map((st) => groups[st].length > 0 && (
             <section key={st}>
-              <button onClick={() => setCollapsed((c) => ({ ...c, [st]: !c[st] }))} aria-expanded={!collapsed[st]} className="mb-1 flex min-h-11 w-full items-center justify-between px-1">
-                <span className="text-sm font-bold tracking-wide text-muted">{{ ATTEND: '참석', WAITLIST: '대기 (먼저 온 순)', PENDING: '미응답', ABSENT: '불참' }[st]} {groups[st].length}</span>
-                <span className="text-xs text-faint">{collapsed[st] ? '펼치기 ▾' : '접기 ▴'}</span>
-              </button>
+              <div className="mb-1 flex items-center gap-1">
+                <button onClick={() => setCollapsed((c) => ({ ...c, [st]: !c[st] }))} aria-expanded={!collapsed[st]} className="flex min-h-11 min-w-0 flex-1 items-center justify-between px-1">
+                  <span className="text-sm font-bold tracking-wide text-muted">{{ ATTEND: '참석', WAITLIST: '대기 (먼저 온 순)', PENDING: '미응답', ABSENT: '불참' }[st]} {groups[st].length}</span>
+                  <span className="text-xs text-faint">{collapsed[st] ? '펼치기 ▾' : '접기 ▴'}</span>
+                </button>
+                {st === 'PENDING' && isManager && !e.rsvp_open && e.status !== 'CANCELED' && (
+                  <button
+                    onClick={() => pendingToAbsent.mutate(groups.PENDING.map((a) => a.player.id))} disabled={pendingToAbsent.isPending}
+                    className="min-h-11 shrink-0 rounded-lg px-2 text-xs font-semibold text-ink-2 underline underline-offset-2 disabled:opacity-50"
+                  >
+                    모두 불참으로
+                  </button>
+                )}
+              </div>
               <div className={`space-y-2 ${collapsed[st] ? 'hidden' : ''}`}>
                 {groups[st].map((a) => (
                   <AttendeeRow
@@ -588,7 +606,7 @@ function ResultCard({ event: e, onOpen }: { event: EventView; onOpen: () => void
           </div>
         ) : (
           <div className="text-center">
-            <p className="text-sm font-bold"><span className="text-ink">블랙 <span className="font-display text-3xl">{s.black_total}</span></span> <span className="text-faint">:</span> <span className="text-muted"><span className="font-display text-3xl">{s.white_total}</span> 화이트</span></p>
+            <p className="text-sm font-bold"><span className={scoreTone(s.black_total, s.white_total)}>블랙 <span className="font-display text-3xl">{s.black_total}</span></span> <span className="text-faint">:</span> <span className={scoreTone(s.white_total, s.black_total)}><span className="font-display text-3xl">{s.white_total}</span> 화이트</span></p>
             <p className="text-xs text-muted">블랙 {s.black_wins}승 · 화이트 {s.white_wins}승</p>
           </div>
         )}
@@ -702,6 +720,35 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
     placeholderData: (prev) => prev,
   })
   const options = !editing && !reuse && !forceNew && name.trim() ? (suggest.data?.items ?? []) : []
+  // 이름을 치기 전: 최근에 온 게스트를 체크해 여러 명을 한 번에 — 한 명씩 넣으면 시트가 매번 닫혀 8명에 24번 넘게 눌렀다
+  const recent = useQuery({
+    queryKey: ['events', eventId, 'guest-suggest', ''],
+    queryFn: () => eventsApi.suggestGuests(eventId, '', 20),
+    enabled: !editing,
+    staleTime: 30_000,
+  })
+  const [chosen, setChosen] = useState<GuestSuggestion[]>([])
+  const toggleChosen = (sg: GuestSuggestion) => setChosen((c) => (c.some((x) => x.player.id === sg.player.id) ? c.filter((x) => x.player.id !== sg.player.id) : [...c, sg]))
+  const showRecent = !editing && !name.trim() && (recent.data?.items.length ?? 0) > 0
+  const addMany = useMutation({
+    // 차례로 보낸다 — 정원 · 대기 순번이 고른 순서대로 정해지게. 하나가 실패하면 거기서 멈추고 넣은 만큼은 남긴다
+    mutationFn: async (list: GuestSuggestion[]) => {
+      let done = 0
+      try {
+        for (const sg of list) {
+          await eventsApi.registerGuest(eventId, { display_name: sg.player.display_name, existing_player_id: sg.player.id, team_lock_request: lock })
+          done += 1
+        }
+      } catch (e) { throw Object.assign(e as object, { done }) }
+      return done
+    },
+    onSuccess: (n) => { toast(`게스트 ${n}명을 추가했어요.`); onDone() },
+    onError: (e) => {
+      const done = (e as { done?: number }).done ?? 0
+      toast(`${done ? `${done}명은 추가했지만 ` : ''}${errMsg(e, '게스트를 추가하지 못했어요.')}`, 'error')
+      if (done) onDone()
+    },
+  })
 
   const pick = (sg: GuestSuggestion) => {
     const p = sg.player
@@ -709,7 +756,7 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
     setGradeState(sg.guest_grade); setGradeTouched(false); setError(null)
   }
   const unpick = () => { setReuse(null); setForceNew(true); setGradeState(null); setGradeTouched(false) }  // 같은 이름의 다른 사람 — 입력은 비우지 않는다
-  const onName = (v: string) => { setName(v); setReuse(null); setForceNew(false) }
+  const onName = (v: string) => { setName(v); setReuse(null); setForceNew(false); setChosen([]) }
 
   const create = useMutation({
     mutationFn: (extra: Partial<EventGuestInput>) => {
@@ -738,7 +785,8 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
     onSuccess: onDone,
     onError: (e) => setError(errMsg(e, '고치지 못했어요.')),
   })
-  const busy = create.isPending || update.isPending
+  const busy = create.isPending || update.isPending || addMany.isPending
+  const many = chosen.length > 0  // 최근 게스트를 골랐다 — 아래 새 게스트 칸은 감춘다
 
   return (
     <Sheet label={editing ? '게스트 고치기' : '게스트 추가'} title={editing ? '게스트 고치기' : '게스트 추가'} onClose={onClose}>
@@ -796,8 +844,29 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
                 </div>
               )}
               {forceNew && <p className="mt-1 text-[11px] text-muted">같은 이름이어도 새 게스트로 추가해요.</p>}
+              {showRecent && (
+                <fieldset className="mt-3">
+                  <legend className="mb-1 text-xs font-semibold text-ink">최근에 온 게스트 <span className="font-normal text-muted">· 여러 명 골라 한 번에 추가</span></legend>
+                  <div className="max-h-64 overflow-y-auto rounded-xl border border-line">
+                    {recent.data!.items.map((sg) => {
+                      const on = chosen.some((x) => x.player.id === sg.player.id)
+                      return (
+                        <label key={sg.player.id} className={`flex min-h-11 items-center gap-2 border-b border-line px-3 py-1.5 last:border-b-0 ${on ? 'bg-brand-soft' : ''}`}>
+                          <input type="checkbox" checked={on} onChange={() => toggleChosen(sg)} className="size-5 shrink-0 accent-brand" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-ink">{sg.player.display_name}</span>
+                            <span className="block truncate text-[11px] text-muted">{sg.last_attended ? `지난번 ${shortDate(sg.last_attended)} · ${sg.attended_count}번 왔어요` : ''}{sg.player.primary_position ? ` · ${sg.player.primary_position}` : ''}</span>
+                          </span>
+                          {showGrade && <GradeDot grade={sg.player.skill_grade} />}
+                        </label>
+                      )
+                    })}
+                  </div>
+                </fieldset>
+              )}
             </div>
             {readOnly && <Alert kind="info">다른 팀원이 추가했던 게스트라 정보는 그대로 두고 참석만 추가해요. 고칠 게 있으면 매니저에게 알려 주세요.</Alert>}
+            {!many && <>
             <Field label="키 (cm, 선택)" type="text" inputMode="numeric" value={height} onChange={(e) => setHeight(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="키를 입력해 주세요" hint="팀 평균 키를 계산할 때만 써요." disabled={readOnly} />
             {!readOnly && (
               <div>
@@ -807,7 +876,7 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
                     <button key={g} type="button" onClick={() => setGrade(grade === g ? null : g)} aria-pressed={grade === g} className={`min-h-11 rounded-xl border text-sm font-bold ${grade === g ? 'border-inverse bg-inverse text-on-inverse' : 'border-line bg-surface text-ink'}`}>{g}</button>
                   ))}
                 </div>
-                <p className={`mt-1 text-[11px] ${grade === null ? 'text-warn-ink' : 'text-muted'}`}>
+                <p className="mt-1 text-[11px] text-muted">
                   {grade === null
                     ? '비워 두면 팀 평균으로 계산해요. 대략이라도 고르면 팀을 더 고르게 나눌 수 있어요 (1 초보 … 5 최상위).'
                     : '1 초보 … 5 우리 팀 최상위. 나중에 바꿀 수 있어요.'}
@@ -824,13 +893,14 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
                 <PosChips value={playable} onChange={setPlayable} />
               </div>
             </fieldset>
+            </>}
             <label className="flex items-center justify-between rounded-xl bg-surface-2 px-4 py-3">
               <span className="text-sm font-medium text-ink">나와 같은 팀으로 묶어 주세요<br /><span className="text-[11px] font-normal text-muted">매니저에게 제안으로 알려요</span></span>
               <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} className="size-5 accent-brand" />
             </label>
             {error && <Alert>{error}</Alert>}
-            <Button full loading={busy} disabled={!name.trim()} onClick={() => (editing ? update.mutate() : create.mutate({}))}>
-              {editing ? '저장' : '게스트 추가'}
+            <Button full loading={busy} disabled={!name.trim() && !many} onClick={() => (editing ? update.mutate() : many ? addMany.mutate(chosen) : create.mutate({}))}>
+              {editing ? '저장' : many ? `게스트 ${chosen.length}명 추가` : '게스트 추가'}
             </Button>
           </div>
         )}
