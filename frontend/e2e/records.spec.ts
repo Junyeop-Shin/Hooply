@@ -14,6 +14,10 @@ test('기록 탭: 세 섹션이 보이고 월간 랭킹은 접었다 펼 수 있
   await expect(page.getByRole('img', { name: '활동일별 평균 점수 차' })).toBeVisible()
   const period = page.getByLabel('달')
   await expect(period).toBeVisible()
+  // 이번 달은 첫 일정 날 아직 쿼터가 없을 수 있어(달 초 일요일) 기록이 확실한 지난달을 고른다
+  const kst = new Date(Date.now() + 9 * 3600_000)
+  const prev = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
+  await period.selectOption(prev)
   await expect(page.locator('main >> text=/^[+-]\\d+\\.\\d$/').first()).toBeVisible()
 
   // 접기 → 한 줄 요약만, 펼치기 → 다시 표. 접힘은 새로고침 뒤에도 유지된다
