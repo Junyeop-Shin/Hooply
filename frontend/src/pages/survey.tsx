@@ -78,7 +78,7 @@ export function SurveyPage() {
       <Screen>
         <TopBar title={title} back="/me" />
         <Content>
-          <EmptyState title="아직 다시 할 수 없어요" desc={`설문은 ${at.getMonth() + 1}월 ${at.getDate()}일부터 다시 할 수 있어요. 포지션은 내 프로필에서 바로 고칠 수 있어요.`} />
+          <EmptyState title="아직 다시 할 수 없어요" desc={`설문은 ${at.getMonth() + 1}월 ${at.getDate()}일부터 다시 할 수 있어요. 포지션은 내 프로필에서 바로 수정할 수 있어요.`} />
         </Content>
       </Screen>
     )
@@ -299,10 +299,10 @@ export function SelfRankPage() {
   return (
     <Screen>
       <TopBar title={mine ? mine.team_name : '내 실력 위치'} back={`/teams/${id}`} />
-      {/* 이미 답한 적이 있으면(프로필의 "고치기"로 들어옴) 가입 직후의 진행 막대 · "마지막 질문" 은 보여 주지 않는다 */}
+      {/* 이미 답한 적이 있으면(프로필의 "수정하기"로 들어옴) 가입 직후의 진행 막대 · "마지막 질문" 은 보여 주지 않는다 */}
       {!answered && <div className="h-1.5 bg-line"><div className="h-full w-full bg-brand" /></div>}
       <Content>
-        <p className="text-xs font-semibold text-brand-ink">{answered ? '내 위치 고치기' : afterSurvey ? '설문 완료 · 마지막 질문 하나' : '팀 가입 완료 · 마지막 질문 하나'}</p>
+        <p className="text-xs font-semibold text-brand-ink">{answered ? '내 위치 수정' : afterSurvey ? '설문 완료 · 마지막 질문 하나' : '팀 가입 완료 · 마지막 질문 하나'}</p>
         <h2 className="text-xl font-bold text-ink">이 팀에서 내 실력은 어디쯤인가요?</h2>
         <p className="text-sm text-muted">점수가 아니라 이 팀 안에서의 위치예요. 팀을 고르게 나누는 데 가장 중요한 질문이라 팀마다 따로 물어봐요. 나중에 바꿀 수 있어요.</p>
         <div className="space-y-2">

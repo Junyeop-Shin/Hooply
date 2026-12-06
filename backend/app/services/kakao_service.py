@@ -105,7 +105,7 @@ def fetch_profile(code: str, redirect_uri: str) -> KakaoProfile:
             if me.status_code != 200:
                 raise errors.KakaoAuthFailed("카카오에서 프로필을 받지 못했어요.")
     except httpx.HTTPError:
-        raise errors.KakaoAuthFailed("카카오에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.") from None
+        raise errors.KakaoAuthFailed("카카오에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.") from None
     return profile_from(me.json())
 
 

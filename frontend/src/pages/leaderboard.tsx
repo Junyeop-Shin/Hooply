@@ -18,7 +18,7 @@ const LABEL: Record<LeaderboardMetric, string> = { attendance: '참석률', quar
 const HELP: Record<LeaderboardMetric, string> = {
   attendance: '지난 일정 중 참석한 비율이에요. 가입 전 일정은 빼요.',
   quarters: '기록된 쿼터에 출전한 횟수예요.',
-  residual: '예상 점수 차보다 더 낸 점수를 쌓은 값이에요. 매니저에게만 보여요.',
+  residual: '예상 대비 점수(예상한 점수 차보다 더 내거나 덜 낸 만큼)를 쌓은 값이에요. 매니저에게만 보여요.',
 }
 
 /** "2026-09" → "2026년 9월" */

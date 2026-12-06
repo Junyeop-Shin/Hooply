@@ -49,7 +49,7 @@ function TutorialPromptDialog() {
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center">
       <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="tutorial-prompt-title" className="safe-bottom w-full max-w-md rounded-t-3xl bg-surface p-6 outline-none sm:rounded-3xl">
-        <div className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-brand text-lg font-black text-on-brand" aria-hidden="true">H</div>
+        <img src="/favicon.svg" alt="" className="mb-3 size-11 rounded-2xl" />
         <h2 id="tutorial-prompt-title" className="text-lg font-bold text-ink">처음이시죠?</h2>
         <p className="mt-1 text-sm leading-relaxed text-ink-2">팀에 들어가고 첫 경기를 준비하는 데 필요한 것만 차례로 안내해 드릴게요. 홈 맨 위에 할 일 목록이 생기고, 언제든 닫을 수 있어요.</p>
         <div className="mt-5 space-y-2">
@@ -112,7 +112,7 @@ export function TutorialCard({ me }: { me: UserDetail }) {
   if (v.all_done) {
     return (
       <Card className="space-y-3 border-brand-line bg-brand-soft">
-        <div><p className="text-xs font-bold text-brand-ink">시작 안내 · 준비 끝</p><p className="mt-0.5 font-bold text-ink">이제 이런 순서로 써요</p></div>
+        <div><p className="text-xs font-bold text-brand-ink">시작 안내 · 준비 끝</p><p className="mt-0.5 font-bold text-ink">이제 이렇게 쓰면 돼요</p></div>
         <ol className="space-y-1.5">
           {FLOW[me.tutorial_path].map((line, i) => (
             <li key={line} className="flex gap-2 text-sm text-ink-2"><span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-surface text-[11px] font-bold text-brand-ink">{i + 1}</span><span>{line}</span></li>
@@ -147,7 +147,7 @@ export function TutorialCard({ me }: { me: UserDetail }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className={`text-sm font-semibold ${s.status === 'DONE' ? 'text-muted line-through decoration-faint' : s.status === 'WAITING' ? 'text-muted' : 'text-ink'}`}>
-                {s.title}{s.status === 'WAITING' && <span className="ml-1.5 rounded-full bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-muted no-underline">대기 중</span>}
+                {s.title}{s.status === 'WAITING' && <span className="ml-1.5 rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-muted no-underline">대기 중</span>}
               </p>
               {s.status !== 'DONE' && <p className="mt-0.5 text-xs text-muted">{s.hint}</p>}
             </div>

@@ -7,17 +7,29 @@ import { useAuthStore } from '../store/auth'
 import { takeReturnTo } from '../lib/return-to'
 import { Alert, Button, Field } from '../components/ui'
 import { Screen } from '../components/layout'
+import { CourtLines } from '../components/court-lines'
 
-function Brand() {
+/** 로그인 · 가입 머리 — 앱 안(홈)과 같은 남색 면 · 코트 선 · 숫자체 워드마크, 로고는 앱 아이콘의 공 (docs/11, U-17) */
+function Brand({ title, sub }: { title?: string; sub?: string }) {
   return (
-    <div className="flex flex-col items-center gap-3 pb-6 pt-14 text-center">
-      <span className="flex size-16 items-center justify-center rounded-3xl bg-court-500 text-3xl font-black tracking-tight text-white shadow-lg shadow-brand-line">H</span>
-      <div>
-        <h1 className="text-3xl font-black tracking-[0.12em] text-ink">HOOPLY</h1>
-        <p className="mt-1 text-sm font-semibold text-brand-ink">농구를 즐기는 새로운 방식</p>
-        <p className="mt-2 text-xs leading-relaxed text-muted">사람을 모으고, 기록을 쌓고,<br />그날의 실력에 맞는 팀을 만들어요.</p>
+    <header className="relative -mx-6 mb-6 overflow-hidden bg-bar px-6 pb-7 pt-12 text-bar-ink">
+      <CourtLines className="-right-14 top-6 w-64" />
+      <div className="relative flex items-center gap-3">
+        <img src="/favicon.svg" alt="" className="size-12 rounded-2xl" />
+        <span className="font-display text-[30px] font-bold leading-none tracking-[0.14em]">HOOPLY</span>
       </div>
-    </div>
+      {title ? (
+        <div className="relative mt-6">
+          <h1 className="text-2xl font-bold">{title}</h1>
+          {sub && <p className="mt-1 text-sm text-bar-sub">{sub}</p>}
+        </div>
+      ) : (
+        <div className="relative mt-6">
+          <h1 className="text-xl font-bold">농구를 즐기는 새로운 방식</h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-bar-sub">사람을 모으고, 기록을 쌓고,<br />그날의 실력에 맞는 팀을 만들어요.</p>
+        </div>
+      )}
+    </header>
   )
 }
 
@@ -62,8 +74,8 @@ export function KakaoCallbackPage() {
     const code = q.get('code'), state = q.get('state')
     const saved = sessionStorage.getItem('kakao_state'), mode = sessionStorage.getItem('kakao_mode') ?? 'login'
     sessionStorage.removeItem('kakao_state'); sessionStorage.removeItem('kakao_mode')
-    if (q.get('error')) { setErr("카카오 로그인을 취소했어요. 다시 하려면 '카카오로 시작하기'를 눌러 주세요."); return }
-    if (!code || !state || state !== saved) { setErr("로그인 시간이 지났어요. '카카오로 시작하기'를 다시 눌러 주세요."); return }
+    if (q.get('error')) { setErr("카카오 로그인을 취소했어요. 다시 로그인하려면 '카카오로 시작하기'를 눌러 주세요."); return }
+    if (!code || !state || state !== saved) { setErr("로그인 유효 시간이 지났어요. '카카오로 시작하기'를 다시 눌러 주세요."); return }
     ;(async () => {
       try {
         if (mode === 'link') { await authApi.kakaoLink(code, state); nav('/me', { replace: true }); return }
@@ -119,7 +131,7 @@ function KakaoWelcome({ initialName }: { initialName: string }) {
     try {
       await authApi.deleteMe()
       logout()
-      nav('/login', { replace: true, state: { notice: "방금 만든 카카오 계정은 지웠어요. 이메일로 로그인한 뒤 내 정보에서 '카카오 연결하기'를 눌러 주세요. 그다음부터는 카카오로 로그인할 수 있어요." } })
+      nav('/login', { replace: true, state: { notice: "방금 만든 카카오 계정은 삭제했어요. 이메일로 로그인한 뒤 내 정보에서 '카카오 연결하기'를 눌러 주세요. 그다음부터는 카카오로 로그인할 수 있어요." } })
     } catch (ex) { setErr(errorMessage(ex, '계정을 정리하지 못했어요.')); setBusy(null) }
   }
   return (
@@ -137,7 +149,7 @@ function KakaoWelcome({ initialName }: { initialName: string }) {
         </form>
         <div className="mt-6 rounded-2xl bg-surface-2 p-4">
           <p className="text-sm font-semibold text-ink">이메일로 가입한 HOOPLY 계정이 있나요?</p>
-          <p className="mt-1 text-xs text-muted">그렇다면 계정이 하나 더 생긴 거예요. 방금 만든 계정을 지우고, 이메일로 로그인해 카카오를 연결하면 기존 기록 그대로 카카오로 들어올 수 있어요.</p>
+          <p className="mt-1 text-xs text-muted">그렇다면 계정이 하나 더 생긴 거예요. 방금 만든 계정을 삭제하고, 이메일로 로그인해 카카오를 연결하면 기존 기록 그대로 카카오로 들어올 수 있어요.</p>
           <Button variant="secondary" full className="mt-3 text-sm" loading={busy === 'undo'} disabled={busy !== null} onClick={undo}>이메일 계정이 있어요</Button>
         </div>
       </main>
@@ -236,11 +248,8 @@ export function SignupPage() {
   return (
     <Screen>
       <main className="flex flex-1 flex-col px-6 pb-8">
-      <div className="pt-10 pb-6">
-        <h1 className="text-2xl font-black text-ink">회원가입</h1>
-        {/* 가입하면 홈으로 간다 — 홈의 시작 안내(팝업 → 할 일 목록)가 팀 가입 · 2분짜리 실력 설문을 차례로 안내한다 */}
-        <p className="mt-1 text-sm text-muted">가입하면 홈에서 시작 안내가 떠요. 팀 가입과 2분짜리 실력 설문을 차례로 도와드려요.</p>
-      </div>
+      {/* 가입하면 홈으로 간다 — 홈의 시작 안내(팝업 → 할 일 목록)가 팀 가입 · 2분짜리 실력 설문을 차례로 안내한다 */}
+      <Brand title="회원가입" sub="가입하면 홈에서 시작 안내가 떠요. 팀 가입과 2분짜리 실력 설문을 차례로 도와드려요." />
       {/* 주 경로는 카카오 — 로그인 화면과 같은 버튼 */}
       <KakaoButton />
       <div className="my-5 flex items-center gap-3 text-xs text-muted">
@@ -251,7 +260,7 @@ export function SignupPage() {
         <Field label="비밀번호" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={set('password')} hint="8자 이상" error={fieldErrors.password} required />
         <Field label="이름" autoComplete="name" value={form.name} onChange={set('name')} error={fieldErrors.name} required />
         <Field label="닉네임 (선택)" autoComplete="nickname" value={form.nickname} onChange={set('nickname')} hint="팀원에게 보이는 이름이에요. 비우면 이름을 써요." />
-        <Field label="키 (cm)" type="text" inputMode="numeric" value={form.height_cm} onChange={(e) => setForm({ ...form, height_cm: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="178" hint="골밑 적성 계산에만 쓰이고 다른 팀원에게 보이지 않아요." error={fieldErrors.height_cm} />
+        <Field label="키 (cm)" type="text" inputMode="numeric" value={form.height_cm} onChange={(e) => setForm({ ...form, height_cm: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="178" hint="골밑 능력 계산에만 쓰이고 다른 팀원에게 보이지 않아요." error={fieldErrors.height_cm} />
         {error && <Alert>{error}</Alert>}
         <Button type="submit" full loading={loading} className="mt-2">가입하기</Button>
       </form>

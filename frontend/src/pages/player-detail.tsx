@@ -53,11 +53,11 @@ export function PlayerDetailPage() {
             <p className="text-sm font-bold text-ink">실력 점수</p>
             <p className="font-display text-4xl font-bold leading-none text-ink">{signed(s.skill_overall ?? s.prior_overall)}<span className="ml-1 font-sans text-xs font-normal text-muted">점</span></p>
           </div>
-          <p className="mt-1 text-xs text-muted">이 사람이 뛰면 팀이 한 쿼터에 이만큼 더 얻어요. 0점이 팀 평균이에요.</p>
+          <p className="mt-1 text-xs text-muted">이 선수가 뛰면 팀이 쿼터당 이만큼 유리해요. 0점이 팀 평균이에요.</p>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">시작 점수</p><p className="font-display text-lg font-bold text-ink">{signed(s.prior_overall)}</p><p className="text-[10px] text-faint">{s.prior_source ? PRIOR_LABEL[s.prior_source] ?? s.prior_source : '—'}</p></div>
-            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">경기 반영 후</p><p className="font-display text-lg font-bold text-ink">{signed(s.skill_overall)}</p><p className="text-[10px] text-faint">{s.skill_overall === null ? '아직 반영 전' : `시작보다 ${signed(Number(s.skill_overall) - Number(s.prior_overall ?? 0))}`}</p></div>
-            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[10px] text-muted">정보 충분도</p><p className="font-display text-lg font-bold text-ink">{Math.round(conf * 100)}%</p><p className="text-[10px] text-faint">{conf < 0.3 ? '아직 부족' : conf < 0.6 ? '보통' : '충분'}</p></div>
+            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[11px] text-muted">시작 점수</p><p className="font-display text-lg font-bold text-ink">{signed(s.prior_overall)}</p><p className="text-[11px] text-faint">{s.prior_source ? PRIOR_LABEL[s.prior_source] ?? s.prior_source : '—'}</p></div>
+            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[11px] text-muted">경기 반영 후</p><p className="font-display text-lg font-bold text-ink">{signed(s.skill_overall)}</p><p className="text-[11px] text-faint">{s.skill_overall === null ? '아직 반영 전' : `시작보다 ${signed(Number(s.skill_overall) - Number(s.prior_overall ?? 0))}`}</p></div>
+            <div className="rounded-lg bg-surface-2 py-2"><p className="text-[11px] text-muted">신뢰도</p><p className="font-display text-lg font-bold text-ink">{Math.round(conf * 100)}%</p><p className="text-[11px] text-faint">{conf < 0.3 ? '아직 부족' : conf < 0.6 ? '보통' : '충분'}</p></div>
           </div>
         </Card>
 
@@ -82,9 +82,9 @@ export function PlayerDetailPage() {
             <Card className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-ink">경기 기록</p>
-                <p className="text-xs text-muted">{s.quarters_played === 0 ? '출전 기록이 없어요' : `출전 ${s.quarters_played}쿼터 · 이긴 쿼터 ${wins}개 · 예상 점수 차보다 더 낸 점수를 쌓아 반영해요 (처음 두 일정은 빼요)`}</p>
+                <p className="text-xs text-muted">{s.quarters_played === 0 ? '출전 기록이 없어요' : `출전 ${s.quarters_played}쿼터 · 이긴 쿼터 ${wins}개 · 예상 대비 점수를 쌓아 반영해요 (처음 두 일정은 빼요)`}</p>
               </div>
-              <span className="shrink-0 text-right"><span className="block text-[10px] text-faint">더 낸 점수 합계</span><span className={`font-display text-lg font-bold ${Number(s.cumulative_residual ?? 0) < 0 ? 'text-danger-ink' : 'text-ink'}`}>{signed(s.cumulative_residual)}</span></span>
+              <span className="shrink-0 text-right"><span className="block text-[11px] text-faint">예상 대비 점수 합계</span><span className={`font-display text-lg font-bold ${Number(s.cumulative_residual ?? 0) < 0 ? 'text-danger-ink' : 'text-ink'}`}>{signed(s.cumulative_residual)}</span></span>
             </Card>
             <Card className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
@@ -110,7 +110,7 @@ export function PlayerDetailPage() {
                       {pct !== null && <div className={`h-full rounded-full ${tone}`} style={{ width: `${Math.max(pct, 4)}%` }} />}
                     </div>
                     <span className={`w-16 shrink-0 text-right text-[11px] font-semibold ${r?.level === 'HIGH' ? 'text-brand-ink' : 'text-muted'}`}>
-                      {r?.level ? AXIS_LEVEL[r.level] : '아직 몰라요'}
+                      {r?.level ? AXIS_LEVEL[r.level] : '정보 없음'}
                     </span>
                   </div>
                 )

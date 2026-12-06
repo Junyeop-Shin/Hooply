@@ -8,7 +8,7 @@ import { EVENT, login, openEvent } from './helpers'
 test('쿼터 기록: 명단에 없던 사람을 반대 팀에 넣을 수 있다', async ({ page }) => {
   await login(page)
   await openEvent(page, EVENT.LAST_WEEK)
-  await page.getByRole('button', { name: '경기 기록 보기 · 고치기' }).click()
+  await page.getByRole('button', { name: '경기 기록 보기 · 수정' }).click()
   await expect(page.getByRole('heading', { name: '경기 기록' })).toBeVisible()
 
   // 쿼터 길이는 1~10분 중에서 고른다
@@ -19,7 +19,7 @@ test('쿼터 기록: 명단에 없던 사람을 반대 팀에 넣을 수 있다'
   const before = await whiteOwn.locator('input[type=checkbox]').count()
 
   // 명단에 사람 넣기는 쿼터 카드 맨 아래, 두 팀 공통
-  await page.getByRole('button', { name: '+ 명단에 사람 넣기' }).first().click()
+  await page.getByRole('button', { name: '+ 명단에 추가' }).first().click()
   await expect(page.getByLabel('명단에 넣을 사람 찾기')).toBeVisible()
   // 화이트에 없는 사람 하나를 화이트 명단에 넣는다
   await page.getByRole('button', { name: '+화이트' }).first().click()

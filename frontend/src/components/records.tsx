@@ -1,5 +1,5 @@
 /**
- * 팀 화면 "기록" 탭 — 내 추세(활동일별 꺾은선) · 이달의 점수 차 순위(월간 코트 마진, 접을 수 있음) · 배지.
+ * 팀 화면 "기록" 탭 — 내 추세(경기별 꺾은선) · 이달의 점수 차 순위(월간 코트 마진, 접을 수 있음) · 배지.
  *
  * 순서에 이유가 있다. 추세는 나에 관한 것이라 늘 맨 위. 월간 랭킹은 남과 견주는 것이라 접어 둘 수 있고, 접힌 상태는
  * 이 기기에만 기억한다(localStorage). 새 달이 시작된 뒤 처음 팀 화면을 열면 팀 페이지가 이 탭을 먼저 보여 주고
@@ -55,7 +55,7 @@ function TrendSection({ playerId }: { playerId: number | null }) {
       {playerId === null ? <EmptyState title="팀원만 볼 수 있어요" /> : q.isLoading ? <Spinner /> : !s ? (
         <LoadError message={errorMessage(q.error, '기록을 불러오지 못했어요.')} onRetry={() => q.refetch()} retrying={q.isFetching} />
       ) : s.quarters_played === 0 ? (
-        <EmptyState title="아직 경기 기록이 없어요" desc={`참석 ${s.events_attended}회 · 매니저가 경기를 기록하면 활동일마다 점이 찍혀요.`} />
+        <EmptyState title="아직 경기 기록이 없어요" desc={`참석 ${s.events_attended}회 · 매니저가 경기를 기록하면 경기마다 점이 찍혀요.`} />
       ) : (
         <TrendChart points={s.margin_trend} />
       )}
@@ -63,7 +63,7 @@ function TrendSection({ playerId }: { playerId: number | null }) {
   )
 }
 
-/** 활동일별 평균 점수 차 꺾은선. 점 하나 = 일정 하나(그날 뛴 쿼터의 평균). 점을 누르면 그날 요약이 아래에 보인다 */
+/** 경기별 평균 점수 차 꺾은선. 점 하나 = 일정 하나(그날 뛴 쿼터의 평균). 점을 누르면 그날 요약이 아래에 보인다 */
 export function TrendChart({ points }: { points: MarginPoint[] }) {
   const [sel, setSel] = useState<number | null>(null)
   const W = 320, H = 140, PX = 14, PT = 12, PB = 26
@@ -80,12 +80,12 @@ export function TrendChart({ points }: { points: MarginPoint[] }) {
   const wins = points.reduce((a, m) => a + m.wins, 0), games = points.reduce((a, m) => a + m.wins + m.losses, 0)
   return (
     <Card className="space-y-2">
-      <p className="text-[11px] text-muted">활동일마다 뛴 쿼터의 평균 점수 차예요. 팀 결과라서 개인 실력 그 자체는 아니에요. 점을 누르면 그날 요약이 보여요.</p>
+      <p className="text-[11px] text-muted">경기마다 뛴 쿼터의 평균 점수 차예요. 팀 결과라서 개인 실력 그 자체는 아니에요. 점을 누르면 그날 요약이 보여요.</p>
       {/* 그림을 못 보는 사람에게는 같은 값을 목록으로 */}
       <ul className="sr-only">
         {points.map((m) => <li key={m.event_id}>{pointLabel(m)}</li>)}
       </ul>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="활동일별 평균 점수 차">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="경기별 평균 점수 차">
         <line x1={PX} x2={W - PX} y1={y(0)} y2={y(0)} stroke="var(--color-line-strong)" strokeDasharray="3 3" />
         <text x={W - PX} y={y(max) + 4} fontSize="9" fill="var(--color-faint)" textAnchor="end">+{max.toFixed(0)}</text>
         <text x={W - PX} y={y(-max) + 4} fontSize="9" fill="var(--color-faint)" textAnchor="end">−{max.toFixed(0)}</text>
@@ -271,7 +271,7 @@ function BadgeSection() {
       <SectionTitle action={items.length ? <span className="text-xs text-muted">획득 {earned}/{items.length}</span> : undefined}>배지</SectionTitle>
       {q.isLoading ? <Spinner /> : q.isError && !q.data ? <LoadError message="배지를 불러오지 못했어요." onRetry={() => q.refetch()} retrying={q.isFetching} /> : (
         <Card className="space-y-3">
-          <p className="text-[11px] text-muted">함께한 행동으로 얻어요. 칸을 누르면 단계와 남은 양이 보여요.</p>
+          <p className="text-[11px] text-muted">활동하면 얻어요. 배지를 누르면 다음 단계까지 남은 횟수가 보여요.</p>
           {GROUP_ORDER.map((g) => (
             <div key={g}>
               <p className="mb-1.5 text-xs font-bold text-muted">{GROUP_LABEL[g]}</p>

@@ -14,7 +14,7 @@ export function PlayerRow({ p, isMe, right, ownerRow }: { p: PlayerCard | Player
           {p.display_name}
           {isMe && <span className="text-[11px] font-medium text-brand-ink">(나)</span>}
           {p.kind === 'GUEST' && <Badge>게스트</Badge>}
-          {right && p.role === 'MANAGER' && <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand-ink">{ownerRow ? '팀장' : '매니저'}</span>}
+          {right && p.role === 'MANAGER' && <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-ink">{ownerRow ? '팀장' : '매니저'}</span>}
         </p>
         {/* 조각마다 줄바꿈 없이 — 좁은 화면에서 "PG ·" 만 한 줄에 남지 않게 */}
         <p className="flex flex-wrap gap-x-2 text-xs text-muted">
@@ -22,7 +22,7 @@ export function PlayerRow({ p, isMe, right, ownerRow }: { p: PlayerCard | Player
           {detailed && detailed.skill_overall != null && <span className="whitespace-nowrap">실력 점수 {detailed.skill_overall}</span>}
           {detailed && <span className="whitespace-nowrap">참석 {detailed.attended_events}회</span>}
         </p>
-        {detailed && p.kind === 'MEMBER' && <p className="text-xs text-muted">접속 {detailed.last_seen_at ? fmtLastSeen(detailed.last_seen_at) : '기록 없음'}</p>}
+        {detailed && p.kind === 'MEMBER' && <p className="text-xs text-muted">최근 접속 {detailed.last_seen_at ? fmtLastSeen(detailed.last_seen_at) : '기록 없음'}</p>}
       </div>
       {detailed && <GradeDot grade={p.skill_grade} />}
       <div className="flex shrink-0 justify-end">{right ?? (p.role === 'MANAGER' && <RoleBadge role={p.role} />)}</div>

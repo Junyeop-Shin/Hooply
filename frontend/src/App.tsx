@@ -102,7 +102,7 @@ export default function App() {
         <Route path="/teams/:teamId/self-rank" element={<SelfRankPage />} /> {/* 구 E3 — 팀 가입 직후 */}
         <Route path="/teams/:teamId/events/new" element={<ManagerOnly title="일정 만들기"><EventCreatePage /></ManagerOnly>} /> {/* S-09 */}
         <Route path="/events/:eventId" element={<EventDetailPage />} />       {/* S-10 · S-11 */}
-        <Route path="/events/:eventId/edit" element={<ManagerOnly title="일정 고치기"><EventCreatePage /></ManagerOnly>} />  {/* S-09 수정 모드 */}
+        <Route path="/events/:eventId/edit" element={<ManagerOnly title="일정 수정"><EventCreatePage /></ManagerOnly>} />  {/* S-09 수정 모드 */}
         <Route path="/teams/:teamId/ranking" element={<ManagerOnly title="실력 정렬"><RankingPage /></ManagerOnly>} />  {/* S-19 */}
         <Route path="/events/:eventId/assign" element={<ManagerOnly title="팀 배정"><AssignPage /></ManagerOnly>} />  {/* S-12 */}
         <Route path="/assignments/runs/:runId" element={<RunResultPage />} /> {/* S-13 */}

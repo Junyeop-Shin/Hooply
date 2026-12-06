@@ -29,9 +29,9 @@ test('팀원 경로: 팝업 → 코드로 가입하면 다음 단계가 열린�
   // 팀이 없으니 내 위치·참석 응답은 대기 중
   await expect(page.getByText('대기 중')).toHaveCount(2)
 
-  await page.getByRole('link', { name: '코드 넣기' }).click()
+  await page.getByRole('link', { name: '코드 입력' }).click()
   // 들어간 화면에서도 해야 할 칸만 밝게
-  await expect(page.getByRole('note', { name: '팀 코드 넣기' })).toBeVisible()
+  await expect(page.getByRole('note', { name: '팀 코드 입력' })).toBeVisible()
   await page.getByLabel('팀 코드', { exact: true }).fill('CTMATE26')
   await page.getByRole('button', { name: '가입하기' }).click()
   await expect(page).toHaveURL(/\/events\/\d+$/)  // 설문 전이라 내 위치 문항을 건너뛰고, 응답을 받는 가장 가까운 일정으로 간다 (docs/10 F-3)

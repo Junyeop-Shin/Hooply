@@ -132,7 +132,7 @@ export function EventCreatePage() {
     for (let k = 1; k < weeks; k++) {
       // 중간에 실패하면 이미 만든 일정은 남는다 — 오류로 폼에 머물면 다시 눌러 1주차부터 또 만들므로, 첫 일정 화면으로 가며 알린다
       try { await eventsApi.create(id, shifted(k)) } catch (e) {
-        toast(`${k}주치는 만들었는데 ${k + 1}주째부터 못 만들었어요. 남은 주는 따로 만들어 주세요. ${errMsg(e, '')}`.trim(), 'error')
+        toast(`${k}주 일정은 만들었지만 ${k + 1}주차부터는 만들지 못했어요. 남은 주는 따로 만들어 주세요. ${errMsg(e, '')}`.trim(), 'error')
         break
       }
     }
@@ -152,7 +152,7 @@ export function EventCreatePage() {
 
   return (
     <Screen>
-      <TopBar title={editId !== null ? '일정 고치기' : '일정 등록'} back={editId !== null ? `/events/${editId}` : `/teams/${id}`} />
+      <TopBar title={editId !== null ? '일정 수정' : '일정 등록'} back={editId !== null ? `/events/${editId}` : `/teams/${id}`} />
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); m.mutate() }} className="flex flex-1 flex-col">
         <Content>
           {editId !== null && (existing.data?.status === 'DONE'
@@ -162,8 +162,8 @@ export function EventCreatePage() {
           {editId === null && lastEvent && !loadedFrom && (
             <Card className="space-y-3 border-brand-line bg-brand-soft">
               <div>
-                <p className="text-sm font-bold text-ink">지난 일정과 같게 채우기</p>
-                <p className="text-xs text-muted">날짜와 응답 마감은 같은 요일로, 오늘 이후가 되게 채워요. 채운 뒤 고칠 수 있어요.</p>
+                <p className="text-sm font-bold text-ink">지난 일정과 똑같이 채우기</p>
+                <p className="text-xs text-muted">날짜와 응답 마감은 같은 요일로, 오늘 이후가 되게 채워요. 채운 뒤 수정할 수 있어요.</p>
               </div>
               <div className="space-y-1 rounded-xl bg-surface px-3 py-2.5 text-sm">
                 {lastEvent.title && <p className="font-semibold text-ink">{lastEvent.title}</p>}
@@ -203,7 +203,7 @@ export function EventCreatePage() {
           )}
           {m.isError && <Alert>{errMsg(m.error, editId !== null ? '일정을 고치지 못했어요.' : '일정을 만들지 못했어요.')}</Alert>}
         </Content>
-        <BottomAction><div data-tutorial="FIRST_EVENT"><Button type="submit" full loading={m.isPending} disabled={!f.event_date || (editId !== null && !prefilled)}>{editId !== null ? '고친 내용 저장' : '등록하고 응답 받기'}</Button></div></BottomAction>
+        <BottomAction><div data-tutorial="FIRST_EVENT"><Button type="submit" full loading={m.isPending} disabled={!f.event_date || (editId !== null && !prefilled)}>{editId !== null ? '수정 내용 저장' : '등록하고 응답 받기'}</Button></div></BottomAction>
       </form>
     </Screen>
   )
@@ -261,7 +261,7 @@ export function EventDetailPage() {
     mutationFn: () => eventsApi.remove(id),
     // 먼저 나가고 팀 일정 목록만 다시 받는다 (지운 일정 자체는 다시 부르지 않는다)
     onSuccess: () => { deleted.current = true; goBack('/'); qc.invalidateQueries({ queryKey: ev.data?.team_id ? ['events', 'team', ev.data.team_id] : ['events', 'team'] }) },
-    onError: (e) => toast(errMsg(e, '일정을 지우지 못했어요.'), 'error'),
+    onError: (e) => toast(errMsg(e, '일정을 삭제하지 못했어요.'), 'error'),
   })
   const closeRsvp = useMutation({
     mutationFn: () => eventsApi.closeRsvp(id),
@@ -319,7 +319,7 @@ export function EventDetailPage() {
   // 매니저의 다음 할 일 하나 — 화면 아래에 고정한다 (경기 기록이 있으면 보기 · 고치기, 팀을 나누기 전이면 팀 나누기, 시작했으면 기록)
   const toQuarters = () => nav(`/events/${id}/quarters`)
   const action = !isManager || e.status === 'CANCELED' ? null
-    : e.quarter_count > 0 ? { label: '경기 기록 보기 · 고치기', go: toQuarters, off: false }
+    : e.quarter_count > 0 ? { label: '경기 기록 보기 · 수정', go: toQuarters, off: false }
     : canAssign ? { label: '팀 배정하기', go: () => nav(`/events/${id}/assign`), off: attend < 10 }
     : started ? { label: '경기 기록하기', go: toQuarters, off: false }
     : null
@@ -377,7 +377,7 @@ export function EventDetailPage() {
           )}
           {canReopen && !past && (
             deadlinePassed ? (
-              <p className="mt-1 text-xs text-muted">응답을 다시 받으려면 일정 고치기에서 응답 마감을 늦춰 주세요.</p>
+              <p className="mt-1 text-xs text-muted">응답을 다시 받으려면 일정 수정에서 응답 마감을 늦춰 주세요.</p>
             ) : (
               <div className="mt-1 flex justify-end">
                 <button
@@ -409,7 +409,7 @@ export function EventDetailPage() {
           <Card>
             <div className="grid grid-cols-3 text-center">
               {[['참석', s.attend, 'text-brand-ink'], ['미응답', s.pending, 'text-muted'], ['불참', s.absent, 'text-faint']].map(([k, v, c]) => (
-                <div key={String(k)}><p className={`text-2xl font-black ${c}`}>{v}</p><p className="text-[11px] text-muted">{k}</p></div>
+                <div key={String(k)}><p className={`font-display text-3xl font-bold leading-none ${c}`}>{v}</p><p className="text-[11px] text-muted">{k}</p></div>
               ))}
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -478,14 +478,14 @@ export function EventDetailPage() {
       {/* 날짜는 아래 머리가 크게 보여 주므로, 제목이 없는 일정의 상단 바에는 날짜를 또 적지 않는다 */}
       <TopBar tone="navy" title={e.title ?? '일정'} back={`/teams/${e.team_id}`} right={isManager && e.status !== 'CANCELED' && (
         <span className="-mr-1 flex text-sm">
-          <button className="min-h-11 min-w-11 px-2 font-semibold text-bar-ink" onClick={() => nav(`/events/${id}/edit`)}>고치기</button>
-          {/* 경기 기록이 있는 일정은 서버가 지우지 않는다 — 고치기만 (쿼터를 먼저 지우면 다시 보인다) */}
+          <button className="min-h-11 min-w-11 px-2 font-semibold text-bar-ink" onClick={() => nav(`/events/${id}/edit`)}>수정</button>
+          {/* 경기 기록이 있는 일정은 서버가 지우지 않는다 — 수정만 (쿼터를 먼저 지우면 다시 보인다) */}
           {e.status !== 'DONE' && (
             <button
               className="min-h-11 min-w-11 px-2 font-semibold text-bar-sub disabled:opacity-50" disabled={remove.isPending}
-              onClick={async () => { if (await confirm({ title: '일정을 지울까요?', body: '참석 응답과 팀 배정도 함께 지워지고 되돌릴 수 없어요.', confirmLabel: '일정 지우기', danger: true })) remove.mutate() }}
+              onClick={async () => { if (await confirm({ title: '일정을 삭제할까요?', body: '참석 응답과 팀 배정도 함께 삭제되고 되돌릴 수 없어요.', confirmLabel: '일정 삭제', danger: true })) remove.mutate() }}
             >
-              지우기
+              삭제
             </button>
           )}
         </span>
@@ -527,7 +527,7 @@ export function EventDetailPage() {
             {isManager && e.status !== 'CANCELED' && (
               e.quarter_count > 0 ? (
                 // 경기 기록이 붙은 배정은 바꿀 수 없다 (서버 422 ASSIGNMENT_LOCKED). 늦게 온 사람은 경기 기록 화면의 명단에 넣는다
-                <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">경기 기록이 있는 일정은 팀을 고치거나 다시 배정할 수 없어요. 늦게 온 사람은 경기 기록 화면에서 명단에 넣어 주세요.</p>
+                <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">경기 기록이 있는 일정은 팀을 수정하거나 다시 나눌 수 없어요. 늦게 온 사람은 경기 기록 화면에서 명단에 추가해 주세요.</p>
               ) : (
                 // 확정 뒤 참석 변경은 매니저만. 더한 사람은 위 "아직 팀이 없는 사람" 에 뜨고, 불참으로 바꾸면 팀에서 빠진다
                 <Card className="space-y-2">
@@ -667,8 +667,8 @@ function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade }: { a:
       {showGrade && <GradeDot grade={p.skill_grade} />}
       {guest && a.can_edit ? (
         <div className="-my-1 -mr-1 flex shrink-0 items-center">
-          <button onClick={onEdit} aria-label={`${p.display_name} 고치기`} className="flex min-h-11 min-w-11 items-center justify-center px-1">
-            <span className="rounded-lg border border-line px-2 py-1 text-[11px] font-semibold text-ink-2">고치기</span>
+          <button onClick={onEdit} aria-label={`${p.display_name} 수정`} className="flex min-h-11 min-w-11 items-center justify-center px-1">
+            <span className="rounded-lg border border-line px-2 py-1 text-[11px] font-semibold text-ink-2">수정</span>
           </button>
           {onRemove && <button onClick={onRemove} aria-label={`${p.display_name} 참석 취소`} className="flex min-h-11 min-w-11 items-center justify-center px-1 text-[11px] font-semibold text-danger-ink">참석 취소</button>}
         </div>
@@ -792,8 +792,8 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
   const many = chosen.length > 0  // 최근 게스트를 골랐다 — 아래 새 게스트 칸은 감춘다
 
   return (
-    <Sheet label={editing ? '게스트 고치기' : '게스트 추가'} title={editing ? '게스트 고치기' : '게스트 추가'} onClose={onClose}>
-        <p className="mb-4 text-xs text-muted">{editing ? '이름만 있으면 돼요. 실력을 알면 등급까지 넣어 주세요.' : '이름을 치면 전에 왔던 게스트가 아래에 떠요. 처음 온 사람이면 끝까지 입력해 주세요.'}</p>
+    <Sheet label={editing ? '게스트 수정' : '게스트 추가'} title={editing ? '게스트 수정' : '게스트 추가'} onClose={onClose}>
+        <p className="mb-4 text-xs text-muted">{editing ? '이름만 있으면 돼요. 실력을 알면 등급까지 입력해 주세요.' : '이름을 치면 전에 왔던 게스트가 아래에 떠요. 처음 온 사람이면 끝까지 입력해 주세요.'}</p>
 
         {similar ? (
           <div className="space-y-2">
@@ -818,7 +818,7 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
               {clash && !readOnly && (
                 <div className="mt-1.5 flex items-center gap-2 rounded-xl bg-warn-soft px-3 py-1.5 text-xs text-warn-ink">
                   <span className="min-w-0 flex-1">팀원 {clash}님과 이름이 같아 명단에서 헷갈려요.</span>
-                  <button type="button" className="-my-1 min-h-11 shrink-0 font-semibold underline underline-offset-2" onClick={() => onName(`${name.trim()}(게)`)}>{name.trim()}(게)로 바꾸기</button>
+                  <button type="button" className="-my-1 min-h-11 shrink-0 font-semibold underline underline-offset-2" onClick={() => onName(`${name.trim()}(G)`)}>{name.trim()}(G)로 바꾸기</button>
                 </div>
               )}
               {options.length > 0 && (
@@ -842,7 +842,7 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
               )}
               {reuse && (
                 <div className="mt-2 flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand-ink">
-                  <span className="min-w-0 flex-1">{reuse.last_attended ? `지난번(${shortDate(reuse.last_attended)})에 온 분의 기록에 이어서 써요.` : '전에 등록한 게스트의 기록에 이어서 써요.'}</span>
+                  <span className="min-w-0 flex-1">{reuse.last_attended ? `지난번(${shortDate(reuse.last_attended)})에 온 분의 기록에 이어서 쌓여요.` : '전에 등록한 게스트의 기록에 이어서 쌓여요.'}</span>
                   <button type="button" onClick={unpick} className="-my-2 min-h-11 shrink-0 px-1 font-semibold underline underline-offset-2">다른 사람이에요</button>
                 </div>
               )}

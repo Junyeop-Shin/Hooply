@@ -11,13 +11,13 @@ import { assignmentsApi } from '../api/assignments'
 import { useDebounced, useTypewriter } from '../lib/typewriter'
 import { Card } from './ui'
 
-const AI_NOTE = 'AI가 쓴 설명이에요 · 팀 배정은 앱이 했어요'
+const AI_NOTE = 'AI가 쓴 설명이에요 · 팀 배정은 앱이 정했어요'
 
 function Frame({ ai, title, children }: { ai: boolean; title: string; children: ReactNode }) {
   return (
     <Card className="space-y-2.5 py-3.5">
       <div className="flex items-center gap-2">
-        {ai && <span className="flex h-5 items-center rounded-full bg-brand-soft px-1.5 text-[10px] font-black text-brand-ink" aria-hidden="true">AI</span>}
+        {ai && <span className="flex h-5 items-center rounded-full bg-brand-soft px-1.5 text-[11px] font-black text-brand-ink" aria-hidden="true">AI</span>}
         <p className="text-sm font-bold text-ink">{title}</p>
       </div>
       {children}
@@ -97,7 +97,7 @@ export function AiExplainCard({ candidateId, rosterKey, fallbackText }: { candid
   const d = q.data
   if (q.isError || (d && d.fallback)) return <Fallback title="이렇게 배정한 이유" text={d?.text ?? fallbackText} />
   if (!d || settled !== rosterKey) {
-    return <Frame ai title="AI 배정 설명"><Thinking label={settled !== rosterKey ? '바뀐 구성으로 다시 읽고 있어요…' : 'AI가 팀 구성을 읽고 있어요…'} /></Frame>
+    return <Frame ai title="AI 배정 설명"><Thinking label={settled !== rosterKey ? '바뀐 구성으로 다시 살펴보고 있어요…' : 'AI가 팀 구성을 살펴보고 있어요…'} /></Frame>
   }
   return (
     <Frame ai title="AI 배정 설명">

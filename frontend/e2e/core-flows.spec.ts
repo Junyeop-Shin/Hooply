@@ -36,10 +36,10 @@ test.describe('핵심 흐름', () => {
   test('매니저: 지난 회차 경기 기록 화면에 쿼터가 보인다', async ({ page }) => {
     await login(page)
     await openEvent(page, EVENT.LAST_WEEK)
-    await page.getByRole('button', { name: '경기 기록 보기 · 고치기' }).click()
+    await page.getByRole('button', { name: '경기 기록 보기 · 수정' }).click()
     await expect(page.getByRole('heading', { name: '경기 기록' })).toBeVisible()
     await expect(page.getByText('1쿼터', { exact: false }).first()).toBeVisible()
-    await expect(page.getByRole('button', { name: /\d+쿼터 고쳐서 저장/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /\d+쿼터 수정해서 저장/ })).toBeVisible()
   })
 
   test('플레이어: 배정 결과에는 실력 수치가 없고 내 프로필에 기록이 보인다', async ({ page }) => {

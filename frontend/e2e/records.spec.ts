@@ -11,7 +11,7 @@ test('기록 탭: 세 섹션이 보이고 월간 랭킹은 접었다 펼 수 있
   await expect(page.getByRole('heading', { name: /이달의 점수 차 순위/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: '배지' })).toBeVisible()
   // 데모 매니저는 10주치 기록이 있어 추세 그래프와 순위 표가 나온다
-  await expect(page.getByRole('img', { name: '활동일별 평균 점수 차' })).toBeVisible()
+  await expect(page.getByRole('img', { name: '경기별 평균 점수 차' })).toBeVisible()
   const period = page.getByLabel('달')
   await expect(period).toBeVisible()
   // 이번 달은 첫 일정 날 아직 쿼터가 없을 수 있어(달 초 일요일) 기록이 확실한 지난달을 고른다

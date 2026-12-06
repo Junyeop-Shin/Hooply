@@ -96,7 +96,7 @@ export function PastRecordPage() {
       invalidateEvent(qc, r.done, id)
       nav(`/events/${r.done}/quarters`, { replace: true })
     },
-    onError: (e) => toast(errMsg(e, eventId === null ? '일정을 만들지 못했어요.' : '저장하다 멈췄어요. 다시 눌러 주세요.'), 'error'),
+    onError: (e) => toast(errMsg(e, eventId === null ? '일정을 만들지 못했어요.' : '저장 중 문제가 생겼어요. 다시 눌러 주세요.'), 'error'),
     onSettled: (r) => { if (!r?.ask) setSimilar(null) },
   })
 
@@ -191,7 +191,7 @@ export function PastRecordPage() {
           </Card>
         </section>
         <p className="px-1 text-xs text-muted">
-          {presetTeams ? `블랙 ${black}명 · 화이트 ${white}명 — 쿼터마다 그 팀 사람이 미리 체크돼요. 쉰 사람만 풀어 주세요.`
+          {presetTeams ? `블랙 ${black}명 · 화이트 ${white}명 — 쿼터마다 그 팀 사람이 미리 체크돼요. 쉰 사람만 체크를 해제해 주세요.`
             : allPicked ? `블랙 ${black}명 · 화이트 ${white}명 — 팀마다 5명은 있어야 미리 나눌 수 있어요. 이대로면 쿼터마다 뛴 5명을 직접 골라요.`
             : '이름 옆 팀 버튼을 눌러 그날 뛴 팀을 고르세요(자동 → 블랙 → 화이트). 모두 고르면 쿼터마다 그 팀 사람이 미리 체크돼요. 고르지 않으면 쿼터마다 뛴 5명을 직접 골라요.'}
         </p>

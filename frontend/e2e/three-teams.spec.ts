@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import { EVENT, login, openEvent } from './helpers'
 
-test('참석 16명이면 3팀으로 배정를 체크해 블랙 · 화이트 · 레드 세 칸이 된다', async ({ page }) => {
+test('참석 16명이면 「3팀으로 나누기」를 체크하면 블랙 · 화이트 · 레드 세 칸이 된다', async ({ page }) => {
   await login(page)
   await openEvent(page, EVENT.THIS_WEEK)
   // 앞선 테스트가 배정을 확정했을 수 있어(버튼이 "팀 다시 나누기") 주소로 바로 간다

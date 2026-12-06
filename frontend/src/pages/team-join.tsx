@@ -56,7 +56,7 @@ export function TeamCreatePage() {
           <Alert kind="info">팀을 만든 사람이 매니저가 돼요. 나중에 다른 팀원에게 권한을 넘길 수 있어요.</Alert>
         </Content>
         <BottomAction>
-          {!form.name.trim() && <p className="mb-2 text-center text-xs text-muted">팀 이름을 넣으면 코드를 받을 수 있어요</p>}
+          {!form.name.trim() && <p className="mb-2 text-center text-xs text-muted">팀 이름을 입력하면 코드를 받을 수 있어요</p>}
           <div data-tutorial="CREATE_TEAM"><Button type="submit" full loading={m.isPending} disabled={!form.name.trim()}>팀 코드 발급받기</Button></div>
         </BottomAction>
       </form>
@@ -144,7 +144,7 @@ export function TeamJoinPage() {
           {m.isError && !err && <Alert>{errMsg(m.error, '가입하지 못했어요. 잠시 뒤 다시 시도해 주세요.')}</Alert>}
         </Content>
         <BottomAction>
-          {code.length !== 8 && <p className="mb-2 text-center text-xs text-muted">팀 코드 8자리를 모두 넣으면 가입할 수 있어요 · 지금 {code.length}자리</p>}
+          {code.length !== 8 && <p className="mb-2 text-center text-xs text-muted">팀 코드 8자리를 모두 입력하면 가입할 수 있어요 · 지금 {code.length}자리</p>}
           <div data-tutorial="JOIN_TEAM"><Button type="submit" full loading={m.isPending} disabled={code.length !== 8}>가입하기</Button></div>
         </BottomAction>
       </form>

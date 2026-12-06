@@ -66,7 +66,7 @@ describe('VotePage', () => {
     await user.click(screen.getAllByRole('button', { name: '패스가 좋았어요' })[0])
     await user.click(screen.getAllByRole('button', { name: '템포가 잘 맞았어요' })[1])  // 두 번째 선택자(이상민)의 칩
     // 이유까지 고르면 접히고 고치기 버튼과 이름 칩만 남는다
-    expect(await screen.findByRole('button', { name: '고치기' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '수정하기' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /현주엽/ })).not.toBeInTheDocument()
     // 상대 팀 이유 칩은 상대 맥락 문구
     await user.click(screen.getByRole('button', { name: /문경은/ }))

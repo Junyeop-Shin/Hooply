@@ -331,7 +331,7 @@ def merge(db: Session, guest: Player, into_player_id: int) -> Player:
 def unmerge(db: Session, guest: Player) -> Player:
     """잘못 이어 준 기록을 되돌린다. 되돌린 짝(게스트, 그 회원)은 "다른 사람" 으로 남겨 병합 후보 · 본인 확인에 다시 뜨지 않게 한다."""
     if guest.merged_into_player_id is None:
-        raise errors.NotFound("기록을 이어 준 적이 없는 게스트예요.")
+        raise errors.NotFound("기록을 합친 적이 없는 게스트예요.")
     lock_team_stats(db, guest.team_id)  # 쓰기 전에 (잠금 순서)
     member = db.get(Player, guest.merged_into_player_id)
     guest.merged_into_player_id = None

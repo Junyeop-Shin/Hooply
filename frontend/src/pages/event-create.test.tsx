@@ -47,13 +47,13 @@ describe('EventCreatePage', () => {
     vi.mocked(eventsApi.update).mockResolvedValue({ ...lastEvent, memo: null })
   })
 
-  it('고치기에서 메모 · 응답 마감을 비우고 저장하면 null 로 보내 지운다', async () => {
+  it('수정에서 메모 · 응답 마감을 비우고 저장하면 null 로 보내 지운다', async () => {
     const user = userEvent.setup()
     renderPage('/events/5/edit')
     await vi.waitFor(() => expect(input('메모 (선택)')).toHaveValue('회비 5,000원'))
     await user.clear(input('메모 (선택)'))
     await user.clear(input('응답 마감 (선택)'))
-    await user.click(screen.getByRole('button', { name: '고친 내용 저장' }))
+    await user.click(screen.getByRole('button', { name: '수정 내용 저장' }))
     expect(eventsApi.update).toHaveBeenCalledWith(5, expect.objectContaining({ memo: null, rsvp_deadline: null, title: '일요 정기전' }))
   })
 

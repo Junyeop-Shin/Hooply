@@ -209,7 +209,7 @@ export function QuartersPage() {
         // 덜 채운 쿼터가 남았다 — 화면에 머물고 초안도 이 기기에 둔다. 초안의 바탕을 방금 저장한 기록으로 맞춘다
         // (그 전에 바탕을 비워 둬야 재조회가 "다른 기기의 변경" 으로 보이지 않는다)
         base.current = null
-        toast(`${send.length}쿼터를 저장했어요. ${later.map((q) => q.quarter_no).join(', ')}쿼터는 출전이 5명이 아니라 이 기기에 남겨 뒀어요.`)
+        toast(`${send.length}쿼터를 저장했어요. ${later.map((q) => q.quarter_no).join(', ')}쿼터는 출전 인원이 5명이 아니어서 저장하지 않고 이 기기에 남겨 뒀어요.`)
         invalidateEvent(qc, id, teamId)
         qc.invalidateQueries({ queryKey: ['team'] }); qc.invalidateQueries({ queryKey: ['profile'] }); qc.invalidateQueries({ queryKey: ['stats'] })
         const r = await saved.refetch()
@@ -240,7 +240,7 @@ export function QuartersPage() {
       // 이 일정(쿼터 · 상태 · 쿼터 수 · 참석)과 팀 일정 목록 · 리더보드 기간, 실력이 바뀐 팀원 · 프로필 · 기록
       invalidateEvent(qc, id, teamId)
       qc.invalidateQueries({ queryKey: ['team'] }); qc.invalidateQueries({ queryKey: ['profile'] }); qc.invalidateQueries({ queryKey: ['stats'] })
-      toast(send.length ? `${send.length}쿼터 기록을 저장했어요.` : '경기 기록을 모두 지웠어요.')
+      toast(send.length ? `${send.length}쿼터 기록을 저장했어요.` : '경기 기록을 모두 삭제했어요.')
       goBack(`/events/${id}`)
     },
     onError: (e) => toast(errMsg(e, '저장하지 못했어요.'), 'error'),
@@ -251,7 +251,7 @@ export function QuartersPage() {
     return (
       <Screen>
         <TopBar title="경기 기록" back={`/events/${id}`} />
-        <Content><LoadError message={errorMessage(saved.error, '저장된 경기 기록을 불러오지 못했어요. 불러온 뒤에 고칠 수 있어요.')} onRetry={() => saved.refetch()} retrying={saved.isFetching} /></Content>
+        <Content><LoadError message={errorMessage(saved.error, '저장된 경기 기록을 불러오지 못했어요. 불러온 뒤에 수정할 수 있어요.')} onRetry={() => saved.refetch()} retrying={saved.isFetching} /></Content>
       </Screen>
     )
   }
@@ -269,7 +269,7 @@ export function QuartersPage() {
   const { full, later, blocked } = splitForSave(quarters, fromServer.map((q) => q.quarter_no))
   const clearAll = quarters.length === 0 && savedCount > 0  // 마지막 쿼터까지 지웠다 — 저장하면 기록 전체를 지운다
   const onSave = async () => {
-    if (clearAll && !(await confirm({ title: '경기 기록을 모두 지울까요?', body: `저장된 ${savedCount}쿼터와 출전 기록이 지워지고, 실력 지표도 기록 전으로 돌아가요. 지운 뒤에는 팀을 다시 배정할 수 있어요.`, confirmLabel: '모두 지우기', danger: true }))) return
+    if (clearAll && !(await confirm({ title: '경기 기록을 모두 삭제할까요?', body: `저장된 ${savedCount}쿼터와 출전 기록이 삭제되고, 실력 지표도 기록 전으로 돌아가요. 삭제한 뒤에는 팀을 다시 배정할 수 있어요.`, confirmLabel: '모두 삭제', danger: true }))) return
     save.mutate(full)
   }
   const update = (i: number, patch: Partial<Draft>) => setQuarters((qs) => qs!.map((q, j) => (j === i ? { ...q, ...patch } : q)))
@@ -302,7 +302,7 @@ export function QuartersPage() {
   const removeQuarter = async (i: number) => {
     const q = quarters[i]
     // 점수나 명단을 넣은 쿼터는 한 번 묻는다 (저장 전이라도 손으로 넣은 것이 사라진다)
-    if (!isPristineQuarter(q) && !(await confirm({ title: `${q.quarter_no}쿼터를 지울까요?`, body: `${nameOfSquad(q.home)} ${q.black_score} : ${q.white_score} ${nameOfSquad(q.away)} · 출전 명단도 함께 빠져요. 아래 저장을 눌러야 실제로 지워져요.`, confirmLabel: '지우기', danger: true }))) return
+    if (!isPristineQuarter(q) && !(await confirm({ title: `${q.quarter_no}쿼터를 삭제할까요?`, body: `${nameOfSquad(q.home)} ${q.black_score} : ${q.white_score} ${nameOfSquad(q.away)} · 출전 명단도 함께 빠져요. 아래 저장을 눌러야 실제로 삭제돼요.`, confirmLabel: '삭제', danger: true }))) return
     setQuarters((qs) => qs!.filter((_, j) => j !== i).map((qq, j) => ({ ...qq, quarter_no: j + 1 })))
   }
   const addToSquad = (sq: number, pid: number) => setExtra((e) => ((e[sq] ?? []).includes(pid) ? e : { ...e, [sq]: [...(e[sq] ?? []), pid] }))
@@ -312,7 +312,7 @@ export function QuartersPage() {
     (extra[sq] ?? []).includes(pid) && !quarters.some((q) => (q.home === sq && q.black.includes(pid)) || (q.away === sq && q.white.includes(pid)))
   const three = teamCount === 3
   const discardDraft = async () => {
-    if (!(await confirm({ title: '되살린 입력을 버릴까요?', body: '저장된 기록으로 돌아가요. 버린 입력은 되찾을 수 없어요.', confirmLabel: '버리기', cancelLabel: '계속 입력', danger: true }))) return
+    if (!(await confirm({ title: '복원한 입력을 버릴까요?', body: '저장된 기록으로 돌아가요. 버린 입력은 되찾을 수 없어요.', confirmLabel: '버리기', cancelLabel: '계속 입력', danger: true }))) return
     try { localStorage.removeItem(draftKey(id)) } catch { /* ignore */ }
     setRestored(false); setExtra(emptyExtra); setOpenOther({})
     adoptServer(fromServer.length ? fromServer : [seeded()])
@@ -366,7 +366,7 @@ export function QuartersPage() {
         {restored && (
           <Alert kind="info">
             <div className="flex items-center justify-between gap-3">
-              <span className="min-w-0 flex-1">저장하지 않은 입력을 되살렸어요.</span>
+              <span className="min-w-0 flex-1">저장하지 않은 입력을 복원했어요.</span>
               <button type="button" onClick={discardDraft} className="-my-2 min-h-11 shrink-0 px-2 text-sm font-semibold underline underline-offset-2">버리고 저장된 기록 보기</button>
             </div>
           </Alert>
@@ -374,7 +374,7 @@ export function QuartersPage() {
         {conflict && (
           <Alert kind="warn">
             <div className="flex items-center justify-between gap-3">
-              <span className="min-w-0 flex-1">다른 기기에서 기록이 바뀌었어요. 지금 입력을 저장하면 그 기록을 덮어써요 — 다시 불러온 뒤 고쳐 주세요.</span>
+              <span className="min-w-0 flex-1">다른 기기에서 기록이 바뀌었어요. 지금 입력을 저장하면 그 기록을 덮어써요 — 다시 불러온 뒤 수정해 주세요.</span>
               <button type="button" onClick={() => { setRestored(false); adoptServer(fromServer.length ? fromServer : [seeded()]) }} className="-my-2 min-h-11 shrink-0 px-2 text-sm font-semibold underline underline-offset-2">다시 불러오기</button>
             </div>
           </Alert>
@@ -398,7 +398,7 @@ export function QuartersPage() {
                   </select>분
                 </label>
               </p>
-              <button type="button" aria-label={`${q.quarter_no}쿼터 지우기`} className="-my-2 -mr-2 min-h-11 px-3 text-xs font-semibold text-danger-ink" onClick={() => removeQuarter(i)}>지우기</button>
+              <button type="button" aria-label={`${q.quarter_no}쿼터 삭제`} className="-my-2 -mr-2 min-h-11 px-3 text-xs font-semibold text-danger-ink" onClick={() => removeQuarter(i)}>삭제</button>
             </div>
             {three && (
               <div className="flex items-center gap-2 text-xs" aria-label={`${q.quarter_no}쿼터 대진`}>
@@ -432,11 +432,11 @@ export function QuartersPage() {
                   const on = list.includes(p.id)
                   const blocked = q[otherSide].includes(p.id)
                   return (
-                    <label key={p.id} className={`flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-1 py-1.5 text-sm ${on ? st.picked : dim ? st.sub : ''} ${blocked ? 'opacity-30' : ''}`}>
+                    <label key={p.id} className={`flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-1 py-1.5 text-sm ${on ? (sq === 1 ? 'bg-white/20' : st.picked) : dim ? st.sub : ''} ${blocked ? 'opacity-30' : ''}`}>
                       {/* 다른 팀 사람을 건드리면 편 상태를 굳힌다 — 마지막 체크를 풀어도 명단이 갑자기 접히지 않게 */}
                       <input type="checkbox" checked={on} disabled={blocked} onChange={() => { if (dim) setOpenOther((o) => ({ ...o, [k]: true })); toggle(i, side, p.id) }} className="size-5 shrink-0 accent-brand" />
                       <span className="truncate">{p.display_name}</span>
-                      {p.kind === 'GUEST' && <span className={`text-[10px] ${on ? '' : st.sub}`}>G</span>}
+                      {p.kind === 'GUEST' && <span className={`text-[11px] ${on ? '' : st.sub}`}>G</span>}
                     </label>
                   )
                 }
@@ -458,7 +458,7 @@ export function QuartersPage() {
               type="button" onClick={() => setAddFor((v) => (v === i ? null : i))}
               className="flex min-h-11 w-full items-center justify-center rounded-xl border border-dashed border-line-strong text-sm font-semibold text-ink-2"
             >
-              {addFor === i ? '닫기' : '+ 명단에 사람 넣기'}
+              {addFor === i ? '닫기' : '+ 명단에 추가'}
             </button>
             {addFor === i && (
               <RosterEditor
@@ -472,7 +472,7 @@ export function QuartersPage() {
         ))}
         <div>
           <Button variant="ghost" full onClick={addQuarter}>+ 쿼터 추가</Button>
-          <p className="mt-1 px-1 text-center text-xs text-muted">팀원 전원이 체크된 채로 시작해요. 쉰 사람만 풀어 주세요.</p>
+          <p className="mt-1 px-1 text-center text-xs text-muted">팀원 전원이 체크된 채로 시작해요. 쉰 사람만 체크를 해제해 주세요.</p>
         </div>
         {later.length + blocked.length > 0 && <Alert kind="warn">{[...blocked, ...later].sort((a, b) => a.quarter_no - b.quarter_no).map((q) => `${q.quarter_no}쿼터`).join(', ')}의 출전이 5명이 아니에요.</Alert>}
         {saved.data && saved.data.summary.quarter_count > 0 && <PlayTime per={saved.data.summary.per_player} squadNos={squadNos} nameOf={nameOfSquad} />}
@@ -489,7 +489,7 @@ export function QuartersPage() {
           full loading={save.isPending} variant={clearAll ? 'danger' : undefined} onClick={onSave}
           disabled={(full.length === 0 && !clearAll) || blocked.length > 0 || !saved.isSuccess || saved.isFetching || conflict}
         >
-          {clearAll ? '경기 기록 모두 지우기' : `${full.length}쿼터 ${savedCount > 0 ? '고쳐서 저장' : '저장'}`}
+          {clearAll ? '경기 기록 모두 삭제' : `${full.length}쿼터 ${savedCount > 0 ? '수정해서 저장' : '저장'}`}
         </Button>
       </BottomAction>
     </Screen>
@@ -557,7 +557,7 @@ function RosterEditor({
               <span className="min-w-0 flex-1 truncate text-ink">
                 {p.display_name}
                 {p.kind === 'GUEST' && <Badge>게스트</Badge>}
-                {!attend.has(p.id) && <span className="ml-1 text-[10px] text-faint">참석 응답 없음</span>}
+                {!attend.has(p.id) && <span className="ml-1 text-[11px] text-faint">참석 응답 없음</span>}
               </span>
               {squadNos.map((sq) => {
                 const already = inSquad[sq].has(p.id)
@@ -643,7 +643,7 @@ function Stepper({ label, squadNo, value, onChange }: { label: string; squadNo: 
           onFocus={(e) => e.target.select()}
           className="w-10 min-w-0 flex-1 bg-transparent text-center font-display text-[30px] font-bold tabular-nums outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand"
         />
-        <button type="button" aria-label={`${label} 1점 더하기`} onClick={() => onChange(Math.min(MAX_SCORE, value + 1))} className={`size-11 shrink-0 rounded-lg text-lg font-bold ${dark ? 'bg-court-700 text-white' : 'bg-court-100 text-court-800'}`}>+</button>
+        <button type="button" aria-label={`${label} 1점 더하기`} onClick={() => onChange(Math.min(MAX_SCORE, value + 1))} className={`size-11 shrink-0 rounded-lg text-lg font-bold ${dark ? 'bg-white/10' : 'bg-stone-200'}`}>+</button>
       </div>
     </div>
   )

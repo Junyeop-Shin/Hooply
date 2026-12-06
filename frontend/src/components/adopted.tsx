@@ -16,7 +16,7 @@ import { isChunkLoadError } from '../lib/stale-chunk'
 import { squadName, squadStyle } from '../lib/squads'
 import { AiExplainCard, AiMessageCard } from './ai-cards'
 import { FirstTimeTip } from './tutorial'
-import { Badge, Card, GradeDot, LoadError, SectionTitle, Spinner } from './ui'
+import { Badge, Button, Card, GradeDot, LoadError, SectionTitle, Spinner } from './ui'
 
 /** 명단이 바뀌면 달라지는 값 — AI 설명을 새로 부를지 가르는 데 쓴다 */
 export const rosterKey = (squads: SquadView[]) => squads.map((sq) => sq.members.map((m) => m.id).sort((a, b) => a - b).join('.')).join('|')
@@ -34,7 +34,7 @@ export function SquadCard({ squad, picked, onPick, showSkill, highlightId, marks
     <div className={`min-w-0 rounded-2xl border-2 ${narrow ? 'p-2' : 'p-3'} ${st.card}`}>
       <div className={`flex flex-wrap items-center justify-between gap-1 font-bold ${narrow ? 'text-xs' : 'text-sm'}`}>
         <span>{title ?? squad.squad_name} ({squad.members.length})</span>
-        {!compact && showSkill && squad.avg_skill !== null && <Badge tone={dark ? 'court' : 'navy'}>{narrow ? '' : '평균 '}{Number(squad.avg_skill) > 0 ? '+' : ''}{squad.avg_skill}</Badge>}
+        {!compact && showSkill && squad.avg_skill !== null && <Badge tone="navy">{narrow ? '' : '평균 '}{Number(squad.avg_skill) > 0 ? '+' : ''}{squad.avg_skill}</Badge>}
       </div>
       {!compact && squad.avg_height_cm !== null && <p className={`text-[11px] ${st.sub}`}>{narrow ? '' : '평균 키 '}{squad.avg_height_cm}cm</p>}
       <ul className="mt-2 space-y-1">
@@ -49,9 +49,9 @@ export function SquadCard({ squad, picked, onPick, showSkill, highlightId, marks
                 {...(onPick && { type: 'button' as const, onClick: () => onPick(m.id), 'aria-pressed': on })}
                 className={`flex w-full items-center gap-1 rounded-lg ${onPick ? 'min-h-11' : ''} ${narrow ? 'px-1 py-0.5 text-xs' : 'gap-1.5 px-1.5 py-1 text-sm'} text-left ${on ? st.picked : me ? st.soft : ''}`}
               >
-                <span className={`${narrow ? 'w-4 text-[9px]' : 'w-6 text-[10px]'} shrink-0 font-bold ${st.sub}`}>{pos ?? '—'}</span>
+                <span className={`${narrow ? 'w-4 text-[9px]' : 'w-6 text-[11px]'} shrink-0 font-bold ${st.sub}`}>{pos ?? '—'}</span>
                 <span className="min-w-0 truncate font-medium">{m.display_name}{me ? ' (나)' : ''}</span>
-                {m.kind === 'GUEST' && <span className={`shrink-0 text-[10px] ${st.sub}`}>G</span>}
+                {m.kind === 'GUEST' && <span className={`shrink-0 text-[11px] ${st.sub}`}>G</span>}
                 {squad.manual_override_ids.includes(m.id) && <span role="img" aria-label="직접 옮김" className={chip('bg-warn-soft text-warn-ink')}>↔</span>}
                 {marks?.locked.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag('묶음', '묶')}{marks.locked.get(m.id)}</span>}
                 {marks?.pinned.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag('미리', '미')}</span>}
@@ -158,12 +158,9 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
             <p className="text-sm font-semibold text-ink">단체방에 팀 구성 보내기</p>
             <p className="text-xs text-muted">{`${v.squads.length === 3 ? '세' : '두'} 팀 명단을 이미지 한 장으로 보내요.`}</p>
           </div>
-          <button
-            onClick={() => share.mutate()} disabled={share.isPending}
-            className="min-h-11 shrink-0 rounded-xl bg-[#FEE500] px-3 text-sm font-semibold text-[#191919] disabled:opacity-50"
-          >
+          <Button variant="secondary" className="shrink-0 px-3 text-sm" onClick={() => share.mutate()} disabled={share.isPending}>
             {share.isPending ? '만드는 중…' : '카카오톡 공유'}
-          </button>
+          </Button>
         </Card>
       )}
       {mine ? (
@@ -186,7 +183,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
             <Card className="space-y-3 border-brand-line">
               <div>
                 <p className="text-sm font-bold text-ink">아직 팀이 없는 사람 {v.unassigned!.length}명</p>
-                <p className="text-xs text-muted">확정한 뒤 참석으로 바뀐 사람이에요. 넣을 팀을 고르면 다른 사람의 팀은 그대로예요.</p>
+                <p className="text-xs text-muted">확정한 뒤 참석으로 바뀐 사람이에요. 팀을 고르면 이 사람만 들어가고, 다른 사람의 팀은 바뀌지 않아요.</p>
               </div>
               {v.unassigned!.map((u) => <UnassignedRow key={u.player.id} u={u} squads={v.squads} busy={add.isPending} onAdd={(squad) => add.mutate({ pid: u.player.id, squad })} />)}
             </Card>
@@ -195,7 +192,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
             onClick={() => nav(`/assignments/runs/${v.run_id}`, { state: { fromEvent: true } })}
             className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-left text-sm font-semibold text-ink"
           >
-            <span>팀 고치기 <span className="font-normal text-muted">· 옮기기 · 맞바꾸기</span></span><span aria-hidden>→</span>
+            <span>팀 수정 <span className="font-normal text-muted">· 옮기기 · 맞바꾸기</span></span><span aria-hidden>→</span>
           </button>
         </>
       )}
@@ -229,7 +226,7 @@ function UnassignedRow({ u, squads, busy, onAdd }: { u: UnassignedAttendee; squa
                 className={`min-h-11 rounded-xl border px-2 py-1 text-sm font-semibold disabled:opacity-50 ${rec ? `${squadStyle(s.squad_no).card} ring-2 ring-brand-line` : 'border-line bg-surface text-ink'}`}
               >
                 {s.squad_name} 팀에 넣기
-                <span className={`block text-[10px] font-normal ${rec ? '' : 'text-muted'}`}>{rec ? '추천 · ' : ''}지금 {s.members.length}명</span>
+                <span className={`block text-[11px] font-normal ${rec ? '' : 'text-muted'}`}>{rec ? '추천 · ' : ''}지금 {s.members.length}명</span>
               </button>
             )
           })}
@@ -266,7 +263,7 @@ export function AdoptedSummary({ eventId, isManager }: { eventId: number; isMana
       {isManager && v.total_score !== null && v.total_score !== undefined && (
         <div className="flex items-center justify-between rounded-lg bg-surface px-3 py-1.5 text-xs">
           <span className="text-muted">균형 점수</span>
-          <span className="font-bold text-ink">{v.total_score} <span className="text-[10px] font-normal text-faint">낮을수록 고르게 나뉜 거예요</span></span>
+          <span className="font-bold text-ink">{v.total_score} <span className="text-[11px] font-normal text-faint">낮을수록 고르게 나뉜 거예요</span></span>
         </div>
       )}
     </div>

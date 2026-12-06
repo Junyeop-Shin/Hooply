@@ -2,7 +2,7 @@
  * S-29 전술판 (docs/07 FR-47). 경로: /tactics/:key?event=일정&squad=팀번호&team=팀
  *
  * - `key` 는 프리셋 키("high_pnr") 또는 팀이 만든 전술("team_12", docs/07 FR-57). 팀 전술은 `team`(또는 일정의 팀)이 있어야 연다.
- * - 아래에 팀 안의 전술 댓글(FR-60). 팀 전술이면 만든 사람과 매니저에게 "고치기".
+ * - 아래에 팀 안의 전술 댓글(FR-60). 팀 전술이면 만든 사람과 매니저에게 "수정".
  * - 수비는 전술이 가정한 방식(opp_defense · screen_call)으로 고정이다 — 고르는 칸이 없다 (v1.7).
  * - `event` 가 없으면 전술 설명만 (전술 탭 목록에서 들어왔고 그날 참석자가 아닌 경우).
  * - `event` 가 있으면 그날 그 팀(`squad`, 없으면 내 팀)의 자리 배치를 함께 보여 준다. 상대 팀으로 바꿔 보는 칸은 없다. 배치는 서버가 자동으로 추천한 것이고,
@@ -51,7 +51,7 @@ export function TacticBoardPage() {
         <TopBar title="전술" back="/" />
         {loading ? <Spinner page /> : (
           <Content>
-            <Alert kind="info">지워졌거나 없는 전술이에요.</Alert>
+            <Alert kind="info">삭제됐거나 없는 전술이에요.</Alert>
             {/* 팀 화면은 주소로 탭을 고를 수 없어 일정 탭으로 열린다 — 그래서 라벨도 "팀 화면으로" */}
             <Link to={teamId ? `/teams/${teamId}` : '/'} className="flex min-h-11 items-center justify-center rounded-xl bg-bar text-[15px] font-semibold text-bar-ink">{teamId ? '팀 화면으로' : '홈으로'}</Link>
           </Content>
@@ -68,7 +68,7 @@ export function TacticBoardPage() {
 }
 
 function EditLink({ to }: { to: string | null }) {
-  return to ? <Link to={to} className="flex min-h-11 min-w-11 items-center justify-center text-sm font-semibold text-brand-ink">고치기</Link> : null
+  return to ? <Link to={to} className="flex min-h-11 min-w-11 items-center justify-center text-sm font-semibold text-brand-ink">수정</Link> : null
 }
 
 function PlayHeader({ play, context }: { play: Play; context?: ReactNode }) {

@@ -111,7 +111,7 @@ def get_active_template(db: Session) -> SurveyTemplate:
         .order_by(SurveyTemplate.version.desc())
     )
     if tpl is None:
-        raise errors.NotFound("설문을 준비하지 못했어요. 잠시 뒤 다시 해 주세요.")
+        raise errors.NotFound("설문을 준비하지 못했어요. 잠시 뒤 다시 시도해 주세요.")
     return tpl
 
 

@@ -301,7 +301,8 @@ export function EventRow({ e, teamName, withDetail, past }: { e: EventView; team
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate font-bold text-ink">{e.title ?? fmtEvent(e)}</p>
-        <p className="truncate text-[13px] text-muted">{[teamName, fmtTime(e), e.venue].filter(Boolean).join(' · ') || '시간 · 장소 미정'}</p>
+        {/* 홈에서 보려는 건 언제 · 어디 — 팀 이름은 뒤로, 제목과 같으면 빼고 (U-24) */}
+        <p className="truncate text-[13px] text-muted">{[fmtTime(e), e.venue, teamName !== e.title ? teamName : null].filter(Boolean).join(' · ') || '시간 · 장소 미정'}</p>
         {e.my_squad_name && !withDetail && <p className="text-xs font-semibold text-brand-ink">배정 확정 · {e.my_squad_name}{e.my_assigned_position ? ` ${e.my_assigned_position}` : ''}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">

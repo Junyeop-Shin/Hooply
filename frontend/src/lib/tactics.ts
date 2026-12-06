@@ -29,9 +29,9 @@ export const ROLE_LABEL: Record<TacticRole, string> = {
 }
 
 export const DEFENSE_LABEL: Record<Defense, string> = {
-  man: '맨투맨 수비 상대',
-  zone: '지역 수비 상대',
-  any: '어느 수비든',
+  man: '맨투맨 수비용',
+  zone: '지역 수비용',
+  any: '모든 수비',
 }
 
 /** 림 중심 (0~1 좌표) — 슛하면 공이 여기로 간다 */

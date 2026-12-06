@@ -32,7 +32,7 @@ export function errorMessageWithDetails(e: unknown, fallback: string): string {
 }
 
 async function parseError(res: Response): Promise<ApiError> {
-  let body: ErrorResponse = { code: 'UNKNOWN', message: res.status >= 500 ? '문제가 생겼어요. 잠시 뒤 다시 해 주세요.' : '처리하지 못했어요. 화면을 새로고침한 뒤 다시 해 주세요.', details: [] }
+  let body: ErrorResponse = { code: 'UNKNOWN', message: res.status >= 500 ? '문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.' : '처리하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.', details: [] }
   try {
     body = (await res.json()) as ErrorResponse
   } catch {

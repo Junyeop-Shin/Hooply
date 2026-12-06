@@ -26,8 +26,8 @@ export function TacticComments({ teamId, playKey }: { teamId: number; playKey: s
   })
   const remove = useMutation({
     mutationFn: (id: number) => tacticCommentsApi.remove(teamId, id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: key }); toast('댓글을 지웠어요.') },
-    onError: (e) => toast(errorMessage(e, '댓글을 지우지 못했어요.'), 'error'),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: key }); toast('댓글을 삭제했어요.') },
+    onError: (e) => toast(errorMessage(e, '댓글을 삭제하지 못했어요.'), 'error'),
   })
   if (list.error instanceof ApiError && list.error.status === 403) return null // 팀원이 아니면 숨긴다
   const items = list.data?.items ?? []
@@ -45,8 +45,8 @@ export function TacticComments({ teamId, playKey }: { teamId: number; playKey: s
                 {c.can_delete && (
                   <button
                     type="button" disabled={remove.isPending}
-                    onClick={async () => { if (await confirm({ title: '댓글을 지울까요?', body: c.body.length > 60 ? `${c.body.slice(0, 60)}…` : c.body, confirmLabel: '지우기', danger: true })) remove.mutate(c.id) }}
-                    className="-my-2 ml-auto min-h-11 px-2 text-xs text-muted active:text-danger-ink" aria-label={`${c.author_name}의 댓글 지우기`}
+                    onClick={async () => { if (await confirm({ title: '댓글을 삭제할까요?', body: c.body.length > 60 ? `${c.body.slice(0, 60)}…` : c.body, confirmLabel: '삭제', danger: true })) remove.mutate(c.id) }}
+                    className="-my-2 ml-auto min-h-11 px-2 text-xs text-muted active:text-danger-ink" aria-label={`${c.author_name}의 댓글 삭제`}
                   >
                     지우기
                   </button>
@@ -62,9 +62,9 @@ export function TacticComments({ teamId, playKey }: { teamId: number; playKey: s
             <label className="sr-only" htmlFor="tactic-comment">댓글</label>
             <textarea
               id="tactic-comment" value={text} onChange={(e) => setText(e.target.value.slice(0, 500))} rows={2}
-              placeholder="이 전술을 써 본 느낌을 남겨 주세요" className="min-h-11 flex-1 resize-none rounded-xl border border-line-field bg-surface px-3 py-2.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
+              placeholder="이 전술을 써 본 느낌을 남겨 주세요" className="placeholder:text-muted min-h-11 flex-1 resize-none rounded-xl border border-line-field bg-surface px-3 py-2.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
             />
-            <Button type="submit" loading={add.isPending} disabled={!text.trim()} className="shrink-0">남기기</Button>
+            <Button type="submit" loading={add.isPending} disabled={!text.trim()} className="shrink-0">등록</Button>
           </form>
           {add.isError && <Alert>{errorMessage(add.error, '댓글을 남기지 못했어요.')}</Alert>}
         </div>

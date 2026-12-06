@@ -270,7 +270,7 @@ def update_member_positions(db: DB, me: TeamManager, team: Annotated[Team, Depen
     if target is None or target.team_id != team.id or target.status != PlayerStatus.ACTIVE:
         raise E.NotFound("이 사람을 찾을 수 없어요.")
     if target.kind != PlayerKind.MEMBER:
-        raise E.ValidationError("게스트 포지션은 게스트 고치기에서 바꿔 주세요.")
+        raise E.ValidationError("게스트 포지션은 게스트 수정에서 바꿔 주세요.")
     survey_service.check_unique_positions(body.positions)
     survey_service.replace_positions(db, target, body.positions)
     db.commit()

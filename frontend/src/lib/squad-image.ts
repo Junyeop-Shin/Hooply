@@ -69,16 +69,18 @@ export function layoutSquadImage(input: SquadImageInput): SquadImageLayout {
     columns,
     cardTop: HEADER_H,
     cardHeight,
-    footer: 'HOOPLY · 실력과 포지션을 맞춰 나눈 팀이에요',
+    footer: '실력과 포지션을 맞춰 나눈 팀이에요',
   }
 }
 
-const FONT = '-apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Pretendard", sans-serif'
+// 앱과 같은 글꼴 · 색 (index.css 토큰 — bar · bar-accent · team-*). 숫자체는 워드마크 · 팀 이름에만 (docs/11, U-17)
+const FONT = '"Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif'
+const DISPLAY = `"Barlow Condensed", ${FONT}`
 const C = {
-  bg: '#14213d', headerInk: '#ffffff', headerSub: '#c2cde0', accent: '#f26b1d',
-  black: '#111827', blackInk: '#ffffff', blackSub: '#d6d3d1',
-  white: '#fafaf9', whiteInk: '#0f1b2d', whiteSub: '#78716c', whiteLine: '#e7e5e4',
-  red: '#b91c1c', redSub: '#fecaca',
+  bg: '#0d1a33', headerInk: '#ffffff', headerSub: '#c9d3e4', accent: '#ff8340',
+  black: '#111827', blackInk: '#ffffff', blackSub: '#d6d3d1', blackLine: '#3a4761',
+  white: '#fafaf9', whiteInk: '#0f1b2d', whiteSub: '#57534e', whiteLine: '#e7e5e4',
+  red: '#b91c1c', redSub: '#ffe1e1',
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -104,9 +106,12 @@ export function drawSquadImage(ctx: CanvasRenderingContext2D, L: SquadImageLayou
   ctx.fillRect(0, 0, L.width, L.height)
   ctx.textBaseline = 'middle'
 
-  // 머리: 팀 이름 · 일정 · 캡션
+  // 머리: 팀 이름 · 일정 · 캡션, 오른쪽 위에 워드마크
   ctx.fillStyle = C.accent
   roundRect(ctx, PAD, 52, 14, 44, 4); ctx.fill()
+  ctx.font = `700 30px ${DISPLAY}`
+  const mark = 'HOOPLY'
+  ctx.fillText(mark, L.width - PAD - ctx.measureText(mark).width, 170)
   ctx.fillStyle = C.headerInk
   ctx.font = `800 46px ${FONT}`
   ctx.fillText(ellipsize(ctx, L.header.title, L.width - PAD * 2 - 30), PAD + 30, 74)
@@ -122,7 +127,8 @@ export function drawSquadImage(ctx: CanvasRenderingContext2D, L: SquadImageLayou
     const sub = col.tone === 'red' ? C.redSub : col.dark ? C.blackSub : C.whiteSub
     ctx.fillStyle = col.tone === 'red' ? C.red : col.dark ? C.black : C.white
     roundRect(ctx, col.x, L.cardTop, col.width, L.cardHeight, 28); ctx.fill()
-    if (!col.dark) { ctx.strokeStyle = C.whiteLine; ctx.lineWidth = 2; ctx.stroke() }
+    // 블랙 카드는 남색 바탕과 거의 같아 테두리로 경계를 보인다 (U-26)
+    if (!col.dark || col.tone === 'black') { ctx.strokeStyle = col.dark ? C.blackLine : C.whiteLine; ctx.lineWidth = 2; ctx.stroke() }
 
     ctx.fillStyle = ink
     ctx.font = `800 34px ${FONT}`
@@ -165,6 +171,8 @@ export async function renderSquadImage(input: SquadImageInput, fileName = 'team.
   canvas.height = L.height
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('이미지를 만들지 못했어요.')
+  // 캔버스는 아직 안 받은 웹 글꼴을 기다리지 않고 기기 글꼴로 그린다 — 워드마크 글꼴을 먼저 받아 둔다
+  await document.fonts?.load(`700 30px ${DISPLAY}`).catch(() => undefined)
   drawSquadImage(ctx, L)
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
   if (!blob) throw new Error('이미지를 만들지 못했어요.')

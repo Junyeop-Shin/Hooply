@@ -77,10 +77,10 @@ export function ProfilePage() {
                     {current.self_rank_level ? (
                       <p className="mt-0.5"><Badge tone="court">{SELF_RANK_LABEL[current.self_rank_level]}</Badge></p>
                     ) : (
-                      <p className="mt-0.5 text-sm font-semibold text-brand-ink">아직 안 알려 줬어요. 팀을 고르게 나누는 데 가장 중요해요</p>
+                      <p className="mt-0.5 text-sm font-semibold text-brand-ink">아직 답하지 않았어요. 팀을 고르게 나누는 데 가장 중요해요</p>
                     )}
                   </div>
-                  <Button variant="ghost" aria-label={current.self_rank_level ? '내 실력 위치 고치기' : '내 실력 위치 알려 주기'} className="shrink-0 text-sm" onClick={() => nav(`/teams/${current.team_id}/self-rank`)}>{current.self_rank_level ? '고치기' : '알려 주기'}</Button>
+                  <Button variant="ghost" aria-label={current.self_rank_level ? '내 실력 위치 수정하기' : '내 실력 위치 답하기'} className="shrink-0 text-sm" onClick={() => nav(`/teams/${current.team_id}/self-rank`)}>{current.self_rank_level ? '수정하기' : '답하기'}</Button>
                 </Card>
               </section>
             )}
@@ -156,14 +156,14 @@ function ProfileHero({ teams, current, primaryTeamId, onChoose }: { teams: TeamP
   )
 }
 
-/** 계정 카드 — 사진 · 이름 · 로그인 수단. "고치기" 를 누르면 같은 카드에서 이름 · 닉네임 · 키를 고친다 (카카오 가입자는 키를 넣을 곳이 여기뿐) */
+/** 계정 카드 — 사진 · 이름 · 로그인 수단. "수정하기" 를 누르면 같은 카드에서 이름 · 닉네임 · 키를 고친다 (카카오 가입자는 키를 넣을 곳이 여기뿐) */
 function AccountCard({ user: u }: { user: UserDetail }) {
   const qc = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [f, setF] = useState({ name: '', nickname: '', height: '' })
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const h = f.height ? Number(f.height) : null
-  const heightError = h !== null && (h < 120 || h > 250) ? '120~250 사이로 넣어 주세요.' : undefined  // 서버 범위(UserUpdate)와 같다
+  const heightError = h !== null && (h < 120 || h > 250) ? '120~250 사이로 입력해 주세요.' : undefined  // 서버 범위(UserUpdate)와 같다
   const save = useMutation({
     // 닉네임 · 키는 비우면 null 로 보내 지운다
     mutationFn: () => authApi.updateMe({ name: f.name.trim(), nickname: f.nickname.trim() || null, height_cm: h }),
@@ -181,7 +181,7 @@ function AccountCard({ user: u }: { user: UserDetail }) {
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
           <Field label="이름" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={50} error={fieldErrors.name ?? (f.name.trim() ? undefined : '이름은 비울 수 없어요.')} required />
           <Field label="닉네임 (선택)" autoComplete="nickname" value={f.nickname} onChange={(e) => setF({ ...f, nickname: e.target.value })} maxLength={50} hint="팀원에게 보이는 이름이에요. 비우면 이름을 써요." error={fieldErrors.nickname} />
-          <Field label="키 (cm)" type="text" inputMode="numeric" value={f.height} onChange={(e) => setF({ ...f, height: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="178" hint="골밑 적성 계산에만 쓰이고 다른 팀원에게 보이지 않아요." error={heightError ?? fieldErrors.height_cm} />
+          <Field label="키 (cm)" type="text" inputMode="numeric" value={f.height} onChange={(e) => setF({ ...f, height: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="178" hint="골밑 능력 계산에만 쓰이고 다른 팀원에게 보이지 않아요." error={heightError ?? fieldErrors.height_cm} />
           {/* 팀에 보이는 이름(players.display_name)은 '닉네임, 없으면 이름' — 바꾸면 내가 속한 모든 팀에 바로 반영된다 (docs/09 3-3) */}
           <p className="text-xs text-muted">팀원 목록 · 배정표에는 닉네임이, 없으면 이름이 보여요. 바꾸면 내가 속한 모든 팀에 바로 반영돼요.</p>
           <div className="flex gap-2">
@@ -201,17 +201,21 @@ function AccountCard({ user: u }: { user: UserDetail }) {
           <p className="truncate text-sm text-muted">{u.email ?? '이메일 없음 (카카오 계정)'}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {u.identities.map((i) => <Badge key={i.provider} tone={i.provider === 'KAKAO' ? 'warn' : 'navy'}>{i.provider === 'KAKAO' ? '카카오' : '이메일'}</Badge>)}
-            {!u.identities.some((i) => i.provider === 'KAKAO') && (
-              <button onClick={() => startKakao('link', (m) => toast(m, 'error'))} className="-my-2 min-h-11 rounded-xl bg-[#FEE500] px-3 text-sm font-semibold text-[#191919]">카카오 연결하기</button>
-            )}
             {u.global_role === 'ADMIN' && <Badge tone="court">관리자</Badge>}
             {u.height_cm && <Badge>{u.height_cm}cm</Badge>}
           </div>
         </div>
       </div>
+      {/* 한 번 하면 끝인 연결이라 칩 줄에서 빼 아래 수정하기 줄과 같은 무게로 (U-20) */}
+      {!u.identities.some((i) => i.provider === 'KAKAO') && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 text-xs text-muted">카카오로도 로그인하기</p>
+          <Button variant="ghost" className="-my-1 shrink-0 text-sm" onClick={() => startKakao('link', (m) => toast(m, 'error'))}>카카오 연결하기</Button>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-3">
-        <p className={`min-w-0 flex-1 text-xs ${u.height_cm ? 'text-muted' : 'font-semibold text-brand-ink'}`}>{u.height_cm ? '이름 · 닉네임 · 키' : '키를 넣으면 골밑 적성이 정확해져요'}</p>
-        <Button variant="ghost" aria-label="이름 · 닉네임 · 키 고치기" className="-my-1 shrink-0 text-sm" onClick={() => { setF({ name: u.name, nickname: u.nickname ?? '', height: u.height_cm ? String(u.height_cm) : '' }); setFieldErrors({}); save.reset(); setEditing(true) }}>고치기</Button>
+        <p className={`min-w-0 flex-1 text-xs ${u.height_cm ? 'text-muted' : 'font-semibold text-brand-ink'}`}>{u.height_cm ? '이름 · 닉네임 · 키' : '키를 입력하면 골밑 능력이 정확해져요'}</p>
+        <Button variant="ghost" aria-label="이름 · 닉네임 · 키 수정하기" className="-my-1 shrink-0 text-sm" onClick={() => { setF({ name: u.name, nickname: u.nickname ?? '', height: u.height_cm ? String(u.height_cm) : '' }); setFieldErrors({}); save.reset(); setEditing(true) }}>수정하기</Button>
       </div>
     </Card>
   )
@@ -270,7 +274,7 @@ function AccountSection({ user, onLoggedOut }: { user: UserDetail; onLoggedOut: 
         disabled={remove.isPending}
         onClick={async () => {
           // 두 번 묻는다 — 되돌릴 수 없다
-          if (!(await confirm({ title: '계정을 삭제할까요?', body: '이메일 · 이름 · 사진이 지워지고 팀에서 나가요. 경기 기록은 "탈퇴한 회원"으로 남아요.', confirmLabel: '다음', danger: true }))) return
+          if (!(await confirm({ title: '계정을 삭제할까요?', body: '이메일 · 이름 · 사진이 삭제되고 팀에서 나가요. 경기 기록은 "탈퇴한 회원"으로 남아요.', confirmLabel: '다음', danger: true }))) return
           if (await confirm({ title: '정말 삭제할까요?', body: '되돌릴 수 없어요.', confirmLabel: '계정 삭제', danger: true })) remove.mutate()
         }}
       >
@@ -297,7 +301,7 @@ function PositionEditor({ current }: { current: Position[] }) {
           {current.length === 0 && <span className="text-sm text-muted">포지션 정보 없음</span>}
           {current.map((pos, i) => <Badge key={pos} tone={i === 0 ? 'court' : 'navy'}>{i === 0 ? `${pos} 선호` : pos}</Badge>)}
         </div>
-        <Button variant="ghost" aria-label="포지션 고치기" className="shrink-0 text-sm" onClick={() => { setOrder(current); setEditing(true) }}>고치기</Button>
+        <Button variant="ghost" aria-label="포지션 수정하기" className="shrink-0 text-sm" onClick={() => { setOrder(current); setEditing(true) }}>수정하기</Button>
       </Card>
     )
   }
@@ -349,7 +353,7 @@ function AvatarEditor({ user }: { user: UserDetail }) {
   const remove = useMutation({
     mutationFn: authApi.deleteAvatar,
     onSuccess: () => { setErr(null); done() },
-    onError: (e) => setErr(errorMessage(e, '사진을 지우지 못했어요.')),
+    onError: (e) => setErr(errorMessage(e, '사진을 삭제하지 못했어요.')),
   })
   const busy = upload.isPending || remove.isPending
   return (
@@ -367,8 +371,8 @@ function AvatarEditor({ user }: { user: UserDetail }) {
         </button>
         {user.profile_image_url && !busy && (
           <button
-            type="button" onClick={async () => { if (await confirm({ title: '프로필 사진을 지울까요?', body: '이름 첫 글자로 돌아가요.', confirmLabel: '지우기', danger: true })) remove.mutate() }}
-            aria-label="프로필 사진 지우기"
+            type="button" onClick={async () => { if (await confirm({ title: '프로필 사진을 삭제할까요?', body: '이름 첫 글자로 돌아가요.', confirmLabel: '삭제', danger: true })) remove.mutate() }}
+            aria-label="프로필 사진 삭제"
             className="absolute -right-3.5 -top-3.5 flex size-11 items-center justify-center"
           >
             <span className="flex size-6 items-center justify-center rounded-full border border-line bg-surface text-xs text-muted shadow-sm">×</span>

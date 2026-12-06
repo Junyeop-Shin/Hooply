@@ -120,7 +120,7 @@ def reopen_rsvp(db: Session, event: Event) -> Event:
     if has_ended(event):
         raise errors.ValidationError("끝난 일정은 응답을 다시 받을 수 없어요. 참석이 바뀌면 참석 관리에서 대신 바꿔 주세요.")
     if _deadline_passed(event):
-        raise errors.ValidationError("응답 마감 시각이 지났어요. 일정 고치기에서 마감을 늦추면 다시 받을 수 있어요.")
+        raise errors.ValidationError("응답 마감 시각이 지났어요. 일정 수정에서 마감을 늦추면 다시 받을 수 있어요.")
     event.status = EventStatus.OPEN
     db.commit()
     return event
@@ -162,7 +162,7 @@ def delete_event(db: Session, event: Event) -> None:
     경기 기록(쿼터)이 있는 일정(DONE)은 실력 지표의 근거라서 지우지 않는다. 쿼터를 먼저 지우면 지울 수 있다.
     """
     if event.status == EventStatus.DONE:
-        raise errors.ValidationError("경기 기록이 있는 일정은 지울 수 없어요. 쿼터 기록을 먼저 지워 주세요.")
+        raise errors.ValidationError("경기 기록이 있는 일정은 삭제할 수 없어요. 쿼터 기록을 먼저 삭제해 주세요.")
     team_id = event.team_id
     guest_ids = list(
         db.scalars(

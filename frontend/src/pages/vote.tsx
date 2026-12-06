@@ -40,10 +40,10 @@ export function VotePage() {
     // 내면 온 곳(일정 · 홈)으로 되돌아간다 — 완료 화면에 남겨 두면 뒤로 가기를 한 번 더 눌러야 했다
     onSuccess: () => {
       invalidateEvent(qc, id, ev.data?.team_id); qc.invalidateQueries({ queryKey: ['stats'] }); qc.invalidateQueries({ queryKey: ['me', 'badges'] })
-      toast('투표를 냈어요. 다음 팀을 나눌 때 반영돼요.')
+      toast('투표했어요. 다음 팀을 나눌 때 반영돼요.')
       finish(`/events/${id}`, 1)
     },
-    onError: (e) => setMsg(errorMessage(e, '투표를 내지 못했어요. 다시 시도해 주세요.')),
+    onError: (e) => setMsg(errorMessage(e, '투표하지 못했어요. 다시 시도해 주세요.')),
   })
 
   const back = `/events/${id}`
@@ -164,7 +164,7 @@ export function VotePage() {
                     </span>
                   ))}
                 </div>
-                <Button variant="ghost" className="shrink-0 whitespace-nowrap text-sm" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: false }))}>고치기</Button>
+                <Button variant="ghost" className="shrink-0 whitespace-nowrap text-sm" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: false }))}>수정하기</Button>
               </Card>
             ) : (
             <div className="space-y-2">
@@ -198,14 +198,14 @@ export function VotePage() {
       <BottomAction>
         <Button full disabled={votes.length === 0} loading={submit.isPending} onClick={async () => {
           const names = picked.map((pid) => byId.get(pid)?.player.display_name).filter(Boolean).join(', ')
-          if (await confirm({ title: '이대로 투표를 마칠까요?', body: `${names}\n한 번 내면 고칠 수 없어요.`, confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate(votes)
+          if (await confirm({ title: '이대로 투표를 마칠까요?', body: `${names}\n한 번 제출하면 수정할 수 없어요.`, confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate(votes)
         }}>
           {votes.length === 0 ? '같이 뛰고 싶은 사람을 골라 주세요' : `${votes.length}명 뽑고 투표 마치기`}
         </Button>
         {votes.length === 0 && (
           <button
             type="button" disabled={submit.isPending}
-            onClick={async () => { if (await confirm({ title: '아무도 뽑지 않고 투표를 마칠까요?', body: '한 번 내면 고칠 수 없어요.', confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate([]) }}
+            onClick={async () => { if (await confirm({ title: '아무도 뽑지 않고 투표를 마칠까요?', body: '한 번 제출하면 수정할 수 없어요.', confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate([]) }}
             className="mt-1 min-h-11 w-full text-sm font-semibold text-muted underline underline-offset-2"
           >
             아무도 안 뽑고 마치기

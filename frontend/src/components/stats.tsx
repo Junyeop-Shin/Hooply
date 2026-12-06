@@ -57,7 +57,7 @@ export function Paged<T>({ items, render, unit = '개' }: { items: T[]; render: 
 /** 내가 뛴 팀 번호 — 서버가 squad_no 를 주지 않으면(예전 응답) 칸으로 */
 const squadOf = (r: Pick<QuarterRecord, 'side' | 'squad_no'>) => r.squad_no ?? (r.side === 'BLACK' ? 1 : 2)
 
-/** 쿼터 기록 목록 — 10개씩 페이지 이동. 이긴 쿼터는 초록, 진 쿼터는 로즈 배지 */
+/** 쿼터 기록 목록 — 10개씩 페이지 이동. 이긴 쿼터는 초록, 진 쿼터는 빨강 글자 */
 export function QuarterList({ records }: { records: QuarterRecord[] }) {
   if (records.length === 0) return null
   return (
@@ -68,10 +68,10 @@ export function QuarterList({ records }: { records: QuarterRecord[] }) {
             <span className="w-12 shrink-0 text-muted">{r.event_date.slice(5).split('-').map(Number).join('/')}</span>
             <span className="w-10 shrink-0 font-semibold text-ink">{r.quarter_no}쿼터</span>
             {/* 칸(side)이 아니라 내가 뛴 팀 — 3팀인 날 레드가 블랙 · 화이트 칸에 설 수 있다 */}
-            <span className={`inline-flex w-12 shrink-0 items-center justify-center rounded-full border py-0.5 text-[10px] font-semibold ${squadStyle(squadOf(r)).card}`}>{squadName(squadOf(r))}</span>
+            <span className="inline-flex w-12 shrink-0 items-center gap-1 text-[11px] font-semibold text-ink-2"><span aria-hidden className={`size-2.5 shrink-0 rounded-full ${squadStyle(squadOf(r)).dot}`} />{squadName(squadOf(r))}</span>
             <span className="min-w-0 flex-1 truncate whitespace-nowrap text-muted">{r.my_score} : {r.their_score}{r.position ? ` · ${r.position}` : ''}</span>
-            {/* 작은 흰 글자라 짙은 색 — emerald-700 5.48:1 · rose-700 6.29:1 */}
-            <span className={`inline-flex w-12 shrink-0 items-center justify-center rounded-full py-0.5 text-[11px] font-bold ${win ? 'bg-emerald-700 text-white' : r.raw_margin < 0 ? 'bg-rose-700 text-white' : 'bg-line text-muted'}`}>{r.raw_margin > 0 ? '+' : ''}{r.raw_margin}</span>
+            {/* 성적표처럼 튀지 않게 채움 대신 색 글자 (U-22) */}
+            <span className={`w-12 shrink-0 text-right font-display text-base font-semibold leading-none ${win ? 'text-ok-ink' : r.raw_margin < 0 ? 'text-danger-ink' : 'text-muted'}`}>{r.raw_margin > 0 ? '+' : ''}{r.raw_margin}</span>
           </div>
         )
       }} />

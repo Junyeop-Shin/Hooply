@@ -137,7 +137,7 @@ export function TeamStatusBadge({ status, approval }: { status: TeamStatus; appr
   if (approval === 'PENDING') return <Badge tone="warn">승인 대기</Badge>
   if (status === 'ACTIVE') return <Badge tone="success">운영 중</Badge>
   if (status === 'PENDING') return <Badge tone="warn">팀원 모으는 중</Badge>
-  return <Badge>보관한 팀</Badge>
+  return <Badge>보관된 팀</Badge>
 }
 
 /** 역할 배지 — 글자 수가 달라도 폭을 같게 해서 옆의 실력 배지가 세로로 정렬되게 한다 */
@@ -160,7 +160,7 @@ export function GradeDot({ grade, small }: { grade: SkillGrade | null; small?: b
       role="img" aria-label={grade ? `실력 등급 ${grade}` : '실력 정보 없음'}
       className={cx(
         'inline-flex shrink-0 items-center justify-center rounded-full font-bold',
-        small ? 'size-5 text-[10px]' : 'size-8 text-sm',
+        small ? 'size-5 text-[11px]' : 'size-8 text-sm',
         grade ? tone[grade] : 'border border-dashed border-line-strong text-faint',
       )}
     >

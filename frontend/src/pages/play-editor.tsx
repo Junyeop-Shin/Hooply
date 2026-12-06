@@ -69,20 +69,20 @@ export function PlayEditorPage() {
   if (existing.data && !existing.data.can_edit) {
     return (
       <Screen>
-        <TopBar title="전술 고치기" back={`/tactics/team_${playId}?team=${teamId}`} />
-        <Content><Alert>만든 사람이나 매니저만 고칠 수 있어요.</Alert></Content>
+        <TopBar title="전술 수정" back={`/tactics/team_${playId}?team=${teamId}`} />
+        <Content><Alert>만든 사람이나 매니저만 수정할 수 있어요.</Alert></Content>
       </Screen>
     )
   }
   if (playId !== null && (!existing.data || (!fresh && !existing.isError))) {
     return (
       <Screen>
-        <TopBar title="전술 고치기" back={`/teams/${teamId}`} />
+        <TopBar title="전술 수정" back={`/teams/${teamId}`} />
         {existing.isFetching ? <Spinner page /> : <Content><LoadError message={errorMessage(existing.error, '전술을 불러오지 못했어요.')} onRetry={() => existing.refetch()} retrying={existing.isFetching} /></Content>}
       </Screen>
     )
   }
-  if (me.isLoading) return <Screen><TopBar title={playId ? '전술 고치기' : '새 전술 만들기'} back={`/teams/${teamId}`} /><Spinner page /></Screen>
+  if (me.isLoading) return <Screen><TopBar title={playId ? '전술 수정' : '새 전술 만들기'} back={`/teams/${teamId}`} /><Spinner page /></Screen>
   return (
     <Editor
       key={playId ?? 'new'} teamId={teamId} playId={playId} userId={me.data?.id ?? 0}
@@ -184,10 +184,10 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
       qc.invalidateQueries({ queryKey: ['tactics', 'team-plays', teamId] })
       qc.removeQueries({ queryKey: ['tactics', 'team-play', teamId, playId] })  // 지운 전술판이 캐시로 다시 그려지지 않게
       qc.invalidateQueries({ queryKey: ['tactics', 'recommend'] })  // 지운 전술이 일정의 추천에 남지 않게
-      toast('전술을 지웠어요.')
+      toast('전술을 삭제했어요.')
       finish(`/teams/${teamId}`, 2)  // 팀 → 전술판 → 편집기 를 되감아 팀 화면으로
     },
-    onError: (e) => toast(errorMessage(e, '전술을 지우지 못했어요.'), 'error'),
+    onError: (e) => toast(errorMessage(e, '전술을 삭제하지 못했어요.'), 'error'),
   })
   const leaving = useRef(false)  // 저장 · 삭제로 나갈 때는 묻지 않는다
 
@@ -210,11 +210,11 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
     if (!last) return
     setHistory((h) => h.slice(0, -1))
     restore(last)
-    setSaid('바로 앞에 바꾼 것을 되돌렸어요.')
+    setSaid('방금 바꾼 내용을 되돌렸어요.')
   }
   const resetAll = async () => {
     if (!(await confirm(playId
-      ? { title: '고치기 전 움직임으로 되돌릴까요?', body: '되돌리기(↶)로 다시 가져올 수 있어요.', confirmLabel: '되돌리기' }
+      ? { title: '수정 전 움직임으로 되돌릴까요?', body: '되돌리기(↶)로 다시 가져올 수 있어요.', confirmLabel: '되돌리기' }
       : { title: '처음부터 다시 그릴까요?', body: '그린 움직임이 모두 지워져요. 되돌리기(↶)로 다시 가져올 수 있어요.', confirmLabel: '처음부터', danger: true }))) return
     remember() // 처음으로 돌린 것도 되돌리기로 취소할 수 있다
     restore(initialShape)
@@ -333,7 +333,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
 
   return (
     <Screen>
-      <TopBar title={playId ? '전술 고치기' : '새 전술 만들기'} back={playId ? `/tactics/team_${playId}?team=${teamId}` : `/teams/${teamId}`} beforeBack={askLeave} />
+      <TopBar title={playId ? '전술 수정' : '새 전술 만들기'} back={playId ? `/tactics/team_${playId}?team=${teamId}` : `/teams/${teamId}`} beforeBack={askLeave} />
       <Content>
         <section className="space-y-3">
           <Field label="전술 이름" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="예: 우리 팀 픽앤롤" />
@@ -380,9 +380,9 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
           </p>
           {k === null ? (
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-muted">처음 공</span>
+              <span className="text-xs font-semibold text-muted">공 시작</span>
               {[1, 2, 3, 4, 5].map((s) => (
-                <button key={s} type="button" aria-pressed={ball === s} onClick={() => { if (s !== ball) { remember(); setBall(s) } }} aria-label={`처음 공 ${s}번`} className={`min-h-11 min-w-11 rounded-full border text-sm font-bold ${ball === s ? 'border-inverse bg-inverse text-on-inverse' : 'border-line bg-surface text-ink-2'}`}>{s}</button>
+                <button key={s} type="button" aria-pressed={ball === s} onClick={() => { if (s !== ball) { remember(); setBall(s) } }} aria-label={`공 시작 ${s}번`} className={`min-h-11 min-w-11 rounded-full border text-sm font-bold ${ball === s ? 'border-inverse bg-inverse text-on-inverse' : 'border-line bg-surface text-ink-2'}`}>{s}</button>
               ))}
             </div>
           ) : (
@@ -395,12 +395,12 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
                   <button type="button" onClick={() => setPending(null)} className="min-h-11 px-2 text-sm text-muted">취소</button>
                 </div>
               )}
-              {holder === null && <Alert kind="warn">앞 단계에서 슛을 해서 공이 없어요. 이 단계는 지우거나 앞 단계를 고쳐 주세요.</Alert>}
+              {holder === null && <Alert kind="warn">앞 단계에서 슛을 해서 공이 없어요. 이 단계를 삭제하거나 앞 단계를 수정해 주세요.</Alert>}
               <ul className="space-y-1">
                 {steps[k].actions.map((a, i) => (
                   <li key={i} className="flex min-h-11 items-center gap-2 rounded-xl bg-sunken pl-3 text-sm">
                     <span className="flex-1 text-ink">{a.slot}번 {ACTION_LABEL[a.type]}{a.target ? ` → ${a.target}번` : ''}</span>
-                    <button type="button" onClick={() => removeAction(i)} aria-label={`${a.slot}번 ${ACTION_LABEL[a.type]} 지우기`} className="size-11 shrink-0 text-lg text-faint">×</button>
+                    <button type="button" onClick={() => removeAction(i)} aria-label={`${a.slot}번 ${ACTION_LABEL[a.type]} 삭제`} className="size-11 shrink-0 text-lg text-faint">×</button>
                   </li>
                 ))}
               </ul>
@@ -409,7 +409,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
                 onChange={(e) => { setEdited((s) => new Set(s).add(k)); setStep(k, { ...steps[k], caption: e.target.value }) }}
                 placeholder="비워 두면 앱이 동작을 보고 적어요"
               />
-              <Button variant="danger" onClick={deleteStep}>{k + 1}단계 지우기</Button>
+              <Button variant="danger" onClick={deleteStep}>{k + 1}단계 삭제</Button>
             </div>
           )}
           {check.data && !check.data.playable && body.steps.length > 0 && (
@@ -431,18 +431,18 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
         <section className="space-y-2">
           <SectionTitle action={
             <button type="button" onClick={() => ai.mutate(reasonKey)} disabled={!playable || ai.isPending || !!explained} className="-my-2 min-h-11 text-sm font-semibold text-brand-ink disabled:opacity-40">
-              {ai.isPending ? 'AI가 읽는 중…' : 'AI로 이유 설명 받기'}
+              {ai.isPending ? 'AI가 살펴보는 중…' : 'AI로 이유 설명 받기'}
             </button>
           }>
             자리별 역할
           </SectionTitle>
           <p className="px-1 text-xs text-muted">
-            {roles === null ? '앱이 움직임을 보고 붙인 역할이에요. 추천할 때 이 역할에 맞는 사람을 세워요.'
-              : roleSource === 'MANAGER' ? '직접 정한 역할이에요.' : roleSource === 'AI' ? 'AI가 붙인 역할이에요.' : '움직임에서 뽑아 저장한 역할이에요.'}
+            {roles === null ? '앱이 움직임을 보고 정한 역할이에요. 추천할 때 이 역할에 맞는 사람을 세워요.'
+              : roleSource === 'MANAGER' ? '직접 정한 역할이에요.' : roleSource === 'AI' ? 'AI가 정한 역할이에요.' : '움직임에서 뽑아 저장한 역할이에요.'}
             {roles && rolesFor && rolesFor !== shape && ' 움직임을 바꿨다면 역할도 다시 확인해 주세요.'}
-            {explained && (explained.fallback ? ' AI를 쓸 수 없어 움직임에서 읽은 이유를 보여 줘요.' : ' 아래 설명은 AI가 전술을 읽고 쓴 거예요.')}
+            {explained && (explained.fallback ? ' AI를 쓸 수 없어 움직임을 보고 정리한 이유를 보여 줘요.' : ' 아래 설명은 AI가 전술을 보고 쓴 거예요.')}
           </p>
-          {ai.isError && <Alert>{errorMessage(ai.error, '이유를 받지 못했어요.')}</Alert>}
+          {ai.isError && <Alert>{errorMessage(ai.error, '설명을 불러오지 못했어요.')}</Alert>}
           <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
             {shownRoles.map((r, i) => (
               <li key={i} className="flex items-start gap-3 px-4 py-2.5">
@@ -477,15 +477,15 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
           </Alert>
         )}
         {playId && (
-          <Button variant="danger" full loading={remove.isPending} onClick={async () => { if (await confirm({ title: '이 전술을 지울까요?', body: '자리 배치와 댓글도 함께 지워지고 되돌릴 수 없어요.', confirmLabel: '지우기', danger: true })) remove.mutate() }}>
-            전술 지우기
+          <Button variant="danger" full loading={remove.isPending} onClick={async () => { if (await confirm({ title: '이 전술을 삭제할까요?', body: '자리 배치와 댓글도 함께 삭제되고 되돌릴 수 없어요.', confirmLabel: '삭제', danger: true })) remove.mutate() }}>
+            전술 삭제
           </Button>
         )}
       </Content>
       <BottomAction>
         {(!name.trim() || !playable) && <p className="mb-2 px-1 text-xs text-muted" role="status">{!name.trim() ? '전술 이름을 적으면 저장할 수 있어요.' : '움직임을 끝까지 그리면 저장할 수 있어요.'}</p>}
         <Button full loading={save.isPending} disabled={!name.trim() || !playable} onClick={() => save.mutate()}>
-          {playId ? '고친 내용 저장' : '전술 저장'}
+          {playId ? '수정 내용 저장' : '전술 저장'}
         </Button>
       </BottomAction>
     </Screen>

@@ -67,7 +67,7 @@ TRIO_OPTS = _opts(
 SURVEY_V1: list[dict[str, Any]] = [
     # ── 섹션 A 기본 ──
     {"section": "A", "code": "A1", "answer_type": "STEPPER", "question_text": "키가 몇 cm인가요?",
-     "help_text": "골밑 적성 계산에만 쓰이고 다른 팀원에게 보이지 않아요.", "options": []},
+     "help_text": "골밑 능력 계산에만 쓰이고 다른 팀원에게 보이지 않아요.", "options": []},
     {"section": "A", "code": "A2", "answer_type": "ANCHOR_4", "prior_weight": 0.10,
      "question_text": "농구를 해온 기간은 얼마나 되나요?",
      "options": _opts(("LT_1Y", "1년 미만"), ("Y1_3", "1~3년"), ("Y3_7", "3~7년"), ("GT_7Y", "7년 이상"))},

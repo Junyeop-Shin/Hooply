@@ -25,7 +25,7 @@ export const TIPS: Record<TipId, { title: string; lines: string[]; help: string 
   vote: {
     title: '다음에 같이 뛰고 싶은 사람을 뽑아요',
     lines: [
-      '우리 팀 · 상대 팀에서 최대 2명씩 골라요. 아무도 안 골라도 돼요. 한 번 내면 고칠 수 없어요.',
+      '우리 팀 · 상대 팀에서 최대 2명씩 골라요. 아무도 안 골라도 돼요. 한 번 제출하면 수정할 수 없어요.',
       '서로 뽑은 사이는 다음에 팀을 나눌 때 반영하고, 누가 누구를 뽑았는지는 보이지 않아요.',
     ],
     help: 'vote',
@@ -41,9 +41,9 @@ export const TIPS: Record<TipId, { title: string; lines: string[]; help: string 
   records: {
     title: '기록 탭에서 볼 수 있는 것',
     lines: [
-      '내 추세: 활동일마다 뛴 쿼터의 평균 점수 차예요.',
+      '내 추세: 경기마다 뛴 쿼터의 평균 점수 차예요.',
       '이달의 점수 차 순위: 그 달 많이 뛴 사람들의 평균 점수 차 순위예요. 실력이 아니라 그 달의 결과예요.',
-      '배지: 함께한 행동으로 얻어요. 칸을 누르면 다음 단계까지 남은 양이 보여요.',
+      '배지: 활동하면 얻어요. 배지를 누르면 다음 단계까지 남은 횟수가 보여요.',
     ],
     help: 'records-tab',
   },
@@ -51,7 +51,7 @@ export const TIPS: Record<TipId, { title: string; lines: string[]; help: string 
     title: '전술 탭에서 할 수 있는 것',
     lines: [
       '전술을 누르면 전술판에서 단계별로 재생돼요. 점선 동그라미는 그 전술이 가정한 상대 수비예요.',
-      '"새 전술 만들기"로 우리 팀 전술을 직접 그릴 수 있어요. 역할은 움직임을 보고 앱이 붙여요.',
+      '"새 전술 만들기"로 우리 팀 전술을 직접 그릴 수 있어요. 역할은 움직임을 보고 앱이 정해요.',
       '매니저가 별표한 전술은 맨 위에 모여요. 팀 배정을 확정하면 일정 화면에서 그날 팀에 맞는 전술을 추천해요.',
     ],
     help: 'tactics',
@@ -60,8 +60,8 @@ export const TIPS: Record<TipId, { title: string; lines: string[]; help: string 
 
 /** 체크리스트 단계를 눌러 들어간 화면에서 밝게 보여 줄 칸의 말풍선. 칸은 data-tutorial="<단계 키>" 로 표시한다 */
 export const SPOTLIGHT: Record<string, { title: string; text: string }> = {
-  JOIN_TEAM: { title: '팀 코드 넣기', text: "매니저에게 받은 8자리 코드를 넣고 '가입하기'를 눌러요." },
-  CREATE_TEAM: { title: '팀 이름만 있으면 돼요', text: "팀 이름을 넣고 '팀 코드 발급받기'를 눌러요. 소개와 홈 코트는 나중에 넣어도 돼요." },
+  JOIN_TEAM: { title: '팀 코드 입력', text: "매니저에게 받은 8자리 코드를 입력하고 '가입하기'를 눌러요." },
+  CREATE_TEAM: { title: '팀 이름만 있으면 돼요', text: "팀 이름을 입력하고 '팀 코드 발급받기'를 눌러요. 소개와 홈 코트는 나중에 입력해도 돼요." },
   INVITE: { title: '이 코드로 팀원을 모아요', text: "'카카오톡 공유'를 누르면 초대 메시지를 만들어요. 5명이 모이고 관리자가 승인하면 일정을 만들 수 있어요." },
   FIRST_EVENT: { title: '날짜만 있으면 돼요', text: "날짜를 고르고 '등록하고 응답 받기'를 누르면 팀원들에게 참석 응답을 받아요." },
   FIRST_RSVP: { title: '참석하시나요?', text: '참석 또는 불참을 눌러 주세요. 마감 전까지는 바꿀 수 있어요.' },

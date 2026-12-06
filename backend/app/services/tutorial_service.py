@@ -81,7 +81,7 @@ def view(db: Session, user: User) -> TutorialView:
     if user.tutorial_path == TutorialPath.PLAYER:
         steps = [
             TutorialStep(key="JOIN_TEAM", title="팀 코드로 가입", status="DONE" if players else "TODO",
-                         hint="매니저에게 받은 8자리 팀 코드를 넣어요. 코드가 없다면 매니저에게 받아 주세요.", link="/teams/join", action="코드 넣기"),
+                         hint="매니저에게 받은 8자리 팀 코드를 입력해요. 코드가 없다면 매니저에게 받아 주세요.", link="/teams/join", action="코드 입력"),
             survey,
             _self_rank_step(players),
             _rsvp_step(db, players),

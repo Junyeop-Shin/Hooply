@@ -184,7 +184,7 @@ export function AssignPage() {
       <Content>
         <FirstTimeTip id="assign" />
         {msg && <Alert kind="info">{msg}</Alert>}
-        {locked && <Alert kind="warn">경기 기록이 있는 일정은 팀을 다시 배정할 수 없어요. 경기 기록을 먼저 지워 주세요.</Alert>}
+        {locked && <Alert kind="warn">경기 기록이 있는 일정은 팀을 다시 배정할 수 없어요. 경기 기록을 먼저 삭제해 주세요.</Alert>}
         {ev.data.rsvp_open && (
           <Card className="flex items-center justify-between">
             <div>
@@ -237,10 +237,10 @@ export function AssignPage() {
                         : <>게스트 <b>{s.guest.display_name}</b>님을 <b>{s.target.display_name}</b>님과 같은 팀으로 묶을까요?</>}
                     </p>
                     {off ? (
-                      <button className="-my-2 min-h-11 px-2 text-xs font-semibold text-brand-ink" onClick={() => setDismissed((d) => d.filter((x) => x !== s.guest.id))}>무시 취소</button>
+                      <button className="-my-2 min-h-11 px-2 text-xs font-semibold text-brand-ink" onClick={() => setDismissed((d) => d.filter((x) => x !== s.guest.id))}>다시 보기</button>
                     ) : (
                       <>
-                        <Button className="px-3 text-xs" onClick={() => addLock([s.guest.id, s.target.id])}>승인</Button>
+                        <Button variant="secondary" className="px-3 text-xs" onClick={() => addLock([s.guest.id, s.target.id])}>승인</Button>
                         <button className="-my-2 -mr-2 min-h-11 min-w-11 px-2 text-xs text-muted" onClick={() => setDismissed((d) => [...d, s.guest.id])}>무시</button>
                       </>
                     )}
@@ -258,9 +258,9 @@ export function AssignPage() {
               {hasConstraints && (
                 <button
                   className="min-h-11 px-1.5 text-xs font-semibold text-danger-ink"
-                  onClick={async () => { if (await confirm({ title: '조건을 모두 지울까요?', body: '묶기 · 갈라놓기 · 미리 배치가 모두 지워져요.', confirmLabel: '모두 지우기', danger: true })) { setLocks([]); setSeps([]); setPins({}); setSelected([]) } }}
+                  onClick={async () => { if (await confirm({ title: '조건을 초기화할까요?', body: '묶기 · 갈라놓기 · 미리 배치가 모두 사라져요.', confirmLabel: '초기화', danger: true })) { setLocks([]); setSeps([]); setPins({}); setSelected([]) } }}
                 >
-                  조건 모두 지우기
+                  조건 초기화
                 </button>
               )}
             </span>
@@ -284,9 +284,9 @@ export function AssignPage() {
                   >
                     <GradeDot grade={p.skill_grade} small />
                     <span className="min-w-0 flex-1 truncate text-left">{p.display_name}</span>
-                    {li >= 0 ? <span className="shrink-0 text-[10px] font-bold text-muted">묶{li + 1}</span>
-                      : si >= 0 ? <span className="shrink-0 text-[10px] font-bold text-danger-ink">갈{si + 1}</span>
-                      : <span className="shrink-0 text-[10px] text-faint">{p.kind === 'GUEST' ? 'G' : p.primary_position ?? '?'}</span>}
+                    {li >= 0 ? <span className="shrink-0 text-[11px] font-bold text-muted">묶{li + 1}</span>
+                      : si >= 0 ? <span className="shrink-0 text-[11px] font-bold text-danger-ink">갈{si + 1}</span>
+                      : <span className="shrink-0 text-[11px] text-faint">{p.kind === 'GUEST' ? 'G' : p.primary_position ?? '?'}</span>}
                     {a.team_lock_request_player_id && li < 0 && <span className="absolute -right-1 -top-1.5 rounded-full bg-brand px-1.5 text-[9px] text-on-brand">제안</span>}
                   </button>
                 )
@@ -502,12 +502,12 @@ export function RunResultPage() {
               </>
             )}
             {pickedSep && <p className="px-1 text-center text-xs text-muted">갈라놓은 사람은 한 명만 옮길 수 없어요. 두 사람의 팀을 통째로 맞바꿀 수만 있어요.</p>}
-            {!pickedSep && picked.some(([, ids]) => ids.some((x) => marks.locked.has(x))) && <p className="px-1 text-center text-xs text-muted">묶은 사람들은 함께 골라지고 함께 움직여요.</p>}
+            {!pickedSep && picked.some(([, ids]) => ids.some((x) => marks.locked.has(x))) && <p className="px-1 text-center text-xs text-muted">묶은 사람들은 함께 선택되고 함께 옮겨져요.</p>}
           </div>
         ) : cand.is_adopted ? (
           <Button full variant="secondary" onClick={() => finish(`/events/${r.event_id}`, backDepth)}>확정된 결과 보기</Button>
         ) : (
-          <Button full loading={adopt.isPending} onClick={async () => { if (await confirm({ title: `[${STRATEGY_LABEL[cand.strategy]}] 배정안으로 확정할까요?`, body: `참석자에게 보여요.${adoptedAny ? ' 먼저 확정한 배정은 풀려요.' : ''}`, confirmLabel: '확정' })) adopt.mutate(cand.id) }}>
+          <Button full loading={adopt.isPending} onClick={async () => { if (await confirm({ title: `[${STRATEGY_LABEL[cand.strategy]}] 배정안으로 확정할까요?`, body: `참석자에게 보여요.${adoptedAny ? ' 먼저 확정한 배정은 취소돼요.' : ''}`, confirmLabel: '확정' })) adopt.mutate(cand.id) }}>
             이 배정안으로 확정
           </Button>
         )}

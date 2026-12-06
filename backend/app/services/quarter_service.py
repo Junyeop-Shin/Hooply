@@ -96,8 +96,8 @@ def _validate_lineups(db: Session, event: Event, lineups: list[LineupIn], labels
     merged = [pid for pid, p in players.items() if p.merged_into_player_id is not None]
     if merged:
         raise errors.PlayerNotInTeam(
-            "기록을 이미 팀원에게 이어 준 게스트예요. 팀원 이름으로 넣어 주세요.",
-            details=[ErrorDetail(field="lineups", reason=f"이어 준 게스트 {len(merged)}명이 들어 있어요.")],
+            "기록을 이미 팀원과 합친 게스트예요. 팀원 이름으로 추가해 주세요.",
+            details=[ErrorDetail(field="lineups", reason=f"기록을 합친 게스트 {len(merged)}명이 들어 있어요.")],
         )
 
 

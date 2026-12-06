@@ -89,15 +89,15 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
   }
   const transfer = useMutation({
     mutationFn: (pid: number) => teamsApi.transferOwner(id, pid),
-    onSuccess: () => { toast('팀장을 넘겼어요. 나는 매니저로 남아요.'); setOpen(null); refresh() },
+    onSuccess: () => { toast('팀장을 넘겼어요. 본인은 매니저로 남아요.'); setOpen(null); refresh() },
     onError: (e) => toast(errMsg(e, '팀장을 넘기지 못했어요.'), 'error'),
   })
   // 실수로 제외한 사람을 한 명씩 푼다 — 코드 재발급은 모두를 풀고 초대 링크까지 바꾼다 (docs/09 3-7)
   const removed = useQuery({ queryKey: ['team', id, 'removed'], queryFn: () => teamsApi.removedPlayers(id) })
   const unremove = useMutation({
     mutationFn: (pid: number) => teamsApi.unremove(id, pid),
-    onSuccess: (p) => { toast(`${p.display_name}님의 제외를 풀었어요. 지금 팀 코드로 다시 들어올 수 있어요.`); refresh() },
-    onError: (e) => toast(errMsg(e, '제외를 풀지 못했어요.'), 'error'),
+    onSuccess: (p) => { toast(`${p.display_name}님의 제외를 해제했어요. 지금 팀 코드로 다시 들어올 수 있어요.`); refresh() },
+    onError: (e) => toast(errMsg(e, '제외를 해제하지 못했어요.'), 'error'),
   })
   const [posFor, setPosFor] = useState<PlayerCard | null>(null)  // 포지션을 고치는 회원
   const [posOrder, setPosOrder] = useState<Position[]>([])
@@ -122,7 +122,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
   const regen = useMutation({
     mutationFn: () => teamsApi.regenerateCode(id),
     onSuccess: (r) => { toast(`새 팀 코드는 ${r.team_code}예요. 팀원에게 다시 보내 주세요.`); refresh() },
-    onError: (e) => toast(errMsg(e, '새 코드를 받지 못했어요.'), 'error'),
+    onError: (e) => toast(errMsg(e, '코드를 재발급하지 못했어요.'), 'error'),
   })
 
   type SortKey = 'position' | 'skill' | 'attendance'
@@ -181,7 +181,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
                 const ownerRow = p.user_id === t.owner.id
                 const managers = members.filter((m) => m.role === 'MANAGER')
                 // 팀장은 아무도 제외할 수 없고, 매니저는 팀장만 제외할 수 있다 (서버도 403 으로 막는다)
-                const removeBlock = isMe ? '나는 제외할 수 없어요' : ownerRow ? '팀장은 제외할 수 없어요' : p.role === 'MANAGER' && !isOwner ? '매니저는 팀장만 제외할 수 있어요' : null
+                const removeBlock = isMe ? '본인은 제외할 수 없어요' : ownerRow ? '팀장은 제외할 수 없어요' : p.role === 'MANAGER' && !isOwner ? '매니저는 팀장만 제외할 수 있어요' : null
                 return (
                   <div key={p.id}>
                     <PlayerRow
@@ -206,18 +206,18 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
                         <button
                           className="min-h-11 rounded-xl bg-surface px-1 text-xs font-semibold text-danger-ink shadow-sm active:bg-danger-soft disabled:text-faint disabled:opacity-60"
                           disabled={!!removeBlock || remove.isPending}
-                          onClick={async () => { if (await confirm({ title: `${p.display_name}님을 팀에서 제외할까요?`, body: '경기 기록은 남아요. 지금 팀 코드로는 다시 들어올 수 없어요. 실수였다면 아래 "제외한 사람"에서 풀 수 있어요.', confirmLabel: '제외하기', danger: true })) remove.mutate(p.id) }}
+                          onClick={async () => { if (await confirm({ title: `${p.display_name}님을 팀에서 제외할까요?`, body: '경기 기록은 남아요. 지금 팀 코드로는 다시 들어올 수 없어요. 실수였다면 아래 "제외한 사람"에서 해제할 수 있어요.', confirmLabel: '제외하기', danger: true })) remove.mutate(p.id) }}
                         >
                           팀에서 제외
                         </button>
                         {removeBlock && <p className="col-span-3 text-right text-xs text-muted">{removeBlock}</p>}
                         <button className="col-span-3 min-h-11 rounded-xl bg-surface text-xs font-semibold text-ink shadow-sm active:bg-sunken" onClick={() => { setPosOrder(p.playable_positions); setPosFor(p) }}>
-                          포지션 고치기{p.playable_positions.length === 0 ? ' (아직 없음)' : ''}
+                          포지션 수정{p.playable_positions.length === 0 ? ' (아직 없음)' : ''}
                         </button>
                         {isOwner && !isMe && (
                           <button
                             className="col-span-3 min-h-11 rounded-xl bg-surface text-xs font-semibold text-ink shadow-sm active:bg-sunken disabled:opacity-50" disabled={transfer.isPending}
-                            onClick={async () => { if (await confirm({ title: `${p.display_name}님에게 팀장을 넘길까요?`, body: `${p.display_name}님이 팀장이 되어 매니저를 지정 · 해제할 수 있어요. 나는 매니저로 남아요. 되돌리려면 ${p.display_name}님이 다시 넘겨 줘야 해요.`, confirmLabel: '팀장 넘기기' })) transfer.mutate(p.id) }}
+                            onClick={async () => { if (await confirm({ title: `${p.display_name}님에게 팀장을 넘길까요?`, body: `${p.display_name}님이 팀장이 되어 매니저를 지정 · 해제할 수 있어요. 본인은 매니저로 남아요. 되돌리려면 ${p.display_name}님이 다시 넘겨 줘야 해요.`, confirmLabel: '팀장 넘기기' })) transfer.mutate(p.id) }}
                           >
                             팀장 넘기기
                           </button>
@@ -232,7 +232,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
         </section>
 
         {posFor && (
-          <Sheet label={`${posFor.display_name} 포지션 고치기`} title={`${posFor.display_name}님의 포지션`} onClose={() => setPosFor(null)} tall={false}>
+          <Sheet label={`${posFor.display_name} 포지션 수정`} title={`${posFor.display_name}님의 포지션`} onClose={() => setPosFor(null)} tall={false}>
             <div className="space-y-3">
               <p className="text-sm text-muted">할 수 있는 포지션을 <b>선호하는 순서대로</b> 눌러 주세요. 이 팀에만 적용되고, 본인이 프로필에서 고치면 그 값으로 바뀌어요.</p>
               <PositionPicker value={posOrder} onChange={setPosOrder} />
@@ -246,13 +246,13 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
         {(removed.data?.items.length ?? 0) > 0 && (
           <section>
             <SectionTitle>제외한 사람 {removed.data!.items.length}</SectionTitle>
-            <p className="mb-2 px-1 text-xs text-muted">지금 팀 코드로 다시 들어올 수 없는 사람이에요. 풀면 지금 코드로 돌아올 수 있어요(팀원으로 바로 넣지는 않아요).</p>
+            <p className="mb-2 px-1 text-xs text-muted">지금 팀 코드로 다시 들어올 수 없는 사람이에요. 해제하면 지금 코드로 다시 가입할 수 있어요(팀원으로 바로 추가하지는 않아요).</p>
             <div className="space-y-2">
               {removed.data!.items.map((p) => (
                 <Card key={p.id} className="flex items-center gap-3 py-3">
                   <Avatar name={p.display_name} src={p.profile_image_url} size="sm" />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{p.display_name}</span>
-                  <Button variant="ghost" className="shrink-0 text-sm" disabled={unremove.isPending} loading={unremove.isPending && unremove.variables === p.id} onClick={() => unremove.mutate(p.id)}>제외 풀기</Button>
+                  <Button variant="ghost" className="shrink-0 text-sm" disabled={unremove.isPending} loading={unremove.isPending && unremove.variables === p.id} onClick={() => unremove.mutate(p.id)}>제외 해제</Button>
                 </Card>
               ))}
             </div>
@@ -280,7 +280,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
               <p className="truncate text-base font-bold text-ink">{t.name}</p>
               <p className="truncate text-xs text-muted">{t.description || '팀 소개가 없어요'}{t.home_court ? ` · ${t.home_court}` : ''}</p>
             </div>
-            <Button variant="ghost" className="text-sm" onClick={() => { setTf({ name: t.name, description: t.description ?? '', home_court: t.home_court ?? '' }); saveTeam.reset(); setEditTeam(true) }}>고치기</Button>
+            <Button variant="ghost" className="text-sm" onClick={() => { setTf({ name: t.name, description: t.description ?? '', home_court: t.home_court ?? '' }); saveTeam.reset(); setEditTeam(true) }}>수정하기</Button>
           </Card>
         )}
         <Card className="flex items-center justify-between">
@@ -290,9 +290,9 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
           </div>
           <Button
             variant="ghost" className="shrink-0 text-sm" loading={regen.isPending}
-            onClick={async () => { if (await confirm({ title: '팀 코드를 새로 받을까요?', body: '지금 코드와 이미 보낸 초대 링크는 못 쓰게 돼요. 제외했던 사람도 새 코드를 받으면 다시 들어올 수 있어요.', confirmLabel: '새 코드 받기' })) regen.mutate() }}
+            onClick={async () => { if (await confirm({ title: '팀 코드를 재발급할까요?', body: '지금 코드와 이미 보낸 초대 링크는 못 쓰게 돼요. 제외했던 사람도 새 코드로는 다시 들어올 수 있어요.', confirmLabel: '재발급' })) regen.mutate() }}
           >
-            새 코드 받기
+            코드 재발급
           </Button>
         </Card>
         <Card className="flex items-center gap-3">
@@ -300,17 +300,14 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
             <p className="text-sm font-semibold text-ink">팀원 초대하기</p>
             <p className="text-xs text-muted">링크를 받은 사람은 코드 입력 없이 바로 가입해요.</p>
           </div>
-          <button
-            className="min-h-11 shrink-0 whitespace-nowrap rounded-xl bg-[#FEE500] px-3 text-sm font-semibold text-[#191919] active:brightness-95"
-            onClick={() => shareInvite(t.name, t.team_code)}
-          >
+          <Button variant="secondary" className="shrink-0 whitespace-nowrap px-3 text-sm" onClick={() => shareInvite(t.name, t.team_code)}>
             카카오톡 초대
-          </button>
+          </Button>
         </Card>
         <Card className="flex items-center justify-between">
           <div>
             <p className="text-xs text-muted">실력 정렬</p>
-            <p className="text-sm font-semibold text-ink">팀원 순서를 매기면 처음 실력에 반영돼요</p>
+            <p className="text-sm font-semibold text-ink">팀원 순서를 매기면 초기 실력에 반영돼요</p>
           </div>
           <Button variant="ghost" className="shrink-0 whitespace-nowrap text-sm" onClick={() => nav(`/teams/${id}/ranking`)}>정렬하기</Button>
         </Card>

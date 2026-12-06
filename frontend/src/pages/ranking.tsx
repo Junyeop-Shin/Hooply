@@ -108,8 +108,8 @@ export function RankingPage() {
         {order && (
           <p className="sticky top-14 z-[5] -mx-1 rounded-xl bg-canvas/95 px-2 py-1.5 text-xs text-muted" aria-live="polite">
             {picked !== null
-              ? <><b className="text-brand-ink">{order[picked].display_name}</b>님을 집었어요. 놓을 자리의 카드를 눌러 주세요. 다시 누르면 내려놓아요.</>
-              : '카드를 누르면 집어요. 그다음 놓을 자리를 누르면 옮겨져요.'}
+              ? <><b className="text-brand-ink">{order[picked].display_name}</b>님을 선택했어요. 옮길 위치의 카드를 눌러 주세요. 다시 누르면 선택이 풀려요.</>
+              : '카드를 눌러 선택한 뒤, 옮길 위치의 카드를 누르면 옮겨져요.'}
           </p>
         )}
         {!order && players.isError ? <LoadError message={errorMessage(players.error, '팀원을 불러오지 못했어요.')} onRetry={() => players.refetch()} retrying={players.isFetching} /> : !order ? <Spinner page /> : (
@@ -132,7 +132,7 @@ export function RankingPage() {
                   onDragEnd={() => setDrag(null)}
                   className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-brand"
                 >
-                  <span className="w-6 text-center text-sm font-black text-brand-ink">{i + 1}</span>
+                  <span className="w-6 text-center font-display text-lg font-bold leading-none text-ink">{i + 1}</span>
                   <Avatar name={p.display_name} src={p.profile_image_url} size="sm" />
                   <span className="truncate font-semibold text-ink">{p.display_name}</span>
                   {p.kind === 'GUEST' && <Badge>게스트</Badge>}
