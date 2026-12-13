@@ -15,6 +15,8 @@ export type EventStatus = 'OPEN' | 'CLOSED' | 'DONE' | 'CANCELED'
 /** 팀 가입 후 묻는 "이 동호회에서 내 실력 위치" (구 설문 E3) */
 export type SelfRankLevel = 'TOP10' | 'TOP30' | 'MID' | 'BOT30' | 'BOT10'
 export const SELF_RANK_LABEL: Record<SelfRankLevel, string> = { TOP10: '상위 10%', TOP30: '상위 30%', MID: '중간', BOT30: '하위 30%', BOT10: '하위 10%' }
+/** 매니저 실력 정렬의 다섯 칸 — tier 1(A, 가장 잘함) ~ 5(E) (S-19) */
+export const TIER_LABELS = ['A', 'B', 'C', 'D', 'E'] as const
 
 /** 7.4절 공통 오류 본문 */
 export interface ErrorResponse {
@@ -342,7 +344,7 @@ export interface RankingView {
   ranked_at: string
   ranked_by: number
   is_active: boolean
-  entries: { rank_no: number; player: PlayerCard }[]
+  entries: { rank_no: number; tier: number; player: PlayerCard }[]  // tier 1(상) ~ 5(하)
 }
 
 // --- 팀 배정 (F5 · F15) ---
@@ -586,7 +588,7 @@ export interface PlayerStats {
   skill_axes: Record<string, string | null>
   /** 축별 팀 내 상대 위치. level 이 null 이면 비교 인원 부족 */
   skill_axes_rank: Record<string, { level: 'HIGH' | 'MID' | 'LOW' | null; percentile: number | null; sample: number }>
-  manager_rank: { rank_no: number; total: number; ranked_at: string } | null
+  manager_rank: { rank_no: number; tier: number; total: number; ranked_at: string } | null
   play_again_received: number | null
   play_again_mutual: number | null
   history: RatingChange[]

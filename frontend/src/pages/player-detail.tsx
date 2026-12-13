@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { peerApi } from '../api/peer'
 import { errorMessage } from '../api/client'
+import { TIER_LABELS } from '../api/types'
 import { Avatar, Badge, Card, GradeDot, LoadError, SectionTitle, Spinner } from '../components/ui'
 import { MarginTrend, Paged, QuarterList } from '../components/stats'
 import { Content, Screen, TopBar } from '../components/layout'
@@ -74,10 +75,10 @@ export function PlayerDetailPage() {
             </Card>
             <Card className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-ink">매니저가 매긴 순서</p>
-                <p className="text-xs text-muted">{s.manager_rank ? `${s.manager_rank.total}명 중 ${s.manager_rank.rank_no}번째 · 설문과 반반으로 섞어 시작 점수를 정해요` : '아직 순서에 들어가지 않았어요 (설문만 반영)'}</p>
+                <p className="text-sm font-semibold text-ink">매니저가 나눈 칸</p>
+                <p className="text-xs text-muted">{s.manager_rank ? `${s.manager_rank.total}명을 다섯 칸에 나눈 중 ${TIER_LABELS[s.manager_rank.tier - 1]} 칸 (A가 가장 잘함) · 설문과 반반으로 섞어 시작 점수를 정해요` : '아직 칸에 들어가지 않았어요 (설문만 반영)'}</p>
               </div>
-              {s.manager_rank && <span className="font-display text-lg font-bold text-ink">{s.manager_rank.rank_no}<span className="text-xs font-normal text-faint">/{s.manager_rank.total}</span></span>}
+              {s.manager_rank && <span className="shrink-0 text-lg font-bold text-ink">{TIER_LABELS[s.manager_rank.tier - 1]}</span>}
             </Card>
             <Card className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">

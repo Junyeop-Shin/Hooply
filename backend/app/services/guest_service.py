@@ -319,10 +319,12 @@ def merge(db: Session, guest: Player, into_player_id: int) -> Player:
         )
     )
     db.flush()
-    from app.services import (
-        rating_service,  # 병합 즉시 게스트의 쿼터가 회원 기록으로 합산되도록 재계산
+    from app.services import (  # 병합 즉시 게스트의 쿼터 · 정렬 자리가 회원 것으로 합산되도록 재계산
+        rating_service,
+        survey_service,
     )
 
+    survey_service.recompute_team_priors(db, guest.team_id)  # 정렬 자리가 회원 ↔ 게스트로 옮겨 간다
     rating_service.recompute_team(db, guest.team_id)
     db.commit()
     return target
@@ -339,8 +341,9 @@ def unmerge(db: Session, guest: Player) -> Player:
     if member is not None and member.user_id is not None:
         _mark_not_same(db, guest, member.user_id)
     db.flush()
-    from app.services import rating_service
+    from app.services import rating_service, survey_service
 
+    survey_service.recompute_team_priors(db, guest.team_id)  # 정렬 자리가 회원 ↔ 게스트로 옮겨 간다
     rating_service.recompute_team(db, guest.team_id)
     db.commit()
     return guest

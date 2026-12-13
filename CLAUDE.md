@@ -83,7 +83,7 @@ Table of Contents
 | F11 | 개인 대시보드 · 기록 탭 | 참석 · 출전 · 쿼터별 마진, 경기별 추세, 이달의 점수 차 순위(월간 코트 마진), 행동 배지, 팀 리더보드 | P4 |
 | F12 | 관리자 콘솔 | SQLAdmin: 팀 승인/거절, 원시 데이터 열람, 지표 보정(이력 · 감사 로그) | — |
 | F13 | 게스트 참가자 | 팀원 누구나 이름 · 등급 · 키 · 포지션으로 회차 참석 등록, 동명이인 확인, 재방문 재사용, 회원 병합 · 본인 확인 병합 | P5 |
-| F14 | 매니저 실력 정렬 | 드래그 순위를 사전값에 0.5 가중으로 결합 (초기 5~7개월 배정 품질의 핵심, 9.3절) | P5 |
+| F14 | 매니저 실력 정렬 | 팀원을 5칸(A~E)에 나눠 사전값에 0.5 가중으로 결합 (초기 5~7개월 배정 품질의 핵심, 9.3절) | P5 |
 | F15 | 배정 제약 (회차별) | 같은 팀 묶기 · 갈라놓기. 다음 회차 자동 해제, 직전 회차 불러오기 | P8 |
 | F16 | 팀 미리 배치 | 팀 칸에 직접 배치하고 나머지를 알고리즘이 채움 | P8 |
 | ~~F17~~ | ~~로테이션 자동 제안~~ | **범위에서 제외** — 기록을 경기 후에 입력하고 쉬는 순서는 현장에서 정하므로 쓸 곳이 없었다 | — |
@@ -250,7 +250,7 @@ Table of Contents
 | FR-12 | 동명이인 게스트는 기존 레코드 재사용 여부를 확인한다 | SYSTEM | F13 | S-11 | 200 `similar[]` 응답 |
 | FR-13 | 게스트가 가입하면 기록을 병합·되돌릴 수 있다. 이름이 달라도 매니저가 이어 줄 수 있고, 이름만 같은 다른 사람은 "다른 사람" 으로 숨긴다 | MANAGER | F13 | S-08 | `POST /players/{id}:merge`, `:unmerge`, `GET /teams/{id}/guests/merged`, `POST …/merge-candidates:dismiss` |
 | FR-13a | 같은 이름의 게스트 기록이 있으면 가입한 본인이 직접 확인해 가져오거나 거절할 수 있다 | PLAYER | F13 | S-04, S-07 | `GET /me/guest-claims`, `POST /players/{id}:claim` |
-| FR-14 | 매니저가 팀원 순위를 매기면 사전 실력값에 반영된다. 지난 정렬 뒤에 들어온 사람은 "아직 순서 없음" 에 따로 두고 넣은 사람만 저장하며, 지난 순서를 불러와 다시 저장할 수 있다 | MANAGER | F14 | S-19 | `POST /teams/{id}/rankings`, `GET /teams/{id}/rankings` |
+| FR-14 | 매니저가 팀원을 A(가장 잘함) ~ E 다섯 칸에 나누면 사전 실력값에 반영된다(같은 칸은 같은 값, 두 칸 이상에 나눠야 저장). 지난 정렬 뒤에 들어온 사람은 "아직 칸 없음" 에 따로 두고 넣은 사람만 저장하며, 지난 정렬을 불러와 다시 저장할 수 있다 | MANAGER | F14 | S-19 | `POST /teams/{id}/rankings`, `GET /teams/{id}/rankings` |
 | FR-15 | 참석 확정자와 포지션 분포·경고를 한눈에 본다 | MANAGER | F5 | S-11 | `GET /events/{id}/attendances` |
 | FR-16 | 배정을 실행하면 3가지 전략의 후보안을 받는다 | MANAGER | F5 | S-12, S-13 | `POST /events/{id}/assignments` |
 | FR-17 | 회차별로 묶기·갈라놓기·미리 배치를 걸 수 있다 | MANAGER | F15, F16 | S-12 | 같은 API `constraints` |
@@ -416,7 +416,7 @@ S-09 일정 등록 → 카카오톡으로 일정 알리기 → (팀원 참석 �
 
 # 6\. 데이터 모델 (ERD)
 
-PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이그레이션 **0001~0029**. 컬럼 단위 정의는 `docs/03-데이터모델.md` 가 정본이다(모델 메타데이터에서 추출). 이 장은 설계 원칙과 구조를 요약한다.
+PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이그레이션 **0001~0030**. 컬럼 단위 정의는 `docs/03-데이터모델.md` 가 정본이다(모델 메타데이터에서 추출). 이 장은 설계 원칙과 구조를 요약한다.
 
 ## 6\.1 설계 원칙
 
@@ -464,7 +464,7 @@ PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이
 | players → player_profiles | 1:1 | player_id (PK=FK, CASCADE) | 팀 단위 실력 지표 |
 | players → player_positions | 1:N | player_id (CASCADE) | UNIQUE(player_id, position), 최대 5행 |
 | players → skill_rating_history | 1:N | player_id (CASCADE) | 변동 이력 |
-| teams → manager_rankings → entries → players | 1:N → 1:N → N:1 | team_id, ranking_id (CASCADE), player_id | UNIQUE(ranking_id, player_id), (ranking_id, rank_no), 팀당 활성 버전 1개(부분 유니크, 0025) |
+| teams → manager_rankings → entries → players | 1:N → 1:N → N:1 | team_id, ranking_id (CASCADE), player_id | UNIQUE(ranking_id, player_id), 팀당 활성 버전 1개(부분 유니크, 0025). rank_no 는 칸 1~5(0030 부터 — 같은 칸 여러 명) |
 | teams → guest_invite_presets | 1:N | team_id (CASCADE), created_by, last_player_id (SET NULL) | 초대 목록 불러오기 |
 | survey_templates → questions → options | 1:N → 1:N | template_id, question_id | 버전 관리 |
 | users → survey_responses → answers | 1:1 → 1:N | user_id (CASCADE, UNIQUE), response_id (CASCADE) | 1인 1행. 30일 뒤 다시 답하면 같은 행의 답을 덮어쓴다 |
@@ -673,7 +673,7 @@ prior_z = 0.30 × z(팀별 자기 위치 — 구 E3, 팀 가입 후)
 
 설문 정확도 ρ를 올리는 가장 저렴한 방법은 **매니저에게 팀원 순위를 한 번 매기게 하는 것**입니다.
 
-- **UI:** 팀원 카드를 드래그해서 실력 순으로 늘어놓는 화면. 12명 기준 약 2분
+- **UI:** 팀원 카드를 A(가장 잘함) ~ E 다섯 칸에 나눠 담는 화면(↑↓ 로 한 칸씩, 처음엔 지금 등급대로 놓여 있다). v1.0 운영 중 한 줄 순서는 인원이 늘면 매기기 어렵다는 피드백으로 칸으로 바꿨다(0030). 같은 칸은 같은 z 값이고, 예전 한 줄 순서는 10 · 20 · 40 · 20 · 10% 분위수로 칸이 된다
 - **근거:** 사람은 절대 점수화보다 **순서 판단(ordinal judgment)** 에 훨씬 강합니다. 매니저는 이미 머릿속에서 이 순서를 쓰고 있으므로 새로운 인지 부담이 아닙니다
 - **효과 (9.3절 시뮬레이션):** ρ를 0.5 → 0.8로 올리면 팀 균형이 4.16점 차 → 2.67점 차로 **36% 개선**. 이는 20회 모임치 경기 데이터를 모으는 것보다 큰 효과이며, 소요 시간은 2분입니다
 - **결합:** `prior_final_z = 0.5 × prior_survey_z + 0.5 × manager_rank_z` (정렬이 있을 때). 신규 가입자는 설문값만 쓰다가 다음 정렬 때 편입
@@ -1099,7 +1099,7 @@ POST /api/v1/events/{event_id}/assignments
 | 레이어 | 선택 | 선정 이유 · 쓰임 |
 | --- | --- | --- |
 | **Backend** | **FastAPI** (Python 3.12) | ① 알고리즘 코드(NumPy)와 같은 언어 ② **Pydantic 스키마가 곧 OpenAPI 명세** → `docs/04-API명세-openapi.yaml` 을 코드에서 생성 ③ 구조가 명시적 |
-| ORM / 마이그레이션 | SQLAlchemy 2.0 \+ Alembic | ERD 를 코드로, 스키마 이력 0001~0029. 앱이 뜰 때 스키마가 뒤처졌으면 `alembic upgrade head` 를 돌린다(최신이면 버전 한 줄만 읽고 넘어간다. 배포를 되돌려 DB 가 코드보다 앞서 있으면 경고만 남기고 그대로 뜬다). CI 는 `alembic check` 로 모델과 마이그레이션이 어긋나지 않았는지 확인한다 |
+| ORM / 마이그레이션 | SQLAlchemy 2.0 \+ Alembic | ERD 를 코드로, 스키마 이력 0001~0030. 앱이 뜰 때 스키마가 뒤처졌으면 `alembic upgrade head` 를 돌린다(최신이면 버전 한 줄만 읽고 넘어간다. 배포를 되돌려 DB 가 코드보다 앞서 있으면 경고만 남기고 그대로 뜬다). CI 는 `alembic check` 로 모델과 마이그레이션이 어긋나지 않았는지 확인한다 |
 | 검증 | Pydantic v2 | Request/Response 스키마, 비밀번호는 `SecretStr` |
 | **Database** | **PostgreSQL** — 운영 **Neon**(18), 로컬 Docker(16) | JSONB(배정 파라미터 · 전술 본문 · AI 결과), 부분 유니크 인덱스, ENUM 타입 |
 | 인증 | JWT(python\-jose) \+ passlib(bcrypt), 카카오 OAuth | refresh 회전 · 폐기 목록, 토큰 세대(비밀번호 변경 · 재설정 시 다른 기기 로그아웃), 로그인 경로 요청 제한. 운영 환경에서 기본 JWT 키면 서버가 시작을 거부한다 |

@@ -5473,6 +5473,8 @@ components:
       properties:
         rank_no:
           type: integer
+        tier:
+          type: integer
         total:
           type: integer
         ranked_at:
@@ -5481,6 +5483,7 @@ components:
       type: object
       required:
       - rank_no
+      - tier
       - total
       - ranked_at
     RankingCreate:
@@ -5491,6 +5494,14 @@ components:
           type: array
           maxItems: 100
           minItems: 2
+        tiers:
+          items:
+            type: integer
+            maximum: 5.0
+            minimum: 1.0
+          type: array
+          maxItems: 100
+          nullable: true
       type: object
       required:
       - player_ids
@@ -5498,11 +5509,14 @@ components:
       properties:
         rank_no:
           type: integer
+        tier:
+          type: integer
         player:
           $ref: '#/components/schemas/PlayerCard'
       type: object
       required:
       - rank_no
+      - tier
       - player
     RankingView:
       properties:

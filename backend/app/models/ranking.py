@@ -49,9 +49,10 @@ class ManagerRanking(CreatedAtMixin, Base):
 
 
 class ManagerRankingEntry(Base):
-    """정렬 버전 안의 선수 한 명의 순위. (ranking_id, player_id) 와 (ranking_id, rank_no) 가 모두 유일하다.
+    """정렬 버전 안의 선수 한 명의 칸(또는 순위). (ranking_id, player_id) 가 유일하다.
 
-    API 요청 `{player_ids: [상위→하위]}` 의 배열 인덱스+1 이 rank_no 가 된다.
+    5칸 정렬(0030~): rank_no = 칸 1(A) ~ 5(E), 같은 칸에 여러 명. 그 전 버전은 한 줄 순위(1..N, 동점 없음)이고
+    화면에는 ranking_service.tiers_of 가 5칸으로 환산해 보여 준다. 사전값 계산(survey_service._active_ranking_z)은 둘 다 같은 식.
     player_id 는 팀 소속이어야 하며(422 PLAYER_NOT_IN_TEAM), 게스트도 포함할 수 있다.
     """
 
@@ -59,8 +60,6 @@ class ManagerRankingEntry(Base):
     __table_args__ = (
         # 한 버전 안에서 같은 선수가 두 번 나오지 않도록
         UniqueConstraint("ranking_id", "player_id", name="uq_ranking_entries_player"),
-        # 한 버전 안에서 같은 순위가 두 명에게 붙지 않도록 (동점 없음, 완전 서열)
-        UniqueConstraint("ranking_id", "rank_no", name="uq_ranking_entries_rank_no"),
         CheckConstraint("rank_no >= 1", name="ck_ranking_entries_rank_no"),
     )
 
@@ -69,6 +68,6 @@ class ManagerRankingEntry(Base):
         ForeignKey("manager_rankings.id", ondelete="CASCADE"), nullable=False
     )
     player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), nullable=False, index=True)
-    rank_no: Mapped[int] = mapped_column(SmallInteger, nullable=False)  # 1 = 최상위
+    rank_no: Mapped[int] = mapped_column(SmallInteger, nullable=False)  # 1 = 최상위 (5칸 정렬이면 칸 번호)
 
     ranking: Mapped[ManagerRanking] = relationship(back_populates="entries")

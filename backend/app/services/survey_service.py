@@ -475,11 +475,14 @@ def _active_ranking_z(db: Session, team_id: int) -> dict[int, float]:
     )
     if ranking is None or len(ranking.entries) < 2:
         return {}
-    ranks = [e.rank_no for e in ranking.entries]
+    from app.services.ranking_service import effective_entries  # 순환 import 회피
+
+    entries = effective_entries(db, ranking.entries)  # 병합된 게스트의 자리는 그 회원에게
+    ranks = [e.rank_no for e in entries]
     mu, sd = mean(ranks), pstdev(ranks)
     if sd == 0:
         return {}
-    return {e.player_id: (mu - e.rank_no) / sd for e in ranking.entries}  # 1위가 가장 큰 z
+    return {e.player_id: (mu - e.rank_no) / sd for e in entries}  # 1위(1칸)가 가장 큰 z
 
 
 def recompute_team_priors(db: Session, team_id: int) -> int:

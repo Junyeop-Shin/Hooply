@@ -106,7 +106,8 @@ class QuarterRecord(BaseModel):
 
 
 class RankInfo(BaseModel):
-    rank_no: int = Field(description="활성 매니저 정렬에서의 순위 (1 = 최상위)")
+    rank_no: int = Field(description="활성 매니저 정렬에 저장된 값 (5칸 버전이면 칸 번호, 예전 버전이면 순위)")
+    tier: int = Field(description="칸 1(A) ~ 5(E)")
     total: int
     ranked_at: datetime
 

@@ -96,6 +96,60 @@ def test_manager_ranking_versions_and_prior(client, club):
     assert r.status_code == 422 and r.json()["code"] == "PLAYER_NOT_IN_TEAM"
 
 
+# 검증: 5칸 정렬 — 같은 칸은 같은 사전값 기여, 모두 한 칸이면 400, 예전 전체 순서는 분위수로 칸이 된다
+def test_manager_ranking_tiers(client, club):
+    from types import SimpleNamespace
+
+    from app.services.ranking_service import tiers_of
+
+    m, tid, pid = club["manager"], club["team_id"], club["pid"]
+    names = [n for n, *_ in ROSTER]
+    ids = [pid[n] for n in names]
+    r = client.post(f"{API}/teams/{tid}/rankings", json={"player_ids": ids, "tiers": [3] * len(ids)}, headers=m)
+    assert r.status_code == 400  # 모두 한 칸
+    r = client.post(f"{API}/teams/{tid}/rankings", json={"player_ids": ids, "tiers": [1, 2]}, headers=m)
+    assert r.status_code == 400  # 길이 불일치
+
+    tiers = [1, 1] + [3] * (len(ids) - 3) + [5]
+    r = client.post(f"{API}/teams/{tid}/rankings", json={"player_ids": ids, "tiers": tiers}, headers=m)
+    assert r.status_code == 201, r.text
+    assert {e["player"]["id"]: e["tier"] for e in r.json()["entries"]} == dict(zip(ids, tiers, strict=True))
+    stats = client.get(f"{API}/players/{ids[0]}/stats", headers=m).json()
+    assert stats["manager_rank"]["tier"] == 1
+
+    # 예전 전체 순서(10명) → 10·20·40·20·10%
+    old = [SimpleNamespace(player_id=i, rank_no=i) for i in range(1, 11)]
+    assert list(tiers_of(old).values()) == [1, 2, 2, 3, 3, 3, 3, 4, 4, 5]
+
+
+# 검증: 정렬에 든 게스트를 회원에 병합하면 그 자리(칸)를 회원이 이어받고, 되돌리면 게스트에게 돌아간다
+def test_merged_guest_hands_ranking_tier_to_member(client, club):
+    m, tid, pid = club["manager"], club["team_id"], club["pid"]
+    names = [n for n, *_ in ROSTER]
+    newbie = pid[names[-1]]  # 정렬에 넣지 않은 회원 — 게스트로 오다 가입한 사람
+    ev = client.post(f"{API}/teams/{tid}/events", json={"event_date": "2026-09-06"}, headers=m).json()["id"]
+    gid = client.post(f"{API}/events/{ev}/guests", json={"display_name": "게스트시절", "skill_grade": 3}, headers=m).json()["player"]["id"]
+    ids = [gid] + [pid[n] for n in names[:-1]]
+    tiers = [1] + [3] * (len(ids) - 2) + [5]
+    assert client.post(f"{API}/teams/{tid}/rankings", json={"player_ids": ids, "tiers": tiers}, headers=m).status_code == 201
+
+    def stat(p):
+        return client.get(f"{API}/players/{p}/stats", headers=m).json()
+
+    assert stat(newbie)["manager_rank"] is None
+    before = float(stat(newbie)["prior_overall"])
+    assert client.post(f"{API}/players/{gid}:merge", json={"into_player_id": newbie}, headers=m).status_code == 200
+    latest = client.get(f"{API}/teams/{tid}/rankings/latest", headers=m).json()
+    assert {e["player"]["id"]: e["tier"] for e in latest["entries"]}[newbie] == 1
+    assert gid not in {e["player"]["id"] for e in latest["entries"]}
+    assert stat(newbie)["manager_rank"]["tier"] == 1
+    assert float(stat(newbie)["prior_overall"]) > before  # A 칸 → 사전값 상승
+
+    assert client.post(f"{API}/players/{gid}:unmerge", headers=m).status_code == 200
+    latest = client.get(f"{API}/teams/{tid}/rankings/latest", headers=m).json()
+    assert newbie not in {e["player"]["id"] for e in latest["entries"]} and gid in {e["player"]["id"] for e in latest["entries"]}
+
+
 # 검증: 단골 게스트(두 번 이상 온 사람)를 불러와 실력 정렬에 넣으면, 게스트도 정렬 순위가 사전값에 들어간다
 def test_regular_guests_join_ranking(client, club):
     m, tid, pid = club["manager"], club["team_id"], club["pid"]

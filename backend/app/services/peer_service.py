@@ -444,6 +444,7 @@ def player_stats(db: Session, player: Player, *, detailed: bool) -> PlayerStats:
     from app.models import ManagerRanking, ManagerRankingEntry, Quarter, SkillRatingHistory
     from app.models.enums import Side
     from app.schemas.peer import MarginPoint, QuarterRecord, RankInfo, RatingChange
+    from app.services import ranking_service
     from app.services.player_service import grade_of, to_card
 
     prof = player.profile
@@ -524,10 +525,14 @@ def player_stats(db: Session, player: Player, *, detailed: bool) -> PlayerStats:
         .order_by(ManagerRanking.created_at.desc(), ManagerRanking.id.desc()).limit(1)
     )
     if active:
-        entries = db.scalars(select(ManagerRankingEntry).where(ManagerRankingEntry.ranking_id == active.id)).all()
+        rows = db.execute(
+            select(ManagerRankingEntry, Player.merged_into_player_id).join(Player, Player.id == ManagerRankingEntry.player_id)
+            .where(ManagerRankingEntry.ranking_id == active.id)
+        ).all()  # 병합 포인터를 같은 쿼리로 (선수 기록 화면 쿼리 예산)
+        entries = ranking_service.effective_entries(db, [e for e, _ in rows], {e.player_id: t for e, t in rows if t is not None})
         mine = next((e for e in entries if e.player_id == player.id), None)
         if mine:
-            stats.manager_rank = RankInfo(rank_no=mine.rank_no, total=len(entries), ranked_at=active.created_at)
+            stats.manager_rank = RankInfo(rank_no=mine.rank_no, tier=ranking_service.tiers_of(entries)[player.id], total=len(entries), ranked_at=active.created_at)
     stats.play_again_received = received or 0
     stats.play_again_mutual = mutual or 0
     hist = db.scalars(

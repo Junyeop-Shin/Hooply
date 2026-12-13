@@ -12,13 +12,15 @@
 """
 
 from datetime import date, datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.enums import Position, TeamRole
 from app.schemas.common import ORMModel, PlayerCard, UserSummary
 
 MAX_RANKING_PLAYERS = 100  # 정렬 한 번에 올릴 수 있는 인원 (요청 크기 상한)
+RANKING_TIERS = 5  # 정렬 칸 수 — A(가장 잘함) ~ E (게스트 등급 1~5 · 등급 A~E 와 같은 단위)
 
 
 class TeamCreate(BaseModel):
@@ -180,18 +182,33 @@ class MergeRequest(BaseModel):
 class RankingCreate(BaseModel):
     """매니저 실력 정렬 저장 — `POST /teams/{id}/rankings` (MANAGER 전용, S-19, FR-14).
 
-    팀원 카드를 드래그해 만든 순서를 그대로 보낸다. 덮어쓰지 않고 **새 버전**으로 쌓이며
-    이전 버전은 `is_active=false` 가 된다. 순서는 z-score 로 바뀌어 사전 실력값의 50% 를 차지한다
-    (8.5절: `prior_final_z = 0.5 × 설문 + 0.5 × 정렬`). 다른 팀의 id 가 섞이면 422 PLAYER_NOT_IN_TEAM.
+    팀원을 5칸(1 A 가장 잘함 ~ 5 E)에 나눈 결과를 보낸다. 같은 칸 안의 순서는 정하지 않는다 —
+    칸 안에서는 설문이 앞뒤를 가른다. 덮어쓰지 않고 **새 버전**으로 쌓이며 이전 버전은 `is_active=false` 가 된다.
+    칸이 z-score 로 바뀌어 사전 실력값의 50% 를 차지한다 (8.5절: `prior_final_z = 0.5 × 설문 + 0.5 × 정렬`).
+    `tiers` 를 빼면 `player_ids` 순서가 한 줄 순위가 된다(예전 방식 · 데모 데이터). 다른 팀의 id 가 섞이면 422 PLAYER_NOT_IN_TEAM.
     """
 
     player_ids: list[int] = Field(min_length=2, max_length=MAX_RANKING_PLAYERS, description=f"상위 → 하위 순서 (최대 {MAX_RANKING_PLAYERS}명)")
+    tiers: list[Annotated[int, Field(ge=1, le=RANKING_TIERS)]] | None = Field(
+        default=None, max_length=MAX_RANKING_PLAYERS,
+        description="player_ids 와 같은 길이 · 같은 순서의 칸 번호 (1 A 가장 잘함 ~ 5 E). 두 칸 이상에 나뉘어 있어야 한다",
+    )
+
+    @model_validator(mode="after")
+    def _tiers_match(self) -> "RankingCreate":
+        if self.tiers is not None:
+            if len(self.tiers) != len(self.player_ids):
+                raise ValueError("tiers 는 player_ids 와 길이가 같아야 해요")
+            if len(set(self.tiers)) < 2:
+                raise ValueError("두 칸 이상에 나눠 주세요. 모두 한 칸이면 실력 차이를 알 수 없어요")
+        return self
 
 
 class RankingEntryView(BaseModel):
     """정렬 한 줄. `RankingView.entries` 원소."""
 
-    rank_no: int = Field(description="1이 가장 잘하는 사람")
+    rank_no: int = Field(description="저장한 값. 5칸 버전이면 칸 번호, 예전 버전이면 한 줄 순위 (1이 가장 잘하는 사람)")
+    tier: int = Field(description="칸 1(A) ~ 5(E). 예전 한 줄 순위는 등급 분포(10·20·40·20·10%)로 환산")
     player: PlayerCard
 
 
