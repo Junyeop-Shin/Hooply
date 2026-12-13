@@ -50,13 +50,20 @@ export function SquadCard({ squad, picked, onPick, showSkill, highlightId, marks
                 className={`flex w-full items-center gap-1 rounded-lg ${onPick ? 'min-h-11' : ''} ${narrow ? 'px-1 py-0.5 text-xs' : 'gap-1.5 px-1.5 py-1 text-sm'} text-left ${on ? st.picked : me ? st.soft : ''}`}
               >
                 <span className={`${narrow ? 'w-4 text-[9px]' : 'w-6 text-[11px]'} shrink-0 font-bold ${st.sub}`}>{pos ?? '—'}</span>
-                <span className="min-w-0 truncate font-medium">{m.display_name}{me ? ' (나)' : ''}</span>
-                {m.kind === 'GUEST' && <span className={`shrink-0 text-[11px] ${st.sub}`}>G</span>}
-                {squad.manual_override_ids.includes(m.id) && <span role="img" aria-label="직접 옮김" className={chip('bg-warn-soft text-warn-ink')}>↔</span>}
-                {marks?.locked.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag('묶음', '묶')}{marks.locked.get(m.id)}</span>}
-                {marks?.pinned.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag('미리', '미')}</span>}
-                {marks?.sepGroup.has(m.id) && <span className={chip('bg-danger-soft text-danger-ink')}>{tag('갈라', '갈')}</span>}
-                {showSkill && <span className="ml-auto shrink-0"><GradeDot grade={m.skill_grade} small={narrow} /></span>}
+                {/* 이름이 한 줄을 다 쓰고(길면 줄바꿈), 표시는 이름 아래 작은 줄로 — 옆에 두면 이름이 한두 글자로 잘렸다 */}
+                <span className="min-w-0 flex-1">
+                  <span className="block break-all font-medium leading-tight">{m.display_name}{me ? ' (나)' : ''}</span>
+                  {(m.kind === 'GUEST' || squad.manual_override_ids.includes(m.id) || marks?.locked.has(m.id) || marks?.pinned.has(m.id) || marks?.sepGroup.has(m.id)) && (
+                    <span className="mt-0.5 flex flex-wrap gap-0.5">
+                      {m.kind === 'GUEST' && <span className={chip('bg-sunken text-ink-2')}>{tag('게스트', 'G')}</span>}
+                      {squad.manual_override_ids.includes(m.id) && <span role="img" aria-label="직접 옮김" className={chip('bg-warn-soft text-warn-ink')}>↔</span>}
+                      {marks?.locked.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag('묶음', '묶')}{marks.locked.get(m.id)}</span>}
+                      {marks?.pinned.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag('미리', '미')}</span>}
+                      {marks?.sepGroup.has(m.id) && <span className={chip('bg-danger-soft text-danger-ink')}>{tag('갈라', '갈')}</span>}
+                    </span>
+                  )}
+                </span>
+                {showSkill && <span className="shrink-0"><GradeDot grade={m.skill_grade} small={narrow} /></span>}
               </Row>
             </li>
           )
