@@ -195,12 +195,12 @@ def update_player(db: DB, user: CurrentUser, player_id: int, body: PlayerUpdate)
     summary="게스트를 회원 계정에 병합",
 )
 def merge_guest(db: DB, user: CurrentUser, guest_player_id: int, body: MergeRequest):
-    """정식 가입한 회원에게 과거 게스트 기록을 승계시킨다. 물리 병합은 하지 않는다.
+    """정식 가입한 회원에게 과거 게스트 기록을 승계시킨다. 게스트 행은 지우지 않는다.
 
     - **권한:** 해당 팀의 매니저 또는 ADMIN.
-    - **처리:** 게스트 행의 `merged_into_player_id`에 회원 행을 기록하고 `status=LEFT`. 지표 계산은
-      이 포인터를 따라 합산하므로 쿼터·배정·투표 데이터가 보존되고 `:unmerge`로 되돌릴 수 있다.
-      `skill_rating_history(source=MERGE)`를 남긴다.
+    - **처리:** 게스트 행의 `merged_into_player_id`에 회원 행을 기록하고 `status=LEFT`. 지난 참석 · 팀 배정 · 쿼터 출전 ·
+      받은 투표 · 정렬 칸을 회원 행으로 옮기고 옮긴 목록을 `player_merge_moves` 에 남긴다(같은 일정에 둘 다 있으면 한쪽만,
+      0031) — `:unmerge` 가 이 목록대로 돌려준다. `skill_rating_history(source=MERGE)`를 남기고 실력을 다시 계산한다.
     - **오류:** `409 ALREADY_MERGED`, `422 MERGE_KIND_MISMATCH` — 대상이 같은 팀 회원이 아님,
       `403 FORBIDDEN_ROLE`, `404 NOT_FOUND`.
     - **상태:** `구현됨`.
@@ -222,7 +222,8 @@ def unmerge_guest(db: DB, user: CurrentUser, player_id: int):
     """잘못된 병합을 취소해 게스트 레코드를 독립 상태로 되돌린다.
 
     - **권한:** 해당 팀의 매니저 또는 ADMIN.
-    - **처리:** `merged_into_player_id`를 NULL, `status`를 ACTIVE로 되돌리고 실력을 다시 계산한다. 포인터 방식이라 한 번의 갱신.
+    - **처리:** 병합 때 옮긴 기록(`player_merge_moves`)을 게스트에게 돌려주고 지운 행을 다시 넣은 뒤, `merged_into_player_id`를 NULL,
+      `status`를 ACTIVE로 되돌리고 실력을 다시 계산한다. 병합 뒤 회원 이름으로 생긴 기록은 회원에게 남는다.
       되돌린 짝은 "다른 사람" 으로 남겨(`guest_claims` DECLINED) 병합 후보 · 본인 확인에 다시 뜨지 않는다.
     - **오류:** `404 NOT_FOUND` — 병합 상태가 아님. `403 FORBIDDEN_ROLE`.
     - **상태:** `구현됨`.

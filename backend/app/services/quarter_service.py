@@ -73,11 +73,12 @@ def _validate_matchup(db: Session, event: Event, home: int, away: int, names: di
 # ---------------------------------------------------------------------------
 
 
-def _validate_lineups(db: Session, event: Event, lineups: list[LineupIn], labels: dict[Side, str], kept: frozenset[int] = frozenset()) -> None:
+def _validate_lineups(db: Session, event: Event, lineups: list[LineupIn], labels: dict[Side, str], kept: frozenset[int] = frozenset()) -> dict[int, int]:
     """사이드별 정확히 5명, 중복 없음, 새로 넣은 사람은 이 팀의 활동 중인 참가자. 위반은 400 / 422.
 
     `kept` = 이 쿼터에 이미 기록돼 있던 사람. 그 뒤 팀을 떠났거나 회원에게 이어 준 게스트여도 기록은 그대로 두어야
-    하므로 다시 검사하지 않는다 — 검사하면 지난 경기의 점수 하나만 고쳐도 저장이 막힌다."""
+    하므로 다시 검사하지 않는다 — 검사하면 지난 경기의 점수 하나만 고쳐도 저장이 막힌다.
+    돌려주는 값: 회원과 합친 게스트 id → 그 회원 id. 기록은 회원 이름으로 남긴다."""
     for side in (Side.BLACK, Side.WHITE):
         n = sum(1 for lineup in lineups if lineup.side == side)
         if n != 5:
@@ -85,20 +86,30 @@ def _validate_lineups(db: Session, event: Event, lineups: list[LineupIn], labels
     ids = [lineup.player_id for lineup in lineups]
     if len(set(ids)) != len(ids):
         raise errors.ValidationError("같은 사람이 두 번 들어 있어요.")
+    players = {p.id: p for p in db.scalars(select(Player).where(Player.id.in_(ids), Player.team_id == event.team_id)).all()}
+    into = {pid: p.merged_into_player_id for pid, p in players.items() if p.merged_into_player_id is not None}
+    # 게스트 행과 그 게스트를 합친 회원 행이 함께 들어가면 같은 사람이 두 번 세어진다
+    people = [into.get(pid, pid) for pid in ids]
+    if len(set(people)) != len(people):
+        raise errors.ValidationError("같은 사람이 두 번 들어 있어요 — 게스트 기록과 그 기록을 합친 팀원이 함께 골라졌어요.")
     new_ids = [pid for pid in ids if pid not in kept]
     if not new_ids:
-        return
-    players = {p.id: p for p in db.scalars(select(Player).where(Player.id.in_(new_ids), Player.team_id == event.team_id, Player.status == PlayerStatus.ACTIVE)).all()}
-    missing = [pid for pid in new_ids if pid not in players]
+        return into
+    # 합친 게스트 id 도 받는다(열어 둔 화면이 합치기 전 명단일 수 있다) — 회원이 팀에 남아 있으면 회원 이름으로 기록
+    member_ok = {
+        p.id for p in players.values()
+        if p.status == PlayerStatus.ACTIVE and p.merged_into_player_id is None
+    }
+    outside = set(into.values()) - set(players)
+    if outside:
+        member_ok |= set(db.scalars(select(Player.id).where(Player.id.in_(outside), Player.team_id == event.team_id, Player.status == PlayerStatus.ACTIVE)))
+    missing = [
+        pid for pid in new_ids
+        if pid not in players or (players[pid].merged_into_player_id or pid) not in member_ok
+    ]
     if missing:
         raise errors.PlayerNotInTeam(details=[ErrorDetail(field="lineups", reason=f"이 팀에 없는 사람이 {len(missing)}명 있어요.")])
-    # 회원 계정에 병합된 게스트 행은 쓸 수 없다 — 같은 사람이 두 번 세어진다. 회원 행(id)을 대신 넣어야 한다
-    merged = [pid for pid, p in players.items() if p.merged_into_player_id is not None]
-    if merged:
-        raise errors.PlayerNotInTeam(
-            "기록을 이미 팀원과 합친 게스트예요. 팀원 이름으로 추가해 주세요.",
-            details=[ErrorDetail(field="lineups", reason=f"기록을 합친 게스트 {len(merged)}명이 들어 있어요.")],
-        )
+    return into
 
 
 def _apply(
@@ -111,16 +122,21 @@ def _apply(
     q.home_squad_no, q.away_squad_no = home, away
     if lineups is not None and {(x.player_id, x.side, x.position) for x in lineups} != {(x.player_id, x.side, x.position) for x in q.lineups}:
         # 라인업이 그대로면 검사 · 다시 넣기를 건너뛰고 마진만 다시 계산한다 (지난 쿼터 점수만 고치는 흔한 경우)
-        _validate_lineups(db, event, lineups, {Side.BLACK: names[home], Side.WHITE: names[away]}, kept=frozenset(x.player_id for x in q.lineups))
+        into = _validate_lineups(db, event, lineups, {Side.BLACK: names[home], Side.WHITE: names[away]}, kept=frozenset(x.player_id for x in q.lineups))
+        # 그대로 뛴 사람의 행은 남긴다 — 게스트 병합이 옮긴 행 목록(player_merge_moves)이 행 id 로 되돌리기 때문
+        wanted = {into.get(x.player_id, x.player_id): x for x in lineups}
+        kept_rows = []
         for old in list(q.lineups):
-            db.delete(old)
+            x = wanted.pop(old.player_id, None)
+            if x is None:
+                db.delete(old)
+            else:
+                old.side, old.position = x.side, x.position
+                kept_rows.append(old)
         db.flush()
-        q.lineups = [
-            QuarterLineup(
-                player_id=lineup.player_id, side=lineup.side, position=lineup.position,
-                raw_margin=0, normalized_margin=0,
-            )
-            for lineup in lineups
+        q.lineups = kept_rows + [
+            QuarterLineup(player_id=pid, side=x.side, position=x.position, raw_margin=0, normalized_margin=0)
+            for pid, x in wanted.items()
         ]
     # 마진은 스코어·길이가 바뀔 때마다 10명 전원 다시 계산 (6.2절 코트 마진 계산)
     for lineup in q.lineups:

@@ -10,7 +10,7 @@
 미지정이면 클럽 평균(0), confidence 0 — 배정 화면에 `?` 배지가 붙는다.
 
 병합 (6.2절, 13.2절 3항): 게스트가 정식 가입하면 매니저가 게스트 행의 `merged_into_player_id` 에 회원 행을
-적고 status=LEFT. 행을 합치지 않으므로 `unmerge` 로 되돌릴 수 있다. `merge_candidates()` 는 "이름이 같은
+적고 status=LEFT, 지난 기록은 회원 행으로 옮긴다(merge_records — 옮긴 목록이 남아 `unmerge` 로 되돌릴 수 있다). `merge_candidates()` 는 "이름이 같은
 게스트–회원 쌍" 을 힌트로 찾아 주지만 자동 병합하지는 않는다 (동명이인 위험).
 """
 
@@ -37,6 +37,7 @@ from app.models.enums import (
     RatingSource,
     TeamRole,
 )
+from app.services import merge_records
 from app.services.player_service import PLAYER_LOAD
 
 GUEST_GRADE_CONFIDENCE = Decimal("0.25")
@@ -320,9 +321,7 @@ def merge(db: Session, guest: Player, into_player_id: int) -> Player:
     lock_team_stats(db, guest.team_id)  # 쓰기 전에 (잠금 순서)
     guest.merged_into_player_id = target.id
     guest.status = PlayerStatus.LEFT
-    from app.services import event_service  # 순환 import 방지
-
-    event_service.withdraw_from_upcoming(db, guest, into=target)
+    merge_records.move_to_member(db, guest.id, target.id)  # 지난 기록까지 회원 것으로 (되돌리면 그대로 돌려준다)
     db.add(
         SkillRatingHistory(
             player_id=target.id, source=RatingSource.MERGE, ref_type="players", ref_id=guest.id,
@@ -349,6 +348,7 @@ def unmerge(db: Session, guest: Player) -> Player:
         raise errors.NotFound("기록을 합친 적이 없는 게스트예요.")
     lock_team_stats(db, guest.team_id)  # 쓰기 전에 (잠금 순서)
     member = db.get(Player, guest.merged_into_player_id)
+    merge_records.move_back(db, guest.id, guest.merged_into_player_id)
     guest.merged_into_player_id = None
     guest.status = PlayerStatus.ACTIVE
     if member is not None and member.user_id is not None:

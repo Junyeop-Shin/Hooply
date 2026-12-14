@@ -416,12 +416,12 @@ S-09 일정 등록 → 카카오톡으로 일정 알리기 → (팀원 참석 �
 
 # 6\. 데이터 모델 (ERD)
 
-PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이그레이션 **0001~0030**. 컬럼 단위 정의는 `docs/03-데이터모델.md` 가 정본이다(모델 메타데이터에서 추출). 이 장은 설계 원칙과 구조를 요약한다.
+PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이그레이션 **0001~0031**. 컬럼 단위 정의는 `docs/03-데이터모델.md` 가 정본이다(모델 메타데이터에서 추출). 이 장은 설계 원칙과 구조를 요약한다.
 
 ## 6\.1 설계 원칙
 
 1. **계정(users)과 참가자(players)를 분리한다.** 게스트는 계정 없이도 배정·기록·투표의 대상이 되어야 하므로, 경기 관련 테이블은 모두 `players.id` 를 참조한다. 회원은 `players.user_id` 가 채워지고 게스트는 NULL 이다. 같은 사람이 두 팀에 있으면 `players` 행이 둘이며 실력 지표도 팀별로 관리된다.
-2. **게스트 → 회원 병합은 포인터로.** `players.merged_into_player_id` 를 따라 기록을 합산하므로 되돌릴 수 있다.
+2. **게스트 → 회원 병합은 기록을 옮기고, 옮긴 목록을 남긴다.** 합치면 `players.merged_into_player_id` 를 적고 지난 참석 · 팀 배정 · 쿼터 출전 · 받은 투표 · 정렬 칸을 회원 행으로 옮긴다. 옮긴 행(같은 사람이 두 번이 되어 지운 행은 원래 모습)을 `player_merge_moves` 에 적어 되돌리면 그대로 돌려준다 (0031).
 3. **배정 제약은 회차별.** `assignment_constraints` 가 `assignment_runs` 에 종속되어 다음 회차에 자동 해제된다.
 4. **경기는 events → quarters 직결.** 하루 팀이 고정이라 `games` 계층이 없고, 쿼터 수·길이가 유동적이라 `duration_min` 으로 정규화한다.
 5. **실력값 변동은 append-only 이력**(`skill_rating_history`), 관리자 조작은 `audit_logs` 에 남긴다. 팀 단위 지표 재계산(실력 재생 · 선호 조합)은 팀마다 트랜잭션 잠금으로 차례로 하고, 재계산에 이르는 쓰기 경로(쿼터 · 설문 · 정렬 · 게스트 등급 · 병합 · 일정 날짜 · 투표 · 관리자 보정)는 **첫 쓰기 전에** 잠금을 먼저 건다 — 행을 먼저 쓰고 잠그면 교착이 났다 (`docs/03` 설계 원칙 9).
@@ -434,7 +434,7 @@ PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이
 | 그룹 | 테이블 | 역할 |
 | --- | --- | --- |
 | 계정·인증 | users, auth_identities, password_reset_tokens, revoked_tokens, user_avatars | 로그인 계정과 수단(LOCAL/KAKAO), 기본 팀, 폐기한 refresh 토큰, 프로필 사진 |
-| 팀·참가자 | teams, players, guest_invite_presets, guest_claims | 팀(승인 상태 포함), 팀 소속 참가자(회원+게스트, 역할), 게스트 초대 이력, 게스트 기록 본인 확인 |
+| 팀·참가자 | teams, players, guest_invite_presets, guest_claims, player_merge_moves | 팀(승인 상태 포함), 팀 소속 참가자(회원+게스트, 역할), 게스트 초대 이력, 게스트 기록 본인 확인, 병합 때 옮긴 기록 |
 | 프로필 | player_profiles, player_positions, skill_rating_history | 사전값·실력·신뢰도·6축, 가능/선호 포지션, 변동 이력 |
 | 매니저 판단 | manager_rankings, manager_ranking_entries | 실력 정렬 버전과 순위 |
 | 설문 | survey_templates, survey_questions, survey_options, survey_responses, survey_answers | 온보딩 설문(버전 관리)과 응답 |
@@ -460,7 +460,7 @@ PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이
 | users → teams (승인) | N:1 | teams.approved_by (SET NULL) | 관리자 |
 | users → players | 1:N | players.user_id (NULL = 게스트) | UNIQUE(team_id, user_id) |
 | teams → players | 1:N | players.team_id (CASCADE) | 역할(MANAGER/PLAYER)·상태 |
-| players → players | N:1 (self) | merged_into_player_id | 게스트→회원 병합 포인터 |
+| players → players | N:1 (self) | merged_into_player_id | 게스트→회원 병합. 옮긴 기록은 player_merge_moves(guest_player_id CASCADE) 에 (0031) |
 | players → player_profiles | 1:1 | player_id (PK=FK, CASCADE) | 팀 단위 실력 지표 |
 | players → player_positions | 1:N | player_id (CASCADE) | UNIQUE(player_id, position), 최대 5행 |
 | players → skill_rating_history | 1:N | player_id (CASCADE) | 변동 이력 |
@@ -489,7 +489,7 @@ PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이
 | --- | --- | --- |
 | `users` | email(NULL 허용, 소문자 — CHECK) · password_hash(NULL 허용) · name · nickname · height_cm · global_role · primary_team_id · position_prefs · 튜토리얼 상태 · token_version | 카카오 계정은 이메일이 없을 수 있다(11.5절). 식별은 `id`, 로그인 수단은 `auth_identities`. 비밀번호를 바꾸거나 재설정하면 `token_version` 이 올라가 다른 기기의 토큰이 무효가 된다 |
 | `teams` | team_code(8자) · owner_user_id(팀장) · status(PENDING/ACTIVE/ARCHIVED) · approval_status · approved_by · min_members | 관리자 승인 + 5명 이상이면 ACTIVE |
-| `players` | team_id · user_id(NULL = 게스트) · kind · display_name · role(MANAGER/PLAYER) · status · created_by · merged_into_player_id · height_cm · guest_grade | UNIQUE(team_id, user_id), CHECK (kind = GUEST) = (user_id IS NULL). 병합은 포인터라 되돌릴 수 있다 |
+| `players` | team_id · user_id(NULL = 게스트) · kind · display_name · role(MANAGER/PLAYER) · status · created_by · merged_into_player_id · height_cm · guest_grade | UNIQUE(team_id, user_id), CHECK (kind = GUEST) = (user_id IS NULL). 병합하면 기록을 회원 행으로 옮기고, 옮긴 목록(`player_merge_moves`)으로 되돌린다 |
 | `player_profiles` | prior_overall · prior_source · skill_overall · 6축 · skill_confidence · quarters_played · cumulative_residual · self_rank_level · admin_adjust | 실력은 **팀 단위**. 자기 위치는 팀마다. 재계산은 `prior_overall + admin_adjust`(관리자 보정)에서 출발한다 |
 | `assignment_runs → candidates → squads → slots` | team_count(2·3) · params · roster_snapshot / strategy · total_score · metrics · explanation · is_adopted / squad_no · squad_name(블랙 · 화이트 · 레드) / player_id · assigned_position · is_manual_override | 한 회차에 남는 배정은 확정한 실행 하나. 채택 후보는 run 당 1개(부분 유니크) |
 | `assignment_constraints` | run_id · type(LOCK/SEPARATE/PIN) · group_no · player_id · squad_no | 제약은 회차별 (9.6절) |
@@ -506,7 +506,7 @@ PostgreSQL(운영 Neon 18, 로컬 Docker 16) · SQLAlchemy 2.0 · Alembic 마이
 - `quarters.duration_min` 기본값 10 → **8**(0013, 실제 운영 쿼터 길이), 3팀 대진 `home_squad_no · away_squad_no`(0024), 게스트 등급을 게스트 기록 하나에 `players.guest_grade`(0028 — 전에는 초대한 사람마다의 사본 `guest_invite_presets` 가 다시 부를 때 매니저가 고친 값을 되돌렸다)
 - 하드닝(0025 · 0026) — 관리자 보정 오프셋 `player_profiles.admin_adjust` · 토큰 세대 `users.token_version`, 값 범위 CHECK(쿼터 점수 · 길이 · 번호, 팀 수 · 팀 번호, 정렬 순위, 게스트 등급, 선호 점수, 자기 병합 금지, 이메일 소문자 — 일정 시각 순서 CHECK 는 자정을 넘기는 일정을 받으려고 0027 에서 지웠다), 중복 단독 인덱스 9개 정리, 팀 전술 참조에 `team_play_id` 외래키, 팀당 활성 정렬 하나(부분 유니크), 탈퇴 회원 비식별화 소급
 - 상태값 23종을 PostgreSQL ENUM 타입으로(0017), 조회 · 삭제 경로 외래키 인덱스
-- 새 테이블: guest_invite_presets · guest_claims · user_avatars · revoked_tokens · user_badges · event_play_assignments · llm_results · team_plays · tactic_comments · tactic_stars
+- 새 테이블: player_merge_moves(0031) · guest_invite_presets · guest_claims · user_avatars · revoked_tokens · user_badges · event_play_assignments · llm_results · team_plays · tactic_comments · tactic_stars
 - v0.3 6.4절의 `team_memberships` · `user_id` 기준 인덱스 권고는 `players` · `player_id` 기준으로 바뀌었다
 
 * * *
@@ -1099,7 +1099,7 @@ POST /api/v1/events/{event_id}/assignments
 | 레이어 | 선택 | 선정 이유 · 쓰임 |
 | --- | --- | --- |
 | **Backend** | **FastAPI** (Python 3.12) | ① 알고리즘 코드(NumPy)와 같은 언어 ② **Pydantic 스키마가 곧 OpenAPI 명세** → `docs/04-API명세-openapi.yaml` 을 코드에서 생성 ③ 구조가 명시적 |
-| ORM / 마이그레이션 | SQLAlchemy 2.0 \+ Alembic | ERD 를 코드로, 스키마 이력 0001~0030. 앱이 뜰 때 스키마가 뒤처졌으면 `alembic upgrade head` 를 돌린다(최신이면 버전 한 줄만 읽고 넘어간다. 배포를 되돌려 DB 가 코드보다 앞서 있으면 경고만 남기고 그대로 뜬다). CI 는 `alembic check` 로 모델과 마이그레이션이 어긋나지 않았는지 확인한다 |
+| ORM / 마이그레이션 | SQLAlchemy 2.0 \+ Alembic | ERD 를 코드로, 스키마 이력 0001~0031. 앱이 뜰 때 스키마가 뒤처졌으면 `alembic upgrade head` 를 돌린다(최신이면 버전 한 줄만 읽고 넘어간다. 배포를 되돌려 DB 가 코드보다 앞서 있으면 경고만 남기고 그대로 뜬다). CI 는 `alembic check` 로 모델과 마이그레이션이 어긋나지 않았는지 확인한다 |
 | 검증 | Pydantic v2 | Request/Response 스키마, 비밀번호는 `SecretStr` |
 | **Database** | **PostgreSQL** — 운영 **Neon**(18), 로컬 Docker(16) | JSONB(배정 파라미터 · 전술 본문 · AI 결과), 부분 유니크 인덱스, ENUM 타입 |
 | 인증 | JWT(python\-jose) \+ passlib(bcrypt), 카카오 OAuth | refresh 회전 · 폐기 목록, 토큰 세대(비밀번호 변경 · 재설정 시 다른 기기 로그아웃), 로그인 경로 요청 제한. 운영 환경에서 기본 JWT 키면 서버가 시작을 거부한다 |
@@ -1254,7 +1254,7 @@ MVP에서는 **카카오 먼저** 만드는 편이 낫습니다. 이메일 경�
 
 1. **첫 2회 모임 데이터를 지표에 반영하지 않는다.** 노이즈가 사전값을 악화시킵니다 (9.3절). 코드에 명시적 게이트를 두고, 지나서 잊지 않도록 상수로 뽑아둡니다
 2. **쿼터 삭제 시 마진을 롤백한다.** 쿼터 수가 유동적이므로 삭제·수정이 실제로 일어납니다. 잔차 누적을 증분으로만 갱신하면 롤백이 불가능해지므로, **재계산 가능한 형태**(원본 라인업 보존 \+ 배치 재계산)로 설계합니다
-3. **게스트 병합을 되돌릴 수 있게 한다.** `merged_into_player_id`를 따라가는 방식이면 되돌리기가 한 줄입니다. 물리적으로 행을 합치면 복구가 불가능합니다
+3. **게스트 병합을 되돌릴 수 있게 한다.** 처음에는 `merged_into_player_id` 포인터만 따라가 합산했는데, 지난 일정의 참석 · 팀 배정이 게스트 행에 남아 쿼터 기록이 막히는 일이 생겼다(v1.0 운영). 지금은 기록을 회원 행으로 옮기되 옮긴 행을 `player_merge_moves` 에 적어 되돌리기를 지킨다 (0031). 그래서 쿼터를 다시 저장할 때도 그대로 뛴 사람의 행은 지우지 않고 남긴다
 4. **`players`가 팀 단위라는 점을 잊지 않는다.** 같은 사람이 두 팀에 있으면 `player_id`가 다릅니다. 실력 지표도 팀마다 별개입니다. 이것은 버그가 아니라 의도입니다
 5. **제약 오류 메시지에 무엇이 문제인지 담는다.** "제약을 만족할 수 없습니다"만으로는 매니저가 무엇을 풀어야 할지 알 수 없습니다
 6. **평문 비밀번호를 로그에 남기지 않는다.** Pydantic `SecretStr` 사용

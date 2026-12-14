@@ -400,13 +400,12 @@ def _apply_status(db: Session, event: Event, row: EventAttendance, status: Atten
         promote_waitlist(db, event)
 
 
-def withdraw_from_upcoming(db: Session, player: Player, *, into: Player | None = None) -> None:
-    """팀을 나간 · 제외된 · 탈퇴한 · 병합된 참가자의 다가오는 일정 참석을 정리한다. flush 까지 — commit 은 호출자.
+def withdraw_from_upcoming(db: Session, player: Player) -> None:
+    """팀을 나간 · 제외된 · 탈퇴한 참가자의 다가오는 일정 참석을 정리한다. flush 까지 — commit 은 호출자.
 
     참석 · 대기를 불참으로 바꿔 정원 자리를 내주고(대기 1번이 올라온다) 확정 팀에서도 뺀다 — 그대로 두면 팀에 없는 사람이
     정원을 차지하고 팀 배정에 들어갔다. 끝난 일정과 쿼터 기록이 있는 일정은 그날 기록이라 건드리지 않는다.
-    `into` (게스트 → 회원 병합): 회원이 그 일정에 아직 응답하지 않았으면(미응답) 게스트의 응답을 회원에게 넘긴다 — 가입했다고 자리를 잃지 않게.
-    확정 팀에서는 빠지므로 매니저가 "아직 팀이 없는 사람" 에서 다시 넣는다(FR-64).
+    게스트 → 회원 병합은 여기가 아니라 merge_records 가 기록을 통째로 옮긴다.
     """
     rows = db.execute(
         select(EventAttendance, Event).join(Event, Event.id == EventAttendance.event_id).where(
@@ -417,15 +416,6 @@ def withdraw_from_upcoming(db: Session, player: Player, *, into: Player | None =
     ).all()
     for row, event in rows:
         if has_ended(event) or assignment_service.is_locked(db, event.id):
-            continue
-        mine = _get_row(db, event.id, into.id) if into is not None else None
-        if into is not None and (mine is None or mine.status == AttendanceStatus.PENDING):
-            if mine is not None:
-                db.delete(mine)  # 미응답 행 — 게스트로 해 둔 응답이 대신한다
-                db.flush()
-            row.player_id = into.id
-            db.flush()
-            _drop_from_adopted(db, event, player.id)
             continue
         _apply_status(db, event, row, AttendanceStatus.ABSENT, over_capacity=False)
 

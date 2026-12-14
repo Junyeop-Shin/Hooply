@@ -165,9 +165,16 @@ def test_merged_guest_quarters_count_for_member(client, signup, club):
     # 병합 즉시 재계산 → 회원 기록에 합산
     member = next(c for c in client.get(f"{API}/teams/{club['team_id']}/players", headers=m).json()["items"] if c["id"] == new_pid)
     assert member["quarters_played"] == 1
-    # 병합된 게스트 id 로는 더 이상 라인업에 넣을 수 없다 (회원 이중 계산 방지)
+    # 게스트 · 회원 행을 한 쿼터에 함께 넣으면 같은 사람이 두 번 — 막는다
+    both = [dict(x, player_id=new_pid) if x["player_id"] == club["pid"][BOT5[0]] else x for x in lineups]
+    r = client.post(f"{API}/events/{eid}/quarters", json={"quarter_no": 2, "black_score": 1, "white_score": 0, "lineups": both}, headers=m)
+    assert r.status_code == 400 and "같은 사람" in r.json()["message"]
+    # 합친 게스트 행으로는 새 쿼터도 기록할 수 있다 — 지난 일정의 참석 · 팀 배정이 그 행을 가리키므로. 회원 몫으로 합산
     r = client.post(f"{API}/events/{eid}/quarters", json={"quarter_no": 2, "black_score": 1, "white_score": 0, "lineups": lineups}, headers=m)
-    assert r.status_code == 422 and r.json()["code"] == "PLAYER_NOT_IN_TEAM"
+    assert r.status_code == 201, r.text
+    member = next(c for c in client.get(f"{API}/teams/{club['team_id']}/players", headers=m).json()["items"] if c["id"] == new_pid)
+    assert member["quarters_played"] == 2
+    client.delete(f"{API}/quarters/{r.json()['id']}", headers=m)
     # 그래도 게스트로 뛴 지난 쿼터는 점수만 고쳐 다시 저장할 수 있다 (기록 화면은 쿼터 전체를 다시 보낸다)
     r = client.put(f"{API}/events/{eid}/quarters", json={"quarters": [{"quarter_no": 1, "black_score": 12, "white_score": 8, "lineups": lineups}]}, headers=m)
     assert r.status_code == 200, r.text

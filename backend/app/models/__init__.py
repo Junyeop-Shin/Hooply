@@ -50,7 +50,7 @@ from app.models.survey import (
     SurveyTemplate,
 )
 from app.models.tactic import EventPlayAssignment, TacticComment, TacticStar, TeamPlay
-from app.models.team import GuestClaim, GuestInvitePreset, Player, Team
+from app.models.team import GuestClaim, GuestInvitePreset, Player, PlayerMergeMove, Team
 
 # 외부에 공개하는 이름 목록. `from app.models import *` 와 정적 분석 도구가 참조한다.
 __all__ = [
@@ -73,6 +73,7 @@ __all__ = [
     "ManagerRankingEntry",
     "PasswordResetToken",
     "Player",
+    "PlayerMergeMove",
     "PlayerPosition",
     "PlayerProfile",
     "PostGameSurvey",

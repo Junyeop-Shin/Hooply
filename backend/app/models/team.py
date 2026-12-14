@@ -14,6 +14,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -199,3 +200,21 @@ class GuestClaim(CreatedAtMixin, Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     status: Mapped[ClaimStatus] = mapped_column(db_enum(ClaimStatus, 10), nullable=False)
 
+
+
+class PlayerMergeMove(CreatedAtMixin, Base):
+    """게스트 → 회원 병합 때 회원에게 옮긴 기록 한 줄 (0031). 되돌리기(unmerge)가 이 목록대로 게스트에게 돌려준다.
+
+    `snapshot` 이 NULL 이면 `table_name.column_name` 을 게스트 → 회원으로 바꾼 행(`row_id`).
+    NULL 이 아니면 같은 사람이 두 번이 되어 지운 행의 원래 모습 — 되돌리면 다시 넣는다.
+    병합 뒤 회원 이름으로 새로 생긴 기록은 여기 없으므로 되돌려도 회원에게 남는다.
+    """
+
+    __tablename__ = "player_merge_moves"
+
+    id: Mapped[BigPK]
+    guest_player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), nullable=False, index=True)
+    table_name: Mapped[str] = mapped_column(String(40), nullable=False)
+    column_name: Mapped[str] = mapped_column(String(40), nullable=False)
+    row_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    snapshot: Mapped[dict | None] = mapped_column(JSONB)
