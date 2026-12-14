@@ -83,6 +83,7 @@ export function QuartersPage() {
   const [restored, setRestored] = useState(false)
   const [addFor, setAddFor] = useState<number | null>(null)  // 명단에 사람 넣기 패널이 열린 쿼터 카드 index
   const [openOther, setOpenOther] = useState<Record<string, boolean>>({})  // "다른 팀" 명단을 편 칸 (쿼터 index + 칸)
+  const [openQ, setOpenQ] = useState<Record<number, boolean>>({})  // 쿼터 번호 → 편/접은 상태. 없으면 5명씩 채운 쿼터는 접고 마지막 쿼터는 편다
 
   const isManager = ev.data?.my_role === 'MANAGER'
   const teamId = ev.data?.team_id
@@ -383,7 +384,20 @@ export function QuartersPage() {
         {!hasAssignment && !adoptFailed && <Alert kind="warn">확정된 팀 배정이 없어 참석자 전원이 양쪽에 보여요. 팀마다 5명씩 골라 주세요.</Alert>}
         {three && <p className="px-1 text-xs text-muted">세 팀이에요. 쿼터마다 위의 <b>대진</b>에서 뛴 두 팀을 골라 주세요.</p>}
 
-        {quarters.map((q, i) => (
+        {quarters.map((q, i) => {
+          const complete = q.black.length === 5 && q.white.length === 5
+          if (!(openQ[q.quarter_no] ?? (!complete || i === quarters.length - 1))) return (
+            <Card key={q.quarter_no}>
+              {/* 다 채운 쿼터는 한 줄로 — 8쿼터를 다 펴 두면 화면이 너무 길다 */}
+              <button type="button" aria-expanded={false} aria-label={`${q.quarter_no}쿼터 펼치기`} onClick={() => setOpenQ((o) => ({ ...o, [q.quarter_no]: true }))} className="-my-2 flex min-h-11 w-full items-center gap-2 text-left">
+                <span className="font-bold text-ink">{q.quarter_no}쿼터</span>
+                <span className="text-xs text-muted">{q.duration_min}분</span>
+                <span className="ml-auto text-sm font-bold"><span className={scoreTone(q.black_score, q.white_score)}>{nameOfSquad(q.home)} <span className="font-display text-lg">{q.black_score}</span></span> <span className="text-faint">:</span> <span className={scoreTone(q.white_score, q.black_score)}><span className="font-display text-lg">{q.white_score}</span> {nameOfSquad(q.away)}</span></span>
+                <span className="text-faint" aria-hidden>▾</span>
+              </button>
+            </Card>
+          )
+          return (
           <Card key={q.quarter_no} className="space-y-3">
             <div className="flex items-center justify-between">
               <p className="font-bold text-ink">{q.quarter_no}쿼터
@@ -398,7 +412,10 @@ export function QuartersPage() {
                   </select>분
                 </label>
               </p>
-              <button type="button" aria-label={`${q.quarter_no}쿼터 삭제`} className="-my-2 -mr-2 min-h-11 px-3 text-xs font-semibold text-danger-ink" onClick={() => removeQuarter(i)}>삭제</button>
+              <span className="-my-2 -mr-2 flex">
+                {complete && <button type="button" aria-expanded aria-label={`${q.quarter_no}쿼터 접기`} className="min-h-11 px-3 text-xs font-semibold text-muted" onClick={() => setOpenQ((o) => ({ ...o, [q.quarter_no]: false }))}>접기 ▴</button>}
+                <button type="button" aria-label={`${q.quarter_no}쿼터 삭제`} className="min-h-11 px-3 text-xs font-semibold text-danger-ink" onClick={() => removeQuarter(i)}>삭제</button>
+              </span>
             </div>
             {three && (
               <div className="flex items-center gap-2 text-xs" aria-label={`${q.quarter_no}쿼터 대진`}>
@@ -469,7 +486,8 @@ export function QuartersPage() {
               />
             )}
           </Card>
-        ))}
+          )
+        })}
         <div>
           <Button variant="ghost" full onClick={addQuarter}>+ 쿼터 추가</Button>
           <p className="mt-1 px-1 text-center text-xs text-muted">팀원 전원이 체크된 채로 시작해요. 쉰 사람만 체크를 해제해 주세요.</p>

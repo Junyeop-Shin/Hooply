@@ -224,3 +224,31 @@ def test_player_stats(client, club, past_event):
     s = r.json()
     assert s["skill_grade"] is not None and s["prior_overall"] is not None and s["manager_rank"]["rank_no"] == ids.index(pid["이정현"]) + 1
     assert s["play_again_received"] == 0
+
+
+# 검증: 게스트 시절 받은 지목은 병합하면 회원 몫으로, 되돌리면 다시 게스트 몫으로 (선호 조합도 병합 포인터를 따른다)
+def test_chemistry_follows_guest_merge(client, club, past_event, monkeypatch):
+    from app.services import event_service
+
+    monkeypatch.setattr(event_service, "_now", lambda: datetime.now(UTC))  # 어제 일정은 끝난 일정 — 병합해도 그날 참석은 그대로
+    pid, m = club["pid"], club["manager"]
+    h = {n: club["members"][i] for i, (n, *_) in enumerate(ROSTER)}
+    gid = client.post(f"{API}/events/{past_event}/guests", json={"display_name": "게스트 병합용", "force_new": True}, headers=m).json()["player"]["id"]
+    assert client.post(f"{API}/events/{past_event}/post-game-survey", json={"votes": [{"target_player_id": gid, "vote_type": "PLAY_AGAIN"}]}, headers=h["최준용"]).status_code == 201
+
+    from sqlalchemy import select
+
+    from app.db.session import SessionLocal
+    from app.models import ChemistryScore
+
+    def pref(x, y):
+        a, b = sorted((x, y))
+        with SessionLocal() as db:
+            row = db.scalar(select(ChemistryScore).where(ChemistryScore.player_a_id == a, ChemistryScore.player_b_id == b))
+            return None if row is None or row.pref_score is None else float(row.pref_score)
+
+    assert pref(pid["최준용"], gid) == 0.5 and pref(pid["최준용"], pid["이정현"]) is None
+    assert client.post(f"{API}/players/{gid}:merge", json={"into_player_id": pid["이정현"]}, headers=m).status_code == 200
+    assert pref(pid["최준용"], pid["이정현"]) == 0.5 and pref(pid["최준용"], gid) is None
+    assert client.post(f"{API}/players/{gid}:unmerge", headers=m).status_code == 200
+    assert pref(pid["최준용"], gid) == 0.5 and pref(pid["최준용"], pid["이정현"]) is None

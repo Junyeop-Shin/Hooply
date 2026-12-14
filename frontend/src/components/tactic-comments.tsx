@@ -48,7 +48,7 @@ export function TacticComments({ teamId, playKey }: { teamId: number; playKey: s
                     onClick={async () => { if (await confirm({ title: '댓글을 삭제할까요?', body: c.body.length > 60 ? `${c.body.slice(0, 60)}…` : c.body, confirmLabel: '삭제', danger: true })) remove.mutate(c.id) }}
                     className="-my-2 ml-auto min-h-11 px-2 text-xs text-muted active:text-danger-ink" aria-label={`${c.author_name}의 댓글 삭제`}
                   >
-                    지우기
+                    삭제
                   </button>
                 )}
               </div>

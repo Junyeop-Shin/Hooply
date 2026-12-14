@@ -572,9 +572,9 @@ def attendance_list(db: Session, event: Event, me: Player, viewer: User, status_
     if len(attend) < TEAM_COUNT_DEFAULT * 5:
         warnings.append(f"{TEAM_COUNT_DEFAULT}팀을 만들려면 최소 {TEAM_COUNT_DEFAULT * 5}명이 필요해요 (현재 {len(attend)}명)")
     if attend and handler < TEAM_COUNT_DEFAULT:
-        warnings.append(f"1번(핸들러) 가능 인원이 {handler}명이라 팀당 1명을 채우기 어려워요")
+        warnings.append(f"볼 운반(1번)을 맡을 사람이 {handler}명뿐이라 팀마다 1명씩 두기 어려워요")
     if attend and bigman < TEAM_COUNT_DEFAULT:
-        warnings.append(f"빅맨(4·5번) 가능 인원이 {bigman}명이라 팀당 1명을 채우기 어려워요")
+        warnings.append(f"골밑(4·5번)을 맡을 사람이 {bigman}명뿐이라 팀마다 1명씩 두기 어려워요")
     summary = AttendanceSummary(
         attend=len(attend),
         absent=sum(1 for row, _ in entries if row and row.status == AttendanceStatus.ABSENT),

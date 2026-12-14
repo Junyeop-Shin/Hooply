@@ -261,6 +261,18 @@ def recompute_team_chemistry(db: Session, team_id: int) -> int:
     새 행은 `INSERT … ON CONFLICT DO UPDATE` 로 넣는다.
     """
     lock_team_stats(db, team_id)
+    merged_into = dict(db.execute(
+        select(Player.id, Player.merged_into_player_id).where(Player.team_id == team_id, Player.merged_into_player_id.is_not(None))
+    ).tuples().all())
+
+    def canonical(pid: int) -> int:
+        """병합된 게스트는 회원으로 — 게스트 시절 받은 지목 · 함께 참석도 회원 몫이다 (rating_service 와 같은 규칙)."""
+        seen = set()
+        while pid in merged_into and pid not in seen:
+            seen.add(pid)
+            pid = merged_into[pid]
+        return pid
+
     events = db.execute(
         select(Event.id, Event.event_date).where(Event.team_id == team_id, Event.status != EventStatus.CANCELED).order_by(Event.event_date.desc(), Event.id.desc())
     ).all()
@@ -270,7 +282,7 @@ def recompute_team_chemistry(db: Session, team_id: int) -> int:
     ).all()
     attend: dict[int, set[int]] = defaultdict(set)  # event_id → player_ids
     for eid, pid in att_rows:
-        attend[eid].add(pid)
+        attend[eid].add(canonical(pid))
     vote_rows = db.execute(
         select(PostGameSurvey.event_id, PostGameSurvey.respondent_player_id, PostGameVote.target_player_id)
         .join(PostGameVote, PostGameVote.survey_id == PostGameSurvey.id)
@@ -278,7 +290,9 @@ def recompute_team_chemistry(db: Session, team_id: int) -> int:
     ).all()
     voted: dict[tuple[int, int], set[int]] = defaultdict(set)  # (from, to) → event_ids
     for eid, frm, to in vote_rows:
-        voted[(frm, to)].add(eid)
+        frm, to = canonical(frm), canonical(to)
+        if frm != to:  # 내 게스트 기록을 내가 지목한 것은 합친 뒤 자기 지목이 된다
+            voted[(frm, to)].add(eid)
 
     # 지목이 한 번이라도 있는 방향 쌍만 계산 (그 외 페어는 행을 만들지 않는다 — "케미 0점" 오독 방지)
     pairs = {tuple(sorted(k)) for k in voted}

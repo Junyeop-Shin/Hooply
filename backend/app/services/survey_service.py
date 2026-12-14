@@ -180,6 +180,8 @@ def _apply_response(db: Session, user: User, tpl: SurveyTemplate, resp: SurveyRe
     players = db.scalars(
         select(Player).where(Player.user_id == user.id, Player.status == PlayerStatus.ACTIVE)
     ).all()
+    for team_id in sorted({p.team_id for p in players}):  # 포지션을 쓰기 전에, 늘 같은 순서로 (잠금 순서)
+        lock_team_stats(db, team_id)
     for p in players:
         apply_positions(db, p, feats)
     db.flush()
@@ -532,7 +534,7 @@ def recompute_team_priors(db: Session, team_id: int) -> int:
             continue
         z = (0.5 * sz + 0.5 * rz) if (sz is not None and rz is not None) else (sz if sz is not None else rz)
         source = PriorSource.SURVEY if sz is not None else PriorSource.MANAGER
-        reason = "설문 + 매니저 정렬 결합" if (sz is not None and rz is not None) else ("설문 z-score 재계산" if sz is not None else "매니저 정렬 반영")
+        reason = "설문과 매니저가 나눈 칸을 합쳐 계산" if (sz is not None and rz is not None) else ("설문 결과로 다시 계산" if sz is not None else "매니저가 나눈 칸 반영")
         prof = p.profile or PlayerProfile(player_id=p.id)
         if p.profile is None:
             p.profile = prof
@@ -560,12 +562,59 @@ def recompute_team_priors(db: Session, team_id: int) -> int:
                     ref_type="team_recompute", ref_id=team_id, reason=f"{reason} (응답자 {n}명)",
                 )
             )
+    _reset_unranked(db, team_id, set(players))
     db.flush()
     # 사전값이 바뀌면 Elo 출발점이 바뀌므로 쿼터 기록을 다시 재생한다 (쿼터가 없으면 skill_overall = prior)
     from app.services import rating_service  # 순환 import 회피
 
     rating_service.recompute_team(db, team_id)
     return n
+
+
+def _reset_unranked(db: Session, team_id: int, done: set[int]) -> None:
+    """설문도 정렬도 없는 사람의 사전값을 되돌린다 — 정렬에서 빠졌거나(새 정렬에 안 넣음 · 병합 되돌리기) 처음부터 없던 사람.
+    건너뛰면 예전 정렬로 정해진 값이 그대로 남았다. 회원은 정보 없음(팀 평균으로 계산), 게스트는 자기 등급으로."""
+    from app.services.guest_service import (
+        GUEST_DEFAULT_CONFIDENCE,
+        GUEST_GRADE_CONFIDENCE,
+        _member_priors,
+        grade_to_prior,
+    )
+
+    rest = [p for p in db.scalars(
+        select(Player).where(Player.team_id == team_id, Player.status == PlayerStatus.ACTIVE).options(selectinload(Player.profile))
+    ).all() if p.id not in done]
+    priors = None  # 회원 사전값 분포 — 게스트가 있을 때 한 번만 읽는다
+    member_avg = None
+    for p in rest:
+        prof = p.profile
+        if prof is None:
+            continue
+        if p.kind == PlayerKind.MEMBER:
+            if prof.prior_source != PriorSource.MANAGER:  # 회원의 MANAGER 는 정렬에서만 온다
+                continue
+            after, source, conf = None, None, prof.skill_confidence
+        else:
+            if priors is None:
+                priors = _member_priors(db, team_id)
+                member_avg = (sum(priors) / len(priors)).quantize(Decimal("0.1")) if priors else Decimal("0.0")
+            if p.guest_grade is not None:
+                after, source, conf = grade_to_prior(db, team_id, p.guest_grade, priors), PriorSource.MANAGER, max(prof.skill_confidence, GUEST_GRADE_CONFIDENCE)
+            else:
+                after, source, conf = member_avg, PriorSource.DEFAULT, GUEST_DEFAULT_CONFIDENCE
+        before = prof.prior_overall
+        if before == after and prof.prior_source == source:
+            continue
+        prof.prior_overall, prof.prior_source, prof.skill_confidence = after, source, conf
+        if prof.quarters_played == 0:
+            prof.skill_overall = None if after is None and not prof.admin_adjust else (after or Decimal(0)) + (prof.admin_adjust or Decimal(0))
+        db.add(
+            SkillRatingHistory(
+                player_id=p.id, source=RatingSource.MANAGER_SORT, before_value=before, after_value=after,
+                delta=None if after is None else after - (before or Decimal(0)), ref_type="team_recompute", ref_id=team_id,
+                reason="매니저 정렬에서 빠짐" + (" — 게스트 등급으로" if p.kind == PlayerKind.GUEST else " — 설문 · 정렬 없음"),
+            )
+        )
 
 
 def on_member_joined(db: Session, player: Player) -> None:

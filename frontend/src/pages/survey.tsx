@@ -192,7 +192,7 @@ function SurveyForm({ questions, templateId, previous }: { questions: SurveyQues
         {current.map((q, i) => (
           <QuestionCard key={q.id} q={q} titleRef={i === 0 && !current[0].group_label ? heading : undefined} compact={current.length > 1} answer={answers[q.id]} onChange={(a) => answer(q, a)} />
         ))}
-        {retake && step === 0 && <p className="text-xs text-muted">지난번 답이 채워져 있어요. 달라진 것만 고치고 "다음"으로 넘어가세요.</p>}
+        {retake && step === 0 && <p className="text-xs text-muted">지난번 답이 채워져 있어요. 달라진 것만 바꾸고 "다음"으로 넘어가세요.</p>}
         {!last && current.every(isSingle) && <p className="text-xs text-muted">고르면 다음 질문으로 넘어가요.</p>}
         {error && <Alert>{error}</Alert>}
       </Content>

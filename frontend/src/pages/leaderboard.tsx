@@ -1,5 +1,5 @@
 /**
- * 팀 리더보드 — 참석률 · 출전 쿼터 (전원) / 기여 점수 (매니저). 팀 화면 팀원 탭에서 진입.
+ * 팀 리더보드 — 참석률 · 출전 쿼터 (전원) / 예상 대비 점수 (매니저). 팀 화면 팀원 탭에서 진입.
  * 실력 수치를 순위로 공개하는 것은 갈등을 부르므로(9.2절 표시 정책) 플레이어에게는 참여 지표만 보여준다.
  *
  * 기간은 전체 또는 한 달을 고른다. 고를 수 있는 달은 서버가 알려 주는 "기록이 있는 달" 뿐이라
@@ -14,7 +14,7 @@ import { Avatar, Card, GradeDot, LoadError, Spinner } from '../components/ui'
 import { Content, Screen, TopBar } from '../components/layout'
 import { CourtLines } from '../components/court-lines'
 
-const LABEL: Record<LeaderboardMetric, string> = { attendance: '참석률', quarters: '출전 쿼터', residual: '기여 점수' }
+const LABEL: Record<LeaderboardMetric, string> = { attendance: '참석률', quarters: '출전 쿼터', residual: '예상 대비 점수' }
 const HELP: Record<LeaderboardMetric, string> = {
   attendance: '지난 일정 중 참석한 비율이에요. 가입 전 일정은 빼요.',
   quarters: '기록된 쿼터에 출전한 횟수예요.',

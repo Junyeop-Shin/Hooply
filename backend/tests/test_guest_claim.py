@@ -1,4 +1,4 @@
-"""게스트 기록 본인 확인 병합 — 같은 이름의 회원이 가입하면 홈에 확인 카드가 뜨고, 확인하면 기록이 넘어온다 / 거절하면 다시 묻지 않는다."""
+"""게스트 기록 본인 확인 — 같은 이름의 회원이 가입하면 홈에 확인 카드가 뜨고, 확인하면 매니저에게 합치기 요청이 가고(매니저가 합친다) / 거절하면 다시 묻지 않는다."""
 
 API = "/api/v1"
 
@@ -27,10 +27,16 @@ def test_claim_confirm_merges_records(client, signup):
     assert len(items) == 1 and items[0]["guest"]["id"] == gid and items[0]["events_attended"] == 1 and items[0]["team_name"] == "확인팀"
     # 남의 게스트를 가져가려 하면 403 (이름 불일치)
     assert client.post(f"{API}/players/{gid}:claim", json={"accept": True}, headers=other).status_code == 403
-    # 확인 → 병합: 목록이 비고, 내 통계에 게스트 시절 참석이 합산되며, 게스트 행은 병합 상태
+    # 확인 → 바로 합치지 않고 매니저 후보 맨 앞에 "본인 요청" 으로 뜬다 (이름은 본인이 바꿀 수 있어서)
     r = client.post(f"{API}/players/{gid}:claim", json={"accept": True}, headers=me)
     assert r.status_code == 200 and r.json()["items"] == []
     pid = items[0]["member_player_id"]
+    assert client.get(f"{API}/players/{pid}/stats", headers=me).json()["events_attended"] == 0
+    tid = client.get(f"{API}/me/teams", headers=me).json()["items"][0]["team_id"]
+    cands = client.get(f"{API}/teams/{tid}/guests/merge-candidates", headers=m).json()["items"]
+    assert [(c["guest"]["id"], c["member"]["id"], c["requested"]) for c in cands] == [(gid, pid, True)]
+    # 매니저가 합치면: 내 통계에 게스트 시절 참석이 합산되며, 게스트 행은 병합 상태
+    assert client.post(f"{API}/players/{gid}:merge", json={"into_player_id": pid}, headers=m).status_code == 200
     assert client.get(f"{API}/players/{pid}/stats", headers=me).json()["events_attended"] == 1
     att = client.get(f"{API}/events/{eid}/attendances", headers=m).json()["items"]
     assert not any(a["player"]["id"] == gid and a["player"]["kind"] == "GUEST" and a["status"] == "ATTEND" and a["player"].get("merged") for a in att)
@@ -61,8 +67,9 @@ def test_merged_list_unmerge_and_dismiss(client, signup):
     cands = client.get(f"{API}/teams/{tid}/guests/merge-candidates", headers=m).json()["items"]
     assert len(cands) == 1
     pid = cands[0]["member"]["id"]
-    # 본인 확인으로 이었다 → 매니저의 "이어 준 기록" 에 보이고, 플레이어는 볼 수 없다
+    # 본인이 요청하고 매니저가 이었다 → 매니저의 "이어 준 기록" 에 보이고, 플레이어는 볼 수 없다
     client.post(f"{API}/players/{gid}:claim", json={"accept": True}, headers=me)
+    client.post(f"{API}/players/{gid}:merge", json={"into_player_id": pid}, headers=m)
     assert client.get(f"{API}/teams/{tid}/guests/merged", headers=me).status_code == 403
     merged = client.get(f"{API}/teams/{tid}/guests/merged", headers=m).json()["items"]
     assert [(x["guest"]["id"], x["member"]["id"]) for x in merged] == [(gid, pid)]

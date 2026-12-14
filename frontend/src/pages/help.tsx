@@ -86,7 +86,7 @@ function ContactCard() {
         <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5">
           <span className="flex-1 select-all break-all font-semibold text-ink">{CONTACT_EMAIL}</span>
           <button type="button" onClick={copy} className="min-h-11 shrink-0 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink-2 active:bg-sunken">복사</button>
-          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('[Hooply 문의] ')}`} className="flex min-h-11 shrink-0 items-center rounded-lg bg-brand px-3 text-sm font-semibold text-on-brand">메일 쓰기</a>
+          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('[HOOPLY 문의] ')}`} className="flex min-h-11 shrink-0 items-center rounded-lg bg-brand px-3 text-sm font-semibold text-on-brand">메일 쓰기</a>
         </div>
         {copied === 'ok' && <p className="text-xs text-ok-ink">주소를 복사했어요.</p>}
         {copied === 'fail' && <p className="text-xs text-muted">복사하지 못했어요. 주소를 길게 눌러 복사해 주세요.</p>}

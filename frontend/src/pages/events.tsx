@@ -163,7 +163,7 @@ export function EventCreatePage() {
             <Card className="space-y-3 border-brand-line bg-brand-soft">
               <div>
                 <p className="text-sm font-bold text-ink">지난 일정과 똑같이 채우기</p>
-                <p className="text-xs text-muted">날짜와 응답 마감은 같은 요일로, 오늘 이후가 되게 채워요. 채운 뒤 수정할 수 있어요.</p>
+                <p className="text-xs text-muted">날짜와 응답 마감은 같은 요일의 다음 날짜로 채워요. 채운 뒤 수정할 수 있어요.</p>
               </div>
               <div className="space-y-1 rounded-xl bg-surface px-3 py-2.5 text-sm">
                 {lastEvent.title && <p className="font-semibold text-ink">{lastEvent.title}</p>}
@@ -201,7 +201,7 @@ export function EventCreatePage() {
               {weeks > 1 && <p id="event-weeks-desc" className="mt-1 px-1 text-xs text-muted">같은 요일 · 시간 · 장소로 {weeks}개를 만들어요. 응답 마감도 일주일씩 뒤로 가요.</p>}
             </div>
           )}
-          {m.isError && <Alert>{errMsg(m.error, editId !== null ? '일정을 고치지 못했어요.' : '일정을 만들지 못했어요.')}</Alert>}
+          {m.isError && <Alert>{errMsg(m.error, editId !== null ? '일정을 수정하지 못했어요.' : '일정을 만들지 못했어요.')}</Alert>}
         </Content>
         <BottomAction><div data-tutorial="FIRST_EVENT"><Button type="submit" full loading={m.isPending} disabled={!f.event_date || (editId !== null && !prefilled)}>{editId !== null ? '수정 내용 저장' : '등록하고 응답 받기'}</Button></div></BottomAction>
       </form>
@@ -786,7 +786,7 @@ function GuestSheet({ eventId, editing, onClose, onDone, showGrade, memberNames 
       return eventsApi.updateGuest(eventId, editing!.player.id, patch)
     },
     onSuccess: onDone,
-    onError: (e) => setError(errMsg(e, '고치지 못했어요.')),
+    onError: (e) => setError(errMsg(e, '수정하지 못했어요.')),
   })
   const busy = create.isPending || update.isPending || addMany.isPending
   const many = chosen.length > 0  // 최근 게스트를 골랐다 — 아래 새 게스트 칸은 감춘다

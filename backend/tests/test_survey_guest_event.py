@@ -331,3 +331,13 @@ def test_merge_candidates_and_merge(client, signup, team, event):
     assert client.post(f"{API}/players/{new_pid}:merge", json={"into_player_id": gid}, headers=m).status_code == 400
     r = client.post(f"{API}/players/{gid}:merge", json={"into_player_id": gid}, headers=m)
     assert r.status_code == 422 and r.json()["code"] == "MERGE_KIND_MISMATCH"
+
+
+# 검증: 게스트를 등록한 사람이 팀을 나가면 그 게스트를 더 고칠 수 없다 (매니저는 계속)
+def test_guest_creator_who_left_cannot_edit(client, team, event):
+    p1, m = team["members"][0], team["manager"]
+    gid = client.post(f"{API}/events/{event}/guests", json={"display_name": "떠난초대"}, headers=p1).json()["player"]["id"]
+    assert client.patch(f"{API}/players/{gid}", json={"skill_grade": 2}, headers=p1).status_code == 200
+    assert client.post(f"{API}/teams/{team['team_id']}:leave", headers=p1).status_code == 204
+    assert client.patch(f"{API}/players/{gid}", json={"skill_grade": 5}, headers=p1).status_code == 403
+    assert client.patch(f"{API}/players/{gid}", json={"skill_grade": 5}, headers=m).status_code == 200

@@ -1132,7 +1132,7 @@ paths:
                 $ref: '#/components/schemas/ItemList_GuestClaimView_'
   /players/{guest_player_id}:claim:
     post:
-      summary: 게스트 기록 본인 확인 (병합 / 거절)
+      summary: 게스트 기록 본인 확인 (합치기 요청 / 거절)
       tags:
       - 게스트 관리
       parameters:
@@ -4595,6 +4595,8 @@ components:
           $ref: '#/components/schemas/PlayerCard'
         member:
           $ref: '#/components/schemas/PlayerCard'
+        requested:
+          type: boolean
       type: object
       required:
       - guest

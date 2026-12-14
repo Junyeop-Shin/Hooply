@@ -241,7 +241,7 @@ export function AssignPage() {
                     ) : (
                       <>
                         <Button variant="secondary" className="px-3 text-xs" onClick={() => addLock([s.guest.id, s.target.id])}>승인</Button>
-                        <button className="-my-2 -mr-2 min-h-11 min-w-11 px-2 text-xs text-muted" onClick={() => setDismissed((d) => [...d, s.guest.id])}>무시</button>
+                        <button className="-my-2 -mr-2 min-h-11 min-w-11 px-2 text-xs text-muted" onClick={() => setDismissed((d) => [...d, s.guest.id])}>묶지 않기</button>
                       </>
                     )}
                   </Card>
@@ -309,8 +309,8 @@ export function AssignPage() {
             )}
             {(locks.length > 0 || seps.length > 0) && (
               <div className="mt-3 space-y-1 text-xs text-muted">
-                {locks.map((g, i) => <p key={`l${i}`} className="flex items-center gap-1"><span className={`inline-block size-2 shrink-0 rounded-full ${['bg-court-500', 'bg-navy-500', 'bg-emerald-500', 'bg-amber-500'][i % 4]}`} /><span className="min-w-0 flex-1">묶{i + 1}: {g.map((p) => byId.get(p)?.display_name).join(' · ')}</span> <button className="-my-2 min-h-11 shrink-0 px-2 font-semibold text-brand-ink" aria-label={`묶음 ${i + 1} 풀기`} onClick={() => setLocks((l) => l.filter((_, j) => j !== i))}>풀기</button></p>)}
-                {seps.map((g, i) => <p key={`s${i}`} className="flex items-center gap-1"><span className="min-w-0 flex-1">갈{i + 1}: {g.map((p) => byId.get(p)?.display_name).join(' ↔ ')}</span> <button className="-my-2 min-h-11 shrink-0 px-2 font-semibold text-brand-ink" aria-label={`갈라놓기 ${i + 1} 풀기`} onClick={() => setSeps((l) => l.filter((_, j) => j !== i))}>풀기</button></p>)}
+                {locks.map((g, i) => <p key={`l${i}`} className="flex items-center gap-1"><span className={`inline-block size-2 shrink-0 rounded-full ${['bg-court-500', 'bg-navy-500', 'bg-emerald-500', 'bg-amber-500'][i % 4]}`} /><span className="min-w-0 flex-1">묶음 {i + 1}: {g.map((p) => byId.get(p)?.display_name).join(' · ')}</span> <button className="-my-2 min-h-11 shrink-0 px-2 font-semibold text-brand-ink" aria-label={`묶음 ${i + 1} 풀기`} onClick={() => setLocks((l) => l.filter((_, j) => j !== i))}>풀기</button></p>)}
+                {seps.map((g, i) => <p key={`s${i}`} className="flex items-center gap-1"><span className="min-w-0 flex-1">갈라놓기 {i + 1}: {g.map((p) => byId.get(p)?.display_name).join(' ↔ ')}</span> <button className="-my-2 min-h-11 shrink-0 px-2 font-semibold text-brand-ink" aria-label={`갈라놓기 ${i + 1} 풀기`} onClick={() => setSeps((l) => l.filter((_, j) => j !== i))}>풀기</button></p>)}
               </div>
             )}
           </Card>
@@ -359,7 +359,7 @@ export function AssignPage() {
       </Content>
       <BottomAction>
         {runHint && <p className="mb-2 px-1 text-xs text-muted" role="status">{runHint}</p>}
-        <Button full loading={run.isPending} disabled={!feasible || locked} onClick={runAsk}>{teams === 3 ? '3팀으로 ' : ''}3가지 배정안 만들기</Button>
+        <Button full loading={run.isPending} disabled={!feasible || locked} onClick={runAsk}>{teams === 3 ? '3팀 배정안 만들기 (3가지)' : '3가지 배정안 만들기'}</Button>
       </BottomAction>
     </Screen>
   )

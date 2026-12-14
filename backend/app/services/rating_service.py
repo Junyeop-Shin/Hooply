@@ -91,7 +91,7 @@ def recompute_team(
 
     `cause="admin_adjust"` + `cause_player_id` 는 관리자 보정이 부르는 재계산이다. 보정 대상 본인은 호출자가 ADMIN_ADJUST
     이력을 따로 남기므로 여기서는 RESIDUAL 행을 만들지 않고(한 번의 보정에 이력이 두 줄 생기지 않게), 그 여파로 값이
-    바뀐 다른 사람에게는 ref_type="admin_adjust" · ref_id=대상 선수 · "관리자 보정(선수 N) 재계산" 으로 원인을 남긴다.
+    바뀐 다른 사람에게는 ref_type="admin_adjust" · ref_id=대상 선수 · "관리자 조정 반영"(ref_id = 보정한 선수) 으로 원인을 남긴다.
 
     잠금: 첫 줄에서 팀 잠금을 건다. 쓰기 경로는 **자기 첫 쓰기 전에** 같은 잠금을 먼저 걸어야 한다 (quarter_service 모듈 docstring).
     """
@@ -194,7 +194,7 @@ def recompute_team(
 
     if cause == "admin_adjust" and cause_player_id is not None:
         ref_type, ref_id = "admin_adjust", cause_player_id
-        why = f"관리자 보정(선수 {cause_player_id}) 재계산"
+        why = "관리자 조정 반영"
     else:
         ref_type, ref_id, why = "team_recompute", team_id, "경기 기록 반영"
     changed_players = 0

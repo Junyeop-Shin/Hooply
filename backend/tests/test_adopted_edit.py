@@ -200,3 +200,18 @@ def test_reinvite_does_not_overwrite_without_permission(client, club):
     # 초대한 사람이 직접 바꾸면 반영된다
     r = client.post(f"{API}/events/{e4}/guests", json={"display_name": "신준엽", "existing_player_id": gid, "skill_grade": 5, "height_cm": 182}, headers=inviter)
     assert r.status_code == 201 and r.json()["guest_grade"] == 5 and r.json()["player"]["height_cm"] == 182
+
+
+# 검증: 배정을 돌린 뒤(확정 전) 불참으로 바꾼 사람 · 취소한 게스트는 그 안을 확정할 때 빠진다
+def test_adopt_drops_people_who_left_after_the_run(client, club):
+    m = club["manager"]
+    eid, gids = _event_with_attendance(client, club, guests=2)
+    run = client.post(f"{API}/events/{eid}/assignments", json={"team_count": 2}, headers=m).json()
+    cand = run["candidates"][0]
+    member = next(x["id"] for x in cand["squads"][0]["members"] if x["kind"] == "MEMBER")
+    assert client.put(f"{API}/events/{eid}/attendances/{member}", json={"status": "ABSENT"}, headers=m).status_code == 200
+    assert client.delete(f"{API}/events/{eid}/guests/{gids[0]}", headers=m).status_code == 204
+    assert client.post(f"{API}/assignments/candidates/{cand['id']}:adopt", headers=m).status_code == 200
+    view = _adopted(client, eid, m)
+    assert _squad_of(view, member) is None and _squad_of(view, gids[0]) is None
+    assert sum(_sizes(view)) == sum(len(s["members"]) for s in cand["squads"]) - 2

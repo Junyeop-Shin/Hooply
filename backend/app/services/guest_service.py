@@ -63,8 +63,10 @@ def is_manager(db: Session, user: User, team_id: int) -> bool:
 
 
 def can_manage_guest(db: Session, user: User, guest: Player) -> bool:
-    """스펙 3절: (등록자 본인) OR (팀 매니저) OR ADMIN."""
-    return guest.created_by == user.id or is_manager(db, user, guest.team_id)
+    """스펙 3절: (지금도 팀에 있는 등록자 본인) OR (팀 매니저) OR ADMIN. 팀을 나간 등록자는 고칠 수 없다."""
+    if guest.created_by == user.id and caller_player(db, user, guest.team_id) is not None:
+        return True
+    return is_manager(db, user, guest.team_id)
 
 
 def require_guest(db: Session, player_id: int) -> Player:
@@ -94,9 +96,11 @@ def _member_priors(db: Session, team_id: int) -> list[Decimal]:
     )
 
 
-def grade_to_prior(db: Session, team_id: int, grade: int) -> Decimal:
-    """등급 1~5 → prior_overall. 회원 prior 가 5개 이상이면 그 분포의 분위수, 아니면 선형(등급 3 = 0점)."""
-    priors = _member_priors(db, team_id)
+def grade_to_prior(db: Session, team_id: int, grade: int, priors: list[Decimal] | None = None) -> Decimal:
+    """등급 1~5 → prior_overall. 회원 prior 가 5개 이상이면 그 분포의 분위수, 아니면 선형(등급 3 = 0점).
+    여러 게스트를 한 번에 계산할 때는 회원 분포(priors)를 한 번 읽어 넘긴다."""
+    if priors is None:
+        priors = _member_priors(db, team_id)
     if len(priors) >= 5:
         q = (grade - 0.5) / 5.0
         idx = min(int(q * len(priors)), len(priors) - 1)
@@ -110,6 +114,11 @@ def apply_guest_grade(db: Session, guest: Player, grade: int | None, by_user_id:
     첫 줄에서 팀 잠금을 건다 — 프로필을 먼저 쓰고 재계산에서 잠그면 교착이 났다 (quarter_service 모듈 docstring).
     """
     lock_team_stats(db, guest.team_id)
+    from app.services import survey_service  # 순환 import 회피
+
+    if guest.id in survey_service._active_ranking_z(db, guest.team_id):
+        guest.guest_grade = grade  # 매니저 정렬에 든 게스트는 칸이 등급보다 앞선다 — 등급은 칸에서 빠지면 쓰인다
+        return
     prof = guest.profile or PlayerProfile(player_id=guest.id)
     if guest.profile is None:
         guest.profile = prof
@@ -132,7 +141,7 @@ def apply_guest_grade(db: Session, guest: Player, grade: int | None, by_user_id:
             SkillRatingHistory(
                 player_id=guest.id, source=RatingSource.MANAGER_ADJUST, before_value=before, after_value=after,
                 delta=after - (before or Decimal(0)), ref_type="users", ref_id=by_user_id,
-                reason=f"게스트 실력 {'미지정(팀 평균으로 계산)' if grade is None else f'{grade}단계'}",
+                reason=f"게스트 실력 {'미지정(팀 평균으로 계산)' if grade is None else f'등급 {grade}'}",
             )
         )
     if prof.quarters_played:
@@ -264,6 +273,7 @@ def create_guest(
     preferred_position: Position | None, playable_positions: list[Position], height_cm: int | None = None,
 ) -> Player:
     """새 게스트 행 + 프로필 + 포지션. flush 까지, commit 은 호출자."""
+    lock_team_stats(db, team.id)  # 등급을 주면 팀 재계산까지 간다 — 첫 쓰기 전에 (잠금 순서)
     guest = Player(
         team_id=team.id, user_id=None, kind=PlayerKind.GUEST, display_name=display_name.strip(),
         role=TeamRole.PLAYER, status=PlayerStatus.ACTIVE, created_by=creator.id, joined_at=datetime.now(UTC), height_cm=height_cm,
@@ -284,6 +294,7 @@ def update_guest(
 ) -> Player:
     """보낸 필드만 바꾼다. `grade_given` 이 True 면 skill_grade=None 도 '미지정으로 되돌리기' 로 해석한다.
     `height_given` 도 같다 — 요청에 `height_cm: null` 을 명시하면 키를 지우고, 필드를 빼면 그대로 둔다."""
+    lock_team_stats(db, guest.team_id)  # 등급을 바꾸면 팀 재계산까지 간다 — 이름 · 키를 쓰기 전에 (잠금 순서)
     if display_name is not None:
         guest.display_name = display_name.strip()
     if height_given or height_cm is not None:
@@ -315,17 +326,19 @@ def merge(db: Session, guest: Player, into_player_id: int) -> Player:
     db.add(
         SkillRatingHistory(
             player_id=target.id, source=RatingSource.MERGE, ref_type="players", ref_id=guest.id,
-            reason=f"게스트 '{guest.display_name}'(#{guest.id}) 기록 승계",
+            reason=f"게스트 '{guest.display_name}' 기록 합침",
         )
     )
     db.flush()
-    from app.services import (  # 병합 즉시 게스트의 쿼터 · 정렬 자리가 회원 것으로 합산되도록 재계산
+    from app.services import (  # 병합 즉시 게스트의 쿼터 · 정렬 자리 · 지목이 회원 것으로 합산되도록 재계산
+        peer_service,
         rating_service,
         survey_service,
     )
 
     survey_service.recompute_team_priors(db, guest.team_id)  # 정렬 자리가 회원 ↔ 게스트로 옮겨 간다
     rating_service.recompute_team(db, guest.team_id)
+    peer_service.recompute_team_chemistry(db, guest.team_id)  # 게스트 시절 받은 지목도 회원 몫으로 (되돌리면 다시 게스트로)
     db.commit()
     return target
 
@@ -341,10 +354,11 @@ def unmerge(db: Session, guest: Player) -> Player:
     if member is not None and member.user_id is not None:
         _mark_not_same(db, guest, member.user_id)
     db.flush()
-    from app.services import rating_service, survey_service
+    from app.services import peer_service, rating_service, survey_service
 
     survey_service.recompute_team_priors(db, guest.team_id)  # 정렬 자리가 회원 ↔ 게스트로 옮겨 간다
     rating_service.recompute_team(db, guest.team_id)
+    peer_service.recompute_team_chemistry(db, guest.team_id)  # 게스트 시절 받은 지목도 회원 몫으로 (되돌리면 다시 게스트로)
     db.commit()
     return guest
 
@@ -388,9 +402,10 @@ def dismiss_candidate(db: Session, guest: Player, member: Player) -> None:
     db.commit()
 
 
-def merge_candidates(db: Session, team_id: int) -> list[tuple[Player, Player]]:
-    """이름이 같은 (게스트, 회원) 쌍. 게스트가 회원가입 후 팀에 들어온 경우를 찾는 힌트.
-    "다른 사람" 으로 남긴 짝(회원이 본인 확인을 거절했거나, 매니저가 숨겼거나, 이어 준 뒤 되돌린 짝)은 뺀다."""
+def merge_candidates(db: Session, team_id: int) -> list[tuple[Player, Player, bool]]:
+    """이름이 같은 (게스트, 회원, 본인 요청 여부) 쌍. 게스트가 회원가입 후 팀에 들어온 경우를 찾는 힌트.
+    "다른 사람" 으로 남긴 짝(회원이 본인 확인을 거절했거나, 매니저가 숨겼거나, 이어 준 뒤 되돌린 짝)은 뺀다.
+    회원이 "내 기록이 맞아요" 라고 한 짝(CONFIRMED)은 맨 앞에 둔다 — 합치는 것은 매니저가 한다."""
     from app.models import GuestClaim
     from app.models.enums import ClaimStatus
 
@@ -407,15 +422,16 @@ def merge_candidates(db: Session, team_id: int) -> list[tuple[Player, Player]]:
     for m in members:
         for key in {_norm_name(m.display_name), _norm_name(m.user.name if m.user else None), _norm_name(m.user.nickname if m.user else None)} - {""}:
             by_name.setdefault(key, []).append(m)
-    declined = set(db.execute(
-        select(GuestClaim.guest_player_id, GuestClaim.user_id)
-        .where(GuestClaim.guest_player_id.in_([g.id for g in guests]), GuestClaim.status == ClaimStatus.DECLINED)
-    ).tuples().all())
+    claims = {(gid, uid): st for gid, uid, st in db.execute(
+        select(GuestClaim.guest_player_id, GuestClaim.user_id, GuestClaim.status).where(GuestClaim.guest_player_id.in_([g.id for g in guests]))
+    ).tuples().all()}
     pairs = []
     for g in guests:
         for m in by_name.get(_norm_name(g.display_name), []):
-            if (g.id, m.user_id) not in declined:
-                pairs.append((g, m))
+            st = claims.get((g.id, m.user_id))
+            if st != ClaimStatus.DECLINED:
+                pairs.append((g, m, st == ClaimStatus.CONFIRMED))
+    pairs.sort(key=lambda t: not t[2])  # 안정 정렬 — 본인 요청만 앞으로
     return pairs
 
 
@@ -465,8 +481,9 @@ def pending_claims(db: Session, user: User) -> list[tuple[Player, Player, dict]]
     return out
 
 
-def claim(db: Session, user: User, guest: Player, accept: bool) -> Player | None:
-    """확인이면 내 player 로 병합(매니저 병합과 동일), 거절이면 기록만 남겨 다시 묻지 않는다. 반환: 병합된 내 player 또는 None."""
+def claim(db: Session, user: User, guest: Player, accept: bool) -> None:
+    """확인이면 매니저에게 합쳐 달라는 요청(CONFIRMED)만 남기고, 거절이면 다시 묻지 않는다.
+    바로 합치지 않는다 — 이름(닉네임)은 본인이 바꿀 수 있어 남의 게스트 기록을 가져갈 수 있기 때문이다. 합치기는 매니저가 한다."""
     from app.models import GuestClaim
     from app.models.enums import ClaimStatus
 
@@ -478,15 +495,10 @@ def claim(db: Session, user: User, guest: Player, accept: bool) -> Player | None
     if me is None:
         raise errors.NotAMember("이 팀에 속해 있어야 기록을 가져올 수 있어요.")
     if _norm_name(guest.display_name) not in {_norm_name(user.name), _norm_name(user.nickname)}:
-        raise errors.ForbiddenRole("이름이 같은 게스트 기록만 가져올 수 있어요. 다른 이름이면 매니저에게 기록을 이어 달라고 말해 주세요.")
+        raise errors.ForbiddenRole("이름이 같은 게스트 기록만 가져올 수 있어요. 다른 이름이면 매니저에게 기록을 합쳐 달라고 말해 주세요.")
     existing = db.scalar(select(GuestClaim).where(GuestClaim.guest_player_id == guest.id, GuestClaim.user_id == user.id))
     if existing is None:
         existing = GuestClaim(guest_player_id=guest.id, user_id=user.id, status=ClaimStatus.DECLINED)
         db.add(existing)
     existing.status = ClaimStatus.CONFIRMED if accept else ClaimStatus.DECLINED
-    if accept:
-        merge(db, guest, me.id)  # 병합 · 실력 재계산 · commit 까지 한다 — 여기서 다시 돌리지 않는다
-        db.refresh(me)
-        return me
     db.commit()
-    return None

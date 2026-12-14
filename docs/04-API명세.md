@@ -224,7 +224,7 @@
 | --- | --- | --- | --- |
 | GET | `/admin/users` | 전체 사용자 검색 | 200 |
 | GET | `/admin/players/{player_id}/raw` | 선수 원시 데이터 열람 | 200 · 403 |
-| PATCH | `/admin/players/{player_id}/rating` | 실력 지표 수동 보정 — 재계산 출발점에 더하는 오프셋 `admin_adjust`(±50)로 저장해 설문 · 정렬 · 쿼터 재계산 뒤에도 남는다. 대상에는 `ADMIN_ADJUST` 이력 한 줄, 여파로 바뀐 다른 선수에게는 "관리자 보정(선수 N) 재계산" 이력, 감사 로그 `after.affected_players` 에 그 인원수 | 200 · 400 · 403 |
+| PATCH | `/admin/players/{player_id}/rating` | 실력 지표 수동 보정 — 재계산 출발점에 더하는 오프셋 `admin_adjust`(±50)로 저장해 설문 · 정렬 · 쿼터 재계산 뒤에도 남는다. 대상에는 `ADMIN_ADJUST` 이력 한 줄, 여파로 바뀐 다른 선수에게는 "관리자 조정 반영"(ref_id = 보정한 선수) 이력, 감사 로그 `after.affected_players` 에 그 인원수 | 200 · 400 · 403 |
 | GET | `/admin/audit-logs` | 감사 로그 조회 | 200 |
 | GET | `/admin/teams` | 팀 목록 (승인 대기 우선) | 200 |
 | POST | `/admin/teams/{team_id}:approve` | 팀 승인 | 200 |

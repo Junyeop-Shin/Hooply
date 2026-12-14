@@ -159,7 +159,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
             <div className="-my-2 flex">
               {([['skill', '실력'], ['position', '포지션'], ['attendance', '참석']] as const).map(([k, l]) => {
                 const on = sort.key === k
-                const hint = !on ? '' : k === 'position' ? (sort.desc ? ' C→PG' : ' PG→C') : sort.desc ? ' 높은순' : ' 낮은순'
+                const hint = !on ? '' : k === 'position' ? (sort.desc ? ' C→PG' : ' PG→C') : sort.desc ? ' 높은 순' : ' 낮은 순'
                 return (
                   // 보이는 칩은 작게, 누르는 칸은 44px
                   <button key={k} onClick={() => clickSort(k)} aria-pressed={on} className="flex min-h-11 items-center px-0.5">
@@ -234,7 +234,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
         {posFor && (
           <Sheet label={`${posFor.display_name} 포지션 수정`} title={`${posFor.display_name}님의 포지션`} onClose={() => setPosFor(null)} tall={false}>
             <div className="space-y-3">
-              <p className="text-sm text-muted">할 수 있는 포지션을 <b>선호하는 순서대로</b> 눌러 주세요. 이 팀에만 적용되고, 본인이 프로필에서 고치면 그 값으로 바뀌어요.</p>
+              <p className="text-sm text-muted">할 수 있는 포지션을 <b>선호하는 순서대로</b> 눌러 주세요. 이 팀에만 적용되고, 본인이 프로필에서 수정하면 그 값으로 바뀌어요.</p>
               <PositionPicker value={posOrder} onChange={setPosOrder} />
               <Button full loading={savePos.isPending} disabled={posOrder.length === 0} onClick={() => savePos.mutate()}>저장</Button>
             </div>
@@ -307,7 +307,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
         <Card className="flex items-center justify-between">
           <div>
             <p className="text-xs text-muted">실력 정렬</p>
-            <p className="text-sm font-semibold text-ink">팀원 순서를 매기면 초기 실력에 반영돼요</p>
+            <p className="text-sm font-semibold text-ink">팀원을 A~E 칸에 나누면 처음 실력에 반영돼요</p>
           </div>
           <Button variant="ghost" className="shrink-0 whitespace-nowrap text-sm" onClick={() => nav(`/teams/${id}/ranking`)}>정렬하기</Button>
         </Card>

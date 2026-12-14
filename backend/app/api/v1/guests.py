@@ -112,12 +112,13 @@ def merge_candidates(db: DB, me: TeamManager, team: Annotated[Team, Depends(get_
     - **권한:** 팀 매니저 또는 ADMIN.
     - **처리:** 미병합 게스트의 `display_name`과 회원의 표시 이름·이름·닉네임을 대소문자 무시로
       비교한다. 동명이인일 수 있으므로 **자동 병합하지 않고** 매니저가 확인 후 `:merge`를 부른다.
+      회원이 본인 확인에서 "내 기록이 맞아요" 라고 한 짝은 `requested=true` 로 맨 앞에 온다.
     - **오류:** `404 NOT_FOUND`, `403 FORBIDDEN_ROLE`.
     - **상태:** `구현됨`.
     - **설계서:** FR-13, 6.2절 병합 절차, S-08 계정 연결.
     """
     pairs = guest_service.merge_candidates(db, team.id)
-    return ItemList(items=[MergeCandidate(guest=to_card(g, include_grade=True), member=to_card(m, include_grade=True)) for g, m in pairs])
+    return ItemList(items=[MergeCandidate(guest=to_card(g, include_grade=True), member=to_card(m, include_grade=True), requested=req) for g, m, req in pairs])
 
 
 @router.post(
@@ -252,13 +253,14 @@ def my_guest_claims(db: DB, user: CurrentUser):
 
 @router.post(
     "/players/{guest_player_id}:claim", response_model=ItemList[GuestClaimView],
-    responses=errors(_403=("FORBIDDEN_ROLE", "NOT_A_MEMBER"), _409="ALREADY_MERGED"), summary="게스트 기록 본인 확인 (병합 / 거절)",
+    responses=errors(_403=("FORBIDDEN_ROLE", "NOT_A_MEMBER"), _409="ALREADY_MERGED"), summary="게스트 기록 본인 확인 (합치기 요청 / 거절)",
 )
 def claim_guest(db: DB, user: CurrentUser, guest_player_id: int, body: GuestClaimIn):
-    """게스트 기록이 내 것이면 내 계정(그 팀의 players 행)으로 병합하고, 아니면 거절로 기록해 다시 묻지 않는다.
+    """게스트 기록이 내 것이면 매니저에게 합쳐 달라는 요청을 남기고, 아니면 거절로 기록해 다시 묻지 않는다.
 
     - **권한:** 그 팀에 속한 회원 본인. 이름이 같은 게스트만 가능 (다르면 매니저 병합 경로).
-    - **처리:** 확인 시 `merged_into_player_id` 로 병합(매니저 병합과 동일)하고 팀 실력 지표를 재계산한다. 되돌리기는 매니저의 `:unmerge`.
+    - **처리:** 확인 시 바로 합치지 않고 요청(`CONFIRMED`)만 남긴다 — 이름은 본인이 바꿀 수 있어서다.
+      매니저의 병합 후보(`merge-candidates`)에 `requested=true` 로 맨 앞에 뜨고, 매니저가 `:merge` 로 합친다.
     - **오류:** `403 NOT_A_MEMBER / FORBIDDEN_ROLE`, `409 ALREADY_MERGED`, `404 NOT_FOUND`.
     - **상태:** `구현됨`. 응답은 남은 확인 목록.
     """

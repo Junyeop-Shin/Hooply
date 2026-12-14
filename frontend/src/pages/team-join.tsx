@@ -53,7 +53,7 @@ export function TeamCreatePage() {
           <Field label="소개 (선택)" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="매주 화요일 8시, 초보 환영" />
           <Field label="홈 코트 (선택)" value={form.home_court} onChange={(e) => setForm({ ...form, home_court: e.target.value })} placeholder="서초체육관" maxLength={100} />
           {m.isError && <Alert>{errMsg(m.error, '팀을 만들지 못했어요.')}</Alert>}
-          <Alert kind="info">팀을 만든 사람이 매니저가 돼요. 나중에 다른 팀원에게 권한을 넘길 수 있어요.</Alert>
+          <Alert kind="info">팀을 만든 사람이 팀장이 돼요. 나중에 다른 팀원에게 팀장을 넘길 수 있어요.</Alert>
         </Content>
         <BottomAction>
           {!form.name.trim() && <p className="mb-2 text-center text-xs text-muted">팀 이름을 입력하면 코드를 받을 수 있어요</p>}

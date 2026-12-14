@@ -10,6 +10,8 @@ test('쿼터 기록: 명단에 없던 사람을 반대 팀에 넣을 수 있다'
   await openEvent(page, EVENT.LAST_WEEK)
   await page.getByRole('button', { name: '경기 기록 보기 · 수정' }).click()
   await expect(page.getByRole('heading', { name: '경기 기록' })).toBeVisible()
+  // 5명씩 채운 쿼터는 한 줄로 접혀 있다 — 마지막 쿼터만 펴져 있다
+  await page.getByRole('button', { name: '1쿼터 펼치기' }).click()
 
   // 쿼터 길이는 1~10분 중에서 고른다
   const dur = page.getByLabel('1쿼터 길이(분)')

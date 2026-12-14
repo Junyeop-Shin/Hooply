@@ -671,7 +671,7 @@ def test_concurrent_quarter_saves_same_team(client, club):
 
 
 # 검증: 보정 한 번에 대상의 이력은 ADMIN_ADJUST 한 줄뿐이고(RESIDUAL "경기 기록 반영" 이 덧붙지 않는다), 여파로 바뀐 다른 선수에게는
-# "관리자 보정(선수 N) 재계산" 이력이 남으며, 감사 로그에 그 인원수가 적힌다
+# "관리자 조정 반영" 이력(ref_id 가 보정한 선수)이 남으며, 감사 로그에 그 인원수가 적힌다
 def test_admin_adjust_history_bookkeeping(client, signup, club):
     from app.models import AuditLog, SkillRatingHistory
 
@@ -688,7 +688,7 @@ def test_admin_adjust_history_bookkeeping(client, signup, club):
         mine = db.scalars(select(SkillRatingHistory).where(SkillRatingHistory.player_id == pid).order_by(SkillRatingHistory.id)).all()[n_before:]
         assert [h.source for h in mine] == ["ADMIN_ADJUST"] and mine[0].reason == "실력 확인"
         others = db.scalars(select(SkillRatingHistory).where(SkillRatingHistory.ref_type == "admin_adjust")).all()
-        assert others and all(o.ref_id == pid and o.player_id != pid and o.reason.startswith(f"관리자 보정(선수 {pid}) 재계산") for o in others)
+        assert others and all(o.ref_id == pid and o.player_id != pid and o.reason.startswith("관리자 조정 반영") for o in others)
         log = db.scalar(select(AuditLog).where(AuditLog.action == "ADMIN_RATING_ADJUST").order_by(AuditLog.id.desc()))
         assert log.after["affected_players"] == len({o.player_id for o in others})
 

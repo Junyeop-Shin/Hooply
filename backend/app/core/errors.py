@@ -155,13 +155,13 @@ SurveyNotOpen = _error(403, "SURVEY_NOT_OPEN", "일정이 끝나면 투표할 �
 # 404 — 리소스 없음.
 # ---------------------------------------------------------------------------
 # 범용. 문구를 바꿔 쓴다 ("팀을 찾을 수 없어요." 등) — deps.get_team_or_404 / get_event_or_404
-NotFound = _error(404, "NOT_FOUND", "찾을 수 없어요. 이미 지워졌을 수 있어요.")
+NotFound = _error(404, "NOT_FOUND", "찾을 수 없어요. 이미 삭제됐을 수 있어요.")
 # 팀 코드 오타/재발급으로 만료 — S-06 팀 가입 (POST /teams/join)
 TeamCodeNotFound = _error(404, "TEAM_CODE_NOT_FOUND", "없는 팀 코드예요. 매니저에게 코드를 다시 확인해 주세요.")
 # 매니저가 아직 배정을 확정하지 않음 — S-14 플레이어 배정 결과 (GET /events/{id}/assignment/adopted)
 NotAdoptedYet = _error(404, "NOT_ADOPTED_YET", "아직 확정된 팀 배정이 없어요.")
 # 매니저 실력 정렬(F14)을 한 번도 저장하지 않음 — GET /teams/{id}/rankings/latest
-NoRanking = _error(404, "NO_RANKING", "아직 저장된 실력 순서가 없어요.")
+NoRanking = _error(404, "NO_RANKING", "아직 저장한 실력 정렬이 없어요.")
 
 # ---------------------------------------------------------------------------
 # 409 — 현재 상태와 충돌. "이미 ~했다" 류.
@@ -179,7 +179,7 @@ AlreadyAdopted = _error(409, "ALREADY_ADOPTED", "이미 확정한 팀 배정이 
 # 그 카카오 회원번호가 이미 다른 users 에 연결됨 — POST /auth/kakao/link
 IdentityAlreadyLinked = _error(
     409, "IDENTITY_ALREADY_LINKED",
-    "이 카카오는 다른 HOOPLY 계정에 연결돼 있어요. 그 계정에 기록이 없다면 카카오로 로그인해 탈퇴한 뒤 다시 연결해 주세요.",
+    "이 카카오 계정은 다른 HOOPLY 계정에 연결돼 있어요. 그 계정에 기록이 없다면 카카오로 로그인해 탈퇴한 뒤 다시 연결해 주세요.",
 )
 # merged_into_player_id 가 이미 채워진 게스트를 또 병합 — POST /players/{id}:merge
 AlreadyMerged = _error(409, "ALREADY_MERGED", "이미 기록을 합친 게스트예요.")
@@ -192,7 +192,7 @@ RETRY_MESSAGE = "잠시 뒤 다시 시도해 주세요."
 # 422 — 형식은 맞지만 도메인 규칙에 걸림.
 # ---------------------------------------------------------------------------
 # 팀원 5명 미만(PENDING)인 팀에서 일정 등록 — POST /teams/{id}/events (FR-06)
-TeamNotActive = _error(422, "TEAM_NOT_ACTIVE", "팀 인원이 5명 이상 모이면 일정을 만들 수 있어요.")
+TeamNotActive = _error(422, "TEAM_NOT_ACTIVE", "관리자 승인 뒤 팀원이 5명 이상이면 일정을 만들 수 있어요.")
 # 참석자 < 팀 수 × 5 — 배정 실행/검증 (FR-33). 문구에 현재 인원을 넣어 던지는 것을 권장
 NotEnoughPlayers = _error(422, "NOT_ENOUGH_PLAYERS", "팀을 배정하기에 참석 인원이 부족해요.")
 # rsvp_deadline 이 지난 뒤 본인 참석 응답 — PUT /events/{id}/attendance (FR-09)
@@ -210,7 +210,7 @@ AssignmentLocked = _error(422, "ASSIGNMENT_LOCKED", "경기 기록이 있는 일
 # 직접 만든 전술이 재생 가능성 검사(docs/07 FR-41)를 통과하지 못함 — details[] 에 "N단계: …" 문장
 PlayNotPlayable = _error(422, "PLAY_NOT_PLAYABLE", "이대로는 전술판에서 재생할 수 없어요.")
 # 병합 방향이 게스트 → 회원이 아님 (회원끼리, 게스트끼리 등) — POST /players/{id}:merge
-MergeKindMismatch = _error(422, "MERGE_KIND_MISMATCH", "게스트 기록만 팀원에게 이어 줄 수 있어요.")
+MergeKindMismatch = _error(422, "MERGE_KIND_MISMATCH", "게스트 기록만 팀원 기록과 합칠 수 있어요.")
 
 # --- 422 배정 제약 실현 불가 (9.6절 사전 실현가능성 검사) ---
 # 이 그룹은 details[] 에 어떤 group_no·player_ids 가 문제인지 반드시 담는다.

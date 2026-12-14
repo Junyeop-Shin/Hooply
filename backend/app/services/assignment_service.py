@@ -631,6 +631,16 @@ def adopt(db: Session, cand: AssignmentCandidate) -> AssignmentCandidate:
             other.is_adopted = False
     db.flush()
     cand.is_adopted = True
+    # 배정을 돌린 뒤 불참으로 바꾼 사람(취소한 게스트 포함)은 확정하면서 뺀다 — 확정 뒤의 불참은 drop_from_adopted 가 뺀다 (FR-64)
+    attending = set(db.scalars(select(EventAttendance.player_id).where(EventAttendance.event_id == run_row.event_id, EventAttendance.status == AttendanceStatus.ATTEND)))
+    db.flush()  # 확정 표시를 먼저 내려 둔다 — load_candidate 가 다시 읽으며 덮어쓴다
+    full = load_candidate(db, cand.id)
+    gone = [s for sq in full.squads for s in sq.slots if s.player_id not in attending]
+    if gone:
+        for s in gone:
+            db.delete(s)
+        _reload_slots(db, full)
+        _recompute_candidate(db, full)
     event = db.get(Event, run_row.event_id)
     if event.status == EventStatus.OPEN:
         event.status = EventStatus.CLOSED

@@ -106,7 +106,7 @@ def _view(tp: TeamPlay, me: Player, names: dict[int, str]) -> TeamPlayView:
 
 def _require_editor(tp: TeamPlay, me: Player) -> None:
     if not (_is_author(tp, me) or _is_manager(me)):
-        raise errors.ForbiddenRole("만든 사람이나 매니저만 고치거나 지울 수 있어요.")
+        raise errors.ForbiddenRole("만든 사람이나 매니저만 수정하거나 삭제할 수 있어요.")
 
 
 def _user_names(db: Session, ids: set[int | None]) -> dict[int, str]:

@@ -330,6 +330,8 @@ export interface LockSuggestion {
 export interface MergeCandidate {
   guest: PlayerCard
   member: PlayerCard
+  /** 회원이 본인 확인에서 "내 기록이 맞아요" 라고 했다 — 합치는 것은 매니저 */
+  requested?: boolean
 }
 
 export interface Page<T> {

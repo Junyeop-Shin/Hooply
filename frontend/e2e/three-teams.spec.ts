@@ -12,7 +12,7 @@ test('참석 16명이면 「3팀으로 나누기」를 체크하면 블랙 · �
   await page.getByText('3팀으로 배정').click()
   await expect(page.getByText(/레드 팀 \(0명\)/)).toBeVisible()
   await expect(page.getByText(/\d · \d · \d명씩/)).toBeVisible()
-  await expect(page.getByRole('button', { name: '3팀으로 3가지 배정안 만들기' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '3팀 배정안 만들기 (3가지)' })).toBeEnabled()
   // 다시 끄면 두 칸
   await page.getByText('3팀으로 배정').click()
   await expect(page.getByText(/레드 팀 \(0명\)/)).toHaveCount(0)

@@ -35,7 +35,7 @@ export function MarginTrend({ points }: { points: MarginPoint[] }) {
 
 const PAGE = 10
 
-/** 목록을 10개씩 끊어 카드 안에서 페이지 이동 (최신순 목록 기준: ‹ 최근 / 이전 ›) */
+/** 목록을 10개씩 끊어 카드 안에서 페이지 이동 (최신순 목록 기준: ‹ 더 최근 / 더 지난 ›) */
 export function Paged<T>({ items, render, unit = '개' }: { items: T[]; render: (item: T, i: number) => ReactNode; unit?: string }) {
   const [page, setPage] = useState(0)
   const pages = Math.max(1, Math.ceil(items.length / PAGE))
@@ -44,9 +44,9 @@ export function Paged<T>({ items, render, unit = '개' }: { items: T[]; render: 
     <Card className="divide-y divide-line p-0">
       {pages > 1 && (
         <div className="flex items-center justify-between px-4 py-2 text-xs">
-          <button disabled={cur === 0} onClick={() => setPage(cur - 1)} className="-my-2 min-h-11 rounded-lg px-2 font-semibold text-ink-2 disabled:opacity-30">‹ 최근</button>
+          <button disabled={cur === 0} onClick={() => setPage(cur - 1)} className="-my-2 min-h-11 rounded-lg px-2 font-semibold text-ink-2 disabled:opacity-30">‹ 더 최근</button>
           <span className="text-muted">{cur * PAGE + 1}–{Math.min(items.length, (cur + 1) * PAGE)} / {items.length}{unit}</span>
-          <button disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} className="-my-2 min-h-11 rounded-lg px-2 font-semibold text-ink-2 disabled:opacity-30">이전 ›</button>
+          <button disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} className="-my-2 min-h-11 rounded-lg px-2 font-semibold text-ink-2 disabled:opacity-30">더 지난 ›</button>
         </div>
       )}
       {items.slice(cur * PAGE, cur * PAGE + PAGE).map((it, i) => render(it, cur * PAGE + i))}

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.core import errors
 from app.core.security import generate_team_code
+from app.db.session import lock_team_stats
 from app.models import Player, PlayerProfile, Team, User
 from app.models.enums import ApprovalStatus, PlayerKind, PlayerStatus, TeamRole, TeamStatus
 from app.schemas.team import TeamCreate
@@ -156,6 +157,7 @@ def join_team(db: Session, user: User, team_code: str) -> Team:
     team = db.scalar(select(Team).where(Team.team_code == team_code.upper()))
     if team is None or team.status == TeamStatus.ARCHIVED:
         raise errors.TeamCodeNotFound()
+    lock_team_stats(db, team.id)  # 가입하면 팀 사전값을 다시 계산한다 — 참가자 행을 쓰기 전에 (잠금 순서)
     existing = db.scalar(select(Player).where(Player.team_id == team.id, Player.user_id == user.id))
     if existing is not None:
         if existing.status == PlayerStatus.ACTIVE:
@@ -203,7 +205,7 @@ def unremove(db: Session, team: Team, player: Player) -> Player:
     """제외(REMOVED)를 한 사람만 푼다 → LEFT. 지금 팀 코드로 다시 들어올 수 있다 (docs/09 3-7).
     팀 코드 재발급(모두 풀림 · 초대 링크 무효)과 따로 쓴다. 바로 팀원으로 되돌리지는 않는다 — 본인이 다시 들어온다."""
     if player.team_id != team.id or player.status != PlayerStatus.REMOVED:
-        raise errors.ValidationError("제외한 사람만 풀 수 있어요.")
+        raise errors.ValidationError("제외한 사람만 제외를 해제할 수 있어요.")
     player.status = PlayerStatus.LEFT
     db.commit()
     return player
@@ -323,7 +325,7 @@ def leave_team(db: Session, team: Team, me: Player) -> None:
     가장 먼저 매니저가 된 사람에게 팀장이 넘어간다. 마지막 남은 사람이 나가면 팀은 PENDING 이 된다. commit 까지.
     """
     if me.status != PlayerStatus.ACTIVE:
-        raise errors.NotAMember("이미 이 팀에 속해 있지 않아요.")
+        raise errors.NotAMember("이 팀에 속해 있지 않아요.")
     others_active = db.scalar(
         select(Player.id).where(Player.team_id == team.id, Player.status == PlayerStatus.ACTIVE, Player.kind == PlayerKind.MEMBER, Player.id != me.id).limit(1)
     )

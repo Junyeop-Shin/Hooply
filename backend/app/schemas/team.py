@@ -131,6 +131,7 @@ class MergeCandidate(BaseModel):
 
     guest: PlayerCard
     member: PlayerCard
+    requested: bool = Field(default=False, description="회원이 본인 확인에서 \"내 기록이 맞아요\" 라고 했다 (FR-13a) — 합치는 것은 매니저")
 
 
 class MergeDismiss(BaseModel):

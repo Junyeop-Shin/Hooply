@@ -352,7 +352,7 @@ function dday(date: string) {
 
 /**
  * "지난 일정에 게스트로 온 기록이 있어요. 본인이 맞나요?" — 같은 이름의, 아직 이어 주지 않은 게스트가 있을 때만 보인다.
- * 맞다고 하면 그 팀의 내 기록으로 이어받고(매니저의 기록 이어 주기와 같은 처리), 아니라고 하면 다시 묻지 않는다.
+ * 맞다고 하면 매니저에게 합쳐 달라는 요청이 가고(매니저가 확인하고 합친다), 아니라고 하면 다시 묻지 않는다.
  */
 export function GuestClaimCards({ teamId }: { teamId?: number } = {}) {
   const qc = useQueryClient()
@@ -363,7 +363,7 @@ export function GuestClaimCards({ teamId }: { teamId?: number } = {}) {
     onMutate: ({ gid }) => setBusy(gid),
     onSuccess: (_, v) => {
       qc.invalidateQueries({ queryKey: ['me'] }); qc.invalidateQueries({ queryKey: ['profile'] }); qc.invalidateQueries({ queryKey: ['stats'] }); qc.invalidateQueries({ queryKey: ['team'] })
-      toast(v.accept ? '기록을 이어받았어요. 프로필의 기록에서 볼 수 있어요.' : '알겠어요. 다시 묻지 않을게요.')
+      toast(v.accept ? '매니저에게 알렸어요. 매니저가 확인하면 기록이 합쳐져요.' : '알겠어요. 다시 묻지 않을게요.')
     },
     onError: (e) => toast(errorMessage(e, '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), 'error'),
     onSettled: () => setBusy(null),
@@ -379,10 +379,10 @@ export function GuestClaimCards({ teamId }: { teamId?: number } = {}) {
             <b>{c.team_name}</b>에 게스트 <b>{c.guest.display_name}</b>{josa(c.guest.display_name, '으로')} 참석 {c.events_attended}회 · 출전 {c.quarters_played}쿼터
             {c.last_event_date ? ` · 마지막 ${Number(c.last_event_date.slice(5, 7))}/${Number(c.last_event_date.slice(8, 10))}` : ''}
           </p>
-          <p className="mt-1 text-xs text-muted">맞으면 그 기록을 내 기록으로 이어받아요. 아니면 다시 묻지 않아요.</p>
+          <p className="mt-1 text-xs text-muted">맞으면 매니저가 확인한 뒤 내 기록으로 합쳐 줘요. 아니면 다시 묻지 않아요.</p>
           <div className="mt-3 flex flex-col-reverse gap-1">
             <Button variant="ghost" full className="text-sm" disabled={busy === c.guest.id} onClick={() => decide.mutate({ gid: c.guest.id, accept: false })}>내 기록이 아니에요</Button>
-            <Button full variant="secondary" className="text-sm" loading={busy === c.guest.id} onClick={async () => { if (await confirm({ title: '내 기록으로 이어받을까요?', body: `${c.team_name}의 게스트 ${c.guest.display_name} 기록(참석 ${c.events_attended}회 · 출전 ${c.quarters_played}쿼터)을 내 기록으로 이어받아요.`, confirmLabel: '기록 이어받기' })) decide.mutate({ gid: c.guest.id, accept: true }) }}>내 기록이 맞아요 · 이어받기</Button>
+            <Button full variant="secondary" className="text-sm" loading={busy === c.guest.id} onClick={async () => { if (await confirm({ title: '매니저에게 합쳐 달라고 할까요?', body: `${c.team_name}의 게스트 ${c.guest.display_name} 기록(참석 ${c.events_attended}회 · 출전 ${c.quarters_played}쿼터)이 내 기록이 맞다고 매니저에게 알려요. 매니저가 확인하면 합쳐져요.`, confirmLabel: '매니저에게 알리기' })) decide.mutate({ gid: c.guest.id, accept: true }) }}>내 기록이 맞아요</Button>
           </div>
         </Card>
       ))}

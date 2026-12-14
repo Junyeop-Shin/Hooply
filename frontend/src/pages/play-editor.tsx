@@ -376,7 +376,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
           />
           {/* 손가락으로 쓰는 화면에는 필요 없는 안내 — 마우스 · 키보드가 있는 기기에서만 */}
           <p className="hidden px-1 text-xs text-muted [@media(pointer:fine)]:block">
-            키보드로는 동그라미에서 {k === null ? '화살표 키로 옮겨요 (Shift 와 함께 누르면 크게).' : 'Enter 로 고르고, 목적지는 화살표 키로 옮긴 뒤 Enter 로 정해요.'}
+            키보드로는 동그라미에서 {k === null ? '화살표 키로 옮겨요 (Shift와 함께 누르면 크게).' : 'Enter로 고르고, 목적지는 화살표 키로 옮긴 뒤 Enter로 정해요.'}
           </p>
           {k === null ? (
             <div className="flex items-center gap-2">
@@ -466,7 +466,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
         <section className="space-y-2">
           <SectionTitle>막히면 (선택)</SectionTitle>
           <CounterInput value={counter} onChange={setCounter} />
-          {counter.trim() && <p className="px-1 text-xs text-muted">보이는 모습: {renderCounter(counter)}</p>}
+          {counter.trim() && <p className="px-1 text-xs text-muted">미리 보기: {renderCounter(counter)}</p>}
         </section>
 
         {save.isError && !saveError && <Alert>{errorMessage(save.error, '저장하지 못했어요.')}</Alert>}

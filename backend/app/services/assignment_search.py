@@ -227,7 +227,7 @@ def prepare(roster: list[RosterPlayer], body: AssignmentRunRequest) -> Prepared:
         node = node_of[p.player_id]
         sq = p.squad_no - 1
         if node in pins and pins[node] != sq:
-            v.append(ConstraintViolation(code="CONSTRAINT_CONFLICT", message="같은 묶음의 사람이 서로 다른 팀에 배치됐어요.", player_ids=supernodes[node]))
+            v.append(ConstraintViolation(code="CONSTRAINT_CONFLICT", message="같이 묶은 사람을 서로 다른 팀에 미리 배치했어요.", player_ids=supernodes[node]))
         pins[node] = sq
     pinned_count = [0] * t
     for node, sq in pins.items():
@@ -238,7 +238,7 @@ def prepare(roster: list[RosterPlayer], body: AssignmentRunRequest) -> Prepared:
     # SEPARATE 인데 같은 팀에 PIN
     for a, b in sep_pairs:
         if a in pins and b in pins and pins[a] == pins[b]:
-            v.append(ConstraintViolation(code="SEPARATE_INFEASIBLE", message="갈라놓기로 지정한 두 사람이 같은 팀에 배치됐어요.", player_ids=supernodes[a] + supernodes[b]))
+            v.append(ConstraintViolation(code="SEPARATE_INFEASIBLE", message="갈라놓은 두 사람을 같은 팀에 미리 배치했어요.", player_ids=supernodes[a] + supernodes[b]))
 
 
     # 경고 (차단 아님)
@@ -254,7 +254,7 @@ def prepare(roster: list[RosterPlayer], body: AssignmentRunRequest) -> Prepared:
     # 설문도 실력 정렬도 없는 팀원 — 초대 링크로 막 온 새 팀원은 설문 전에 가입 · 응답할 수 있다 (docs/10 F-3)
     unknown_members = [r for r in roster if not r.is_guest and not r.known]
     if unknown_members:
-        warnings.append(f"팀원 {len(unknown_members)}명은 설문 · 실력 정렬이 없어 팀 평균으로 계산해요 (실력 정렬에 넣으면 그 순서를 써요)")
+        warnings.append(f"팀원 {len(unknown_members)}명은 설문 · 실력 정렬이 없어 팀 평균으로 계산해요 (실력 정렬에서 칸에 넣으면 그 칸을 써요)")
 
     return Prepared(
         roster=rmap, team_count=t, sizes=sizes, supernodes=supernodes, node_of=node_of, pins=pins,
@@ -790,7 +790,7 @@ def _validate_prepared(prep: Prepared) -> ValidateResult:
     ideal = list(prep.sizes)
     if first_partition(prep) is None:
         code = "SEPARATE_INFEASIBLE" if prep.separate_pairs else "LOCK_PARTITION_INFEASIBLE"
-        msg = "갈라놓기 제약을 모두 만족하는 팀 구성이 없어요." if prep.separate_pairs else _partition_msg(prep)
+        msg = "갈라놓기를 모두 지키는 팀 구성이 없어요." if prep.separate_pairs else _partition_msg(prep)
         return ValidateResult(feasible=False, violations=[ConstraintViolation(code=code, message=msg)], warnings=prep.warnings)
     if prep.team_count == 2 and len(prep.supernodes) <= MAX_SUPERNODES:  # 지역 탐색은 초기해 인원이라 실제 결과와 다를 수 있다 → run() 이 고른 안으로
         _warn_uneven(prep, ideal)

@@ -148,6 +148,33 @@ def test_merged_guest_hands_ranking_tier_to_member(client, club):
     assert client.post(f"{API}/players/{gid}:unmerge", headers=m).status_code == 200
     latest = client.get(f"{API}/teams/{tid}/rankings/latest", headers=m).json()
     assert newbie not in {e["player"]["id"] for e in latest["entries"]} and gid in {e["player"]["id"] for e in latest["entries"]}
+    assert float(stat(newbie)["prior_overall"]) == before  # 되돌리면 이어받았던 칸의 사전값도 빠진다
+
+
+# 검증: 정렬에 들어 있다가 새 정렬에서 빠진 사람은 예전 칸 값이 남지 않는다 — 게스트는 자기 등급으로, 칸에 든 게스트는 등급을 바꿔도 칸이 앞선다
+def test_dropped_from_ranking_returns_to_grade(client, club):
+    m, tid, pid = club["manager"], club["team_id"], club["pid"]
+    names = [n for n, *_ in ROSTER]
+    ev = client.post(f"{API}/teams/{tid}/events", json={"event_date": "2026-09-06"}, headers=m).json()["id"]
+    gid = client.post(f"{API}/events/{ev}/guests", json={"display_name": "칸게스트", "skill_grade": 3}, headers=m).json()["player"]["id"]
+
+    def prior(p):
+        return float(client.get(f"{API}/players/{p}/stats", headers=m).json()["prior_overall"])
+
+    graded = prior(gid)
+    ids = [gid] + [pid[n] for n in names]
+    tiers = [1] + [3] * (len(ids) - 2) + [5]
+    assert client.post(f"{API}/teams/{tid}/rankings", json={"player_ids": ids, "tiers": tiers}, headers=m).status_code == 201
+    ranked = prior(gid)
+    assert ranked > graded
+    # 칸에 든 게스트의 등급을 바꿔도 사전값은 칸 그대로
+    assert client.patch(f"{API}/players/{gid}", json={"skill_grade": 5}, headers=m).status_code == 200
+    assert prior(gid) == ranked
+    # 새 정렬에서 빼면 등급(5)으로 돌아간다
+    ids2, tiers2 = ids[1:], tiers[1:]
+    tiers2[0] = 1
+    assert client.post(f"{API}/teams/{tid}/rankings", json={"player_ids": ids2, "tiers": tiers2}, headers=m).status_code == 201
+    assert prior(gid) != ranked and prior(gid) > graded
 
 
 # 검증: 단골 게스트(두 번 이상 온 사람)를 불러와 실력 정렬에 넣으면, 게스트도 정렬 순위가 사전값에 들어간다

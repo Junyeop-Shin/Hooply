@@ -1,6 +1,6 @@
 /**
  * S-08 팀원 관리의 게스트 기록 잇기 (FR-13, docs/09 3-4 · 3-5).
- * - 같은 이름의 짝: 기록 이어 주기 / "다른 사람이에요" 로 숨기기 (그 회원의 본인 확인 카드도 사라진다)
+ * - 같은 이름의 짝: 기록 합치기 / "다른 사람이에요" 로 숨기기 (그 회원의 본인 확인 카드도 사라진다). 본인이 맞다고 한 짝이 맨 앞
  * - 이어 준 기록: 매니저가 이었든 본인 확인으로 이었든 여기서 되돌린다
  * - 이름이 다른 게스트: 게스트를 찾아 팀원을 골라 잇는다 (게스트 때 "민수" · 가입 뒤 "김민수")
  */
@@ -59,6 +59,7 @@ export function GuestRecordsSection({ teamId, members }: { teamId: number; membe
               <Card key={`${c.guest.id}-${c.member.id}`} className="space-y-2 py-3">
                 <div className="text-sm">
                   <p className="font-semibold text-ink">게스트 {c.guest.display_name} <span className="text-faint">→</span> 팀원 {c.member.display_name}</p>
+                  {c.requested && <p className="text-xs font-semibold text-brand-ink">{c.member.display_name}님이 본인 기록이 맞다고 했어요</p>}
                   <p className="text-xs text-muted">게스트 때 배정 · 경기 · 투표 기록이 이 팀원 기록으로 합쳐져요.</p>
                 </div>
                 <div className="flex justify-end gap-2">
@@ -121,7 +122,7 @@ function PickMergeSheet({ teamId, members, busy, onPick, onClose }: {
         <div className="space-y-3">
           <Field label="게스트 이름" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 일부로 찾기" />
           {guests.isLoading ? <Spinner /> : list.length === 0 ? (
-            <p className="text-sm text-muted">{term ? '그 이름의 게스트가 없어요.' : '아직 이을 수 있는 게스트가 없어요.'}</p>
+            <p className="text-sm text-muted">{term ? '그 이름의 게스트가 없어요.' : '아직 합칠 수 있는 게스트가 없어요.'}</p>
           ) : (
             <div className="space-y-1.5">
               {list.map((g) => (

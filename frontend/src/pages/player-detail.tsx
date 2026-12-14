@@ -13,8 +13,8 @@ import { MarginTrend, Paged, QuarterList } from '../components/stats'
 import { Content, Screen, TopBar } from '../components/layout'
 
 const SOURCE_LABEL: Record<string, string> = {
-  SURVEY: '가입 설문', MANAGER_SORT: '매니저가 매긴 순서', RESIDUAL: '경기 기록', PEER_VOTE: '경기 후 투표',
-  MANAGER_ADJUST: '매니저가 직접 조정', ADMIN_ADJUST: '관리자가 직접 조정', MERGE: '게스트 기록 이어받기',
+  SURVEY: '가입 설문', MANAGER_SORT: '매니저가 나눈 칸', RESIDUAL: '경기 기록', PEER_VOTE: '경기 후 투표',
+  MANAGER_ADJUST: '매니저가 직접 조정', ADMIN_ADJUST: '관리자가 직접 조정', MERGE: '게스트 기록 합침',
 }
 const PRIOR_LABEL: Record<string, string> = { SURVEY: '설문으로 정함', MANAGER: '매니저가 정함', DEFAULT: '팀 평균 (아직 정보 없음)' }
 const AXIS_LABEL: Record<string, string> = { shooting: '슛', ball_handling: '드리블', passing: '패스', defense: '수비', rebound_post: '골밑', stamina: '체력' }
