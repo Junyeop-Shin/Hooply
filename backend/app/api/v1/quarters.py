@@ -19,9 +19,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import DB, CurrentUser, EventManager, EventMember, get_event_or_404
+from app.api.deps import (
+    DB,
+    CurrentUser,
+    EventManager,
+    EventMember,
+    QuarterManager,
+    get_event_or_404,
+    require_quarter_manager,
+)
 from app.api.v1._docs import errors
-from app.core import errors as E
 from app.models import Event
 from app.schemas.game import (
     QuarterBulkResult,
@@ -31,7 +38,7 @@ from app.schemas.game import (
     QuarterUpdate,
     QuarterView,
 )
-from app.services import guest_service, quarter_service
+from app.services import quarter_service
 
 router = APIRouter(tags=["경기 기록"])
 
@@ -84,14 +91,6 @@ def list_quarters(db: DB, me: EventMember, event: Annotated[Event, Depends(get_e
     return quarter_service.list_quarters(db, event)
 
 
-def _manager_quarter(db, user, quarter_id: int):
-    q = quarter_service.get_quarter(db, quarter_id)
-    event = db.get(Event, q.event_id)
-    if not guest_service.is_manager(db, user, event.team_id):
-        raise E.ForbiddenRole()
-    return q
-
-
 @router.patch(
     "/quarters/{quarter_id}", response_model=QuarterView,
     responses=errors(_400="INVALID_LINEUP_SIZE", _403="FORBIDDEN_ROLE"), summary="쿼터 수정",
@@ -105,12 +104,13 @@ def update_quarter(db: DB, user: CurrentUser, quarter_id: int, body: QuarterUpda
     - **상태:** `구현됨`.
     - **설계서:** 7.3절 (`PATCH /quarters/{id}`), 13.2절 2항.
     """
-    q = _manager_quarter(db, user, quarter_id)
+    # 본문이 있는 엔드포인트라 의존성(QuarterManager)으로 걸지 않는다 — 본문 형식 오류(400)가 404 · 403 보다 먼저다 (deps.py)
+    q = require_quarter_manager(db, user, quarter_id)
     return quarter_service.quarter_view(db, quarter_service.update_quarter(db, q, body, user))
 
 
 @router.delete("/quarters/{quarter_id}", status_code=204, responses=errors(_403="FORBIDDEN_ROLE"), summary="쿼터 삭제 (마진 롤백)")
-def delete_quarter(db: DB, user: CurrentUser, quarter_id: int):
+def delete_quarter(db: DB, q: QuarterManager):
     """쿼터를 지우고 그 쿼터가 지표에 준 영향을 되돌린다.
 
     - **권한:** 그 팀의 매니저 또는 ADMIN.
@@ -120,5 +120,4 @@ def delete_quarter(db: DB, user: CurrentUser, quarter_id: int):
     - **상태:** `구현됨`.
     - **설계서:** 7.3절 (`DELETE /quarters/{id}`), 5.4절 쿼터 수 변경, 13.2절 2항 "쿼터 삭제 시 마진을 롤백한다".
     """
-    q = _manager_quarter(db, user, quarter_id)
     quarter_service.delete_quarter(db, q)

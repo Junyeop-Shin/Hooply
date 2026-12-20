@@ -14,8 +14,10 @@
  * - 플레이어에게는 읽기 전용 결과 화면.
  * - 3팀(v1.7): 쿼터 카드 위에 작게 "대진"(첫째 칸 팀 vs 둘째 칸 팀)을 고른다. 두 칸은 그 쿼터에 뛴 두 팀이 되고,
  *   명단·색·득점 칸 이름이 그 팀을 따른다. 결과 화면은 칸 합계 대신 팀별 쿼터 · 득실 · 승패를 보여 준다.
+ * - 쿼터 카드는 components/quarter-card, "명단에 사람 넣기" 패널은 components/quarter-roster, 결과 표시(점수 머리 · 결과표 · 출전 쿼터 수)는
+ *   components/quarter-result, 초안의 타입과 React 를 모르는 판단은 lib/quarter-draft 에 있다.
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { ApiError, errorMessage, errorMessageWithDetails as errMsg } from '../api/client'
@@ -24,48 +26,18 @@ import { assignmentsApi } from '../api/assignments'
 import { eventsApi } from '../api/events'
 import { quartersApi } from '../api/quarters'
 import { teamsApi } from '../api/teams'
-import type { PlayerCard, QuarterIn, QuarterView, Side, SquadTally } from '../api/types'
-import { squadName, squadStyle } from '../lib/squads'
-import { MAX_SCORE, draftMatchesServer, isPristineQuarter, lineupSig, scoreTone, splitForSave } from '../lib/quarter-draft'
+import type { PlayerCard, QuarterIn, Side } from '../api/types'
+import { squadName } from '../lib/squads'
+import { DEFAULT_DURATION, draftMatchesServer, everyone, isPristineQuarter, lineupSig, scoreTone, serverKey, splitForSave, stub, toDrafts, uniq, type Draft, type Extra, type SideKey } from '../lib/quarter-draft'
 import { invalidateEvent } from '../lib/invalidate'
-import { Alert, Badge, Button, Card, LoadError, Spinner } from '../components/ui'
+import { Alert, Button, Card, LoadError, Spinner } from '../components/ui'
 import { BottomAction, Content, Screen, TopBar, useGoBack } from '../components/layout'
-import { CourtLines } from '../components/court-lines'
+import { QuarterCard } from '../components/quarter-card'
+import { PlayTime, ScoreBoard, SquadTable } from '../components/quarter-result'
 import { FirstTimeTip } from '../components/tutorial'
 
-/** 쿼터 입력. black/white 는 두 칸(첫째 · 둘째)의 득점·출전이고, 그 칸에 선 팀이 home/away (2팀이면 늘 1 · 2) */
-type Draft = {
-  quarter_no: number; black_score: number; white_score: number; duration_min: number; black: number[]; white: number[]; home: number; away: number
-  /** 이 화면에서 새로 만든 쿼터의 처음 명단 — 점수도 명단도 그대로면 지울 때 묻지 않는다. 서버에서 받은 쿼터는 없음 */
-  seed?: string
-}
-type SideKey = 'black' | 'white'
-/** 확정 배정 밖에서 매니저가 팀 명단에 넣은 사람 (그날 늦게 온 회원·게스트·팀을 옮긴 사람). 팀 번호 → player_id */
-type Extra = Record<number, number[]>
-
-
-/** 쿼터 길이 — 백엔드 app/schemas/game.py 와 같은 값 */
-const DEFAULT_DURATION = 8
-const MIN_DURATION = 1
-const MAX_DURATION = 10
-const DURATIONS = Array.from({ length: MAX_DURATION - MIN_DURATION + 1 }, (_, k) => MIN_DURATION + k)
-
 const draftKey = (eventId: number) => `quarters-draft-${eventId}`
-
-/** 서버 기록 → 비교용 한 줄 · 초안. 저장 직후 다시 받은 기록으로 초안의 바탕을 맞출 때도 쓴다 */
-const serverKey = (items: QuarterView[]) => JSON.stringify(items.map((q) => [
-  q.quarter_no, q.black_score, q.white_score, q.duration_min, q.home_squad_no, q.away_squad_no, q.lineups.map((l) => `${l.player_id}${l.side}`).sort(),
-]))
-const toDrafts = (items: QuarterView[]): Draft[] => items.map((q) => ({ quarter_no: q.quarter_no, black_score: q.black_score, white_score: q.white_score, duration_min: q.duration_min, home: q.home_squad_no ?? 1, away: q.away_squad_no ?? 2, black: q.lineups.filter((l) => l.side === 'BLACK').map((l) => l.player_id), white: q.lineups.filter((l) => l.side === 'WHITE').map((l) => l.player_id) }))
-/** 두 칸 전원 체크 — 두 팀에 다 든 사람(팀을 옮긴 사람)은 첫째 칸에만 */
-const everyone = (home: number[], away: number[]) => { const black = [...new Set(home)]; return { black, white: [...new Set(away)].filter((pid) => !black.includes(pid)) } }
-
 const emptyExtra: Extra = {}
-const uniq = (ids: number[]) => [...new Set(ids)]
-const stub = (id: number, name: string): PlayerCard => ({
-  id, user_id: null, kind: 'MEMBER', display_name: name, role: 'PLAYER', profile_image_url: null,
-  skill_grade: null, primary_position: null, playable_positions: [], attendance_rate: null, skill_confidence: null, height_cm: null,
-})
 
 export function QuartersPage() {
   const { eventId } = useParams()
@@ -384,112 +356,16 @@ export function QuartersPage() {
         {!hasAssignment && !adoptFailed && <Alert kind="warn">확정된 팀 배정이 없어 참석자 전원이 양쪽에 보여요. 팀마다 5명씩 골라 주세요.</Alert>}
         {three && <p className="px-1 text-xs text-muted">세 팀이에요. 쿼터마다 위의 <b>대진</b>에서 뛴 두 팀을 골라 주세요.</p>}
 
-        {quarters.map((q, i) => {
-          const complete = q.black.length === 5 && q.white.length === 5
-          if (!(openQ[q.quarter_no] ?? (!complete || i === quarters.length - 1))) return (
-            <Card key={q.quarter_no}>
-              {/* 다 채운 쿼터는 한 줄로 — 8쿼터를 다 펴 두면 화면이 너무 길다 */}
-              <button type="button" aria-expanded={false} aria-label={`${q.quarter_no}쿼터 펼치기`} onClick={() => setOpenQ((o) => ({ ...o, [q.quarter_no]: true }))} className="-my-2 flex min-h-11 w-full items-center gap-2 text-left">
-                <span className="font-bold text-ink">{q.quarter_no}쿼터</span>
-                <span className="text-xs text-muted">{q.duration_min}분</span>
-                <span className="ml-auto text-sm font-bold"><span className={scoreTone(q.black_score, q.white_score)}>{nameOfSquad(q.home)} <span className="font-display text-lg">{q.black_score}</span></span> <span className="text-faint">:</span> <span className={scoreTone(q.white_score, q.black_score)}><span className="font-display text-lg">{q.white_score}</span> {nameOfSquad(q.away)}</span></span>
-                <span className="text-faint" aria-hidden>▾</span>
-              </button>
-            </Card>
-          )
-          return (
-          <Card key={q.quarter_no} className="space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="font-bold text-ink">{q.quarter_no}쿼터
-                <label className="ml-2 text-xs font-normal text-muted">
-                  {/* 숫자 칸은 휴대폰에서 지우면 바로 8로 돌아가 고치기 어렵다 — 1~10분 중에서 고른다 */}
-                  <select
-                    value={q.duration_min} onChange={(ev2) => update(i, { duration_min: Number(ev2.target.value) })}
-                    aria-label={`${q.quarter_no}쿼터 길이(분)`}
-                    className="min-h-11 rounded-lg border border-line-field bg-surface px-1 text-center text-base text-ink"
-                  >
-                    {DURATIONS.map((m) => <option key={m} value={m}>{m}</option>)}
-                  </select>분
-                </label>
-              </p>
-              <span className="-my-2 -mr-2 flex">
-                {complete && <button type="button" aria-expanded aria-label={`${q.quarter_no}쿼터 접기`} className="min-h-11 px-3 text-xs font-semibold text-muted" onClick={() => setOpenQ((o) => ({ ...o, [q.quarter_no]: false }))}>접기 ▴</button>}
-                <button type="button" aria-label={`${q.quarter_no}쿼터 삭제`} className="min-h-11 px-3 text-xs font-semibold text-danger-ink" onClick={() => removeQuarter(i)}>삭제</button>
-              </span>
-            </div>
-            {three && (
-              <div className="flex items-center gap-2 text-xs" aria-label={`${q.quarter_no}쿼터 대진`}>
-                <span className="font-semibold text-muted">대진</span>
-                <select value={q.home} onChange={(e) => setMatchup(i, 'black', Number(e.target.value))} aria-label={`${q.quarter_no}쿼터 첫째 팀`} className="min-h-11 flex-1 rounded-lg border border-line-field bg-surface px-2 text-base font-semibold text-ink">
-                  {squadNos.map((sq) => <option key={sq} value={sq}>{nameOfSquad(sq)}</option>)}
-                </select>
-                <span className="text-faint">vs</span>
-                <select value={q.away} onChange={(e) => setMatchup(i, 'white', Number(e.target.value))} aria-label={`${q.quarter_no}쿼터 둘째 팀`} className="min-h-11 flex-1 rounded-lg border border-line-field bg-surface px-2 text-base font-semibold text-ink">
-                  {squadNos.map((sq) => <option key={sq} value={sq}>{nameOfSquad(sq)}</option>)}
-                </select>
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <Stepper label={nameOfSquad(q.home)} squadNo={q.home} value={q.black_score} onChange={(v) => update(i, { black_score: v })} />
-              <Stepper label={nameOfSquad(q.away)} squadNo={q.away} value={q.white_score} onChange={(v) => update(i, { white_score: v })} />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {(['black', 'white'] as const).map((side) => {
-                const list = q[side]
-                const ok = list.length === 5  // 모자라면 팀 색 위에서 읽히는 고정 빨강 — 화이트 칸은 어두운 화면에서도 밝아 danger-ink 가 안 맞는다
-                const otherSide: SideKey = side === 'black' ? 'white' : 'black'
-                const sq = side === 'black' ? q.home : q.away
-                const st = squadStyle(sq)
-                const ownIds = new Set((pool[sq] ?? []).map((p) => p.id))
-                // 다른 팀 사람들 — 팀을 옮긴 경우를 대비해 아래에 둔다
-                const others = uniq(squadNos.filter((x) => x !== sq).flatMap((x) => (pool[x] ?? []).map((p) => p.id))).filter((pid) => !ownIds.has(pid)).map((pid) => people.get(pid) ?? stub(pid, `#${pid}`))
-                const k = `${i}${side}`
-                const open = openOther[k] ?? others.some((p) => list.includes(p.id))  // 다른 팀 사람이 이미 체크돼 있으면 편 채로
-                const row = (p: PlayerCard, dim: boolean) => {
-                  const on = list.includes(p.id)
-                  const blocked = q[otherSide].includes(p.id)
-                  return (
-                    <label key={p.id} className={`flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-1 py-1.5 text-sm ${on ? (sq === 1 ? 'bg-white/20' : st.picked) : dim ? st.sub : ''} ${blocked ? 'opacity-30' : ''}`}>
-                      {/* 다른 팀 사람을 건드리면 편 상태를 굳힌다 — 마지막 체크를 풀어도 명단이 갑자기 접히지 않게 */}
-                      <input type="checkbox" checked={on} disabled={blocked} onChange={() => { if (dim) setOpenOther((o) => ({ ...o, [k]: true })); toggle(i, side, p.id) }} className="size-5 shrink-0 accent-brand" />
-                      <span className="truncate">{p.display_name}</span>
-                      {p.kind === 'GUEST' && <span className={`text-[11px] ${on ? '' : st.sub}`}>G</span>}
-                    </label>
-                  )
-                }
-                return (
-                  <div key={side} className={`rounded-xl border p-2 ${st.card}`}>
-                    <p className={`mb-1 text-[11px] font-bold ${ok ? '' : sq === 2 ? 'text-rose-800' : 'text-rose-100'}`}>{nameOfSquad(sq)} 출전 {list.length}/5{list.length > 5 && ` · 쉰 ${list.length - 5}명 풀기`}</p>
-                    <div className="space-y-0.5" data-roster={`${side}-own`}>{(pool[sq] ?? []).map((p) => row(p, false))}</div>
-                    {others.length > 0 && (
-                      <>
-                        <button type="button" aria-expanded={open} onClick={() => setOpenOther((o) => ({ ...o, [k]: !open }))} className={`mt-2 flex min-h-11 w-full items-center border-t border-current/20 text-left text-xs font-semibold ${st.sub}`}>다른 팀 사람 넣기 {open ? '▴' : '▾'}</button>
-                        {open && <div className="space-y-0.5" data-roster={`${side}-other`}>{others.map((p) => row(p, true))}</div>}
-                      </>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-            <button
-              type="button" onClick={() => setAddFor((v) => (v === i ? null : i))}
-              className="flex min-h-11 w-full items-center justify-center rounded-xl border border-dashed border-line-strong text-sm font-semibold text-ink-2"
-            >
-              {addFor === i ? '닫기' : '+ 명단에 추가'}
-            </button>
-            {addFor === i && (
-              <RosterEditor
-                eventId={id} people={people} pool={pool} attendIds={attendIds} squadNos={squadNos} nameOf={nameOfSquad}
-                onAdd={addToSquad} removable={removable} onRemove={dropFromSquad}
-                onError={(m) => toast(m, 'error')}
-                onGuestAdded={() => { qc.invalidateQueries({ queryKey: ['events', id, 'attendances'] }); qc.invalidateQueries({ queryKey: ['team', teamId, 'guests'] }) }}
-              />
-            )}
-          </Card>
-          )
-        })}
+        {quarters.map((q, i) => (
+          <QuarterCard
+            key={q.quarter_no} q={q} i={i} quarters={quarters} openQ={openQ} setOpenQ={setOpenQ} three={three} squadNos={squadNos} nameOfSquad={nameOfSquad}
+            update={update} toggle={toggle} setMatchup={setMatchup} removeQuarter={removeQuarter}
+            people={people} pool={pool} openOther={openOther} setOpenOther={setOpenOther} addFor={addFor} setAddFor={setAddFor}
+            id={id} teamId={teamId} attendIds={attendIds} addToSquad={addToSquad} removable={removable} dropFromSquad={dropFromSquad}
+          />
+        ))}
         <div>
-          <Button variant="ghost" full onClick={addQuarter}>+ 쿼터 추가</Button>
+          <Button variant="link" full onClick={addQuarter}>+ 쿼터 추가</Button>
           <p className="mt-1 px-1 text-center text-xs text-muted">팀원 전원이 체크된 채로 시작해요. 쉰 사람만 체크를 해제해 주세요.</p>
         </div>
         {later.length + blocked.length > 0 && <Alert kind="warn">{[...blocked, ...later].sort((a, b) => a.quarter_no - b.quarter_no).map((q) => `${q.quarter_no}쿼터`).join(', ')}의 출전이 5명이 아니에요.</Alert>}
@@ -511,213 +387,5 @@ export function QuartersPage() {
         </Button>
       </BottomAction>
     </Screen>
-  )
-}
-
-/** 명단에 사람 넣기 — 팀 회원·게스트를 어느 팀 명단에 넣을지 고르고, 당일 처음 온 게스트는 여기서 바로 등록한다. 두 팀 공통 */
-function RosterEditor({
-  eventId, people, pool, attendIds, squadNos, nameOf, onAdd, removable, onRemove, onError, onGuestAdded,
-}: {
-  eventId: number
-  people: Map<number, PlayerCard>
-  pool: Record<number, PlayerCard[]>
-  attendIds: number[]
-  squadNos: number[]
-  nameOf: (sq: number) => string
-  onAdd: (sq: number, pid: number) => void
-  /** 매니저가 넣었고 아직 어느 쿼터에도 체크되지 않은 사람만 뺄 수 있다 */
-  removable: (sq: number, pid: number) => boolean
-  onRemove: (sq: number, pid: number) => void
-  onError: (m: string) => void
-  onGuestAdded: () => void
-}) {
-  const [q, setQ] = useState('')
-  const [guestName, setGuestNameRaw] = useState('')
-  // 같은 이름의 지난 게스트가 있으면 새로 만들기 전에 묻는다 — 예전에는 늘 새로 만들어 같은 사람 기록이 둘로 갈라졌다 (docs/09 2-7)
-  const [similar, setSimilar] = useState<{ sq: number; people: PlayerCard[] } | null>(null)
-  const setGuestName = (v: string) => { setGuestNameRaw(v); setSimilar(null) }
-  const inSquad = Object.fromEntries(squadNos.map((sq) => [sq, new Set((pool[sq] ?? []).map((p) => p.id))])) as Record<number, Set<number>>
-  const inAny = (pid: number) => squadNos.some((sq) => inSquad[sq].has(pid))
-  const attend = new Set(attendIds)
-  const rows = [...people.values()]
-    .filter((p) => squadNos.some((sq) => !inSquad[sq].has(p.id) || removable(sq, p.id)))
-    .filter((p) => !q.trim() || p.display_name.includes(q.trim()))
-    // 아직 어느 명단에도 없는 사람(늦게 온 회원·게스트)이 먼저, 그다음 참석 응답자, 그다음 이름순 — 40명에서 자르므로 순서가 중요하다
-    .sort((a, b) => Number(inAny(a.id)) - Number(inAny(b.id)) || Number(attend.has(b.id)) - Number(attend.has(a.id)) || a.display_name.localeCompare(b.display_name, 'ko'))
-    .slice(0, 40)
-
-  // existing: 고른 지난 게스트(기록을 이어 붙인다) · forceNew: "다른 사람이에요" — 둘 다 없으면 서버가 같은 이름을 찾아 similar 로 돌려준다
-  const addGuest = useMutation({
-    mutationFn: async ({ sq, existing, forceNew }: { sq: number; existing?: number; forceNew?: boolean }) => {
-      const res = await eventsApi.registerGuest(eventId, {
-        display_name: guestName.trim(), ...(existing ? { existing_player_id: existing } : {}), ...(forceNew ? { force_new: true } : {}),
-      })
-      return res.kind === 'registered' ? { sq, player: res.view.player, similar: null } : { sq, player: null, similar: res.similar }
-    },
-    onSuccess: ({ sq, player, similar: same }) => {
-      if (!player) { setSimilar({ sq, people: same ?? [] }); return }
-      onAdd(sq, player.id); setGuestName(''); onGuestAdded()
-    },
-    onError: (e) => onError(errMsg(e, '게스트를 등록하지 못했어요.')),
-  })
-
-  return (
-    <div className="space-y-3 rounded-xl bg-surface-2 p-3">
-      <p className="text-xs text-muted">넣으면 그 팀 명단에 올라와요. 출전은 위에서 체크해 주세요.</p>
-      <div>
-        <input
-          value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름으로 찾기" aria-label="명단에 넣을 사람 찾기"
-          className="min-h-11 w-full rounded-xl border border-line-field px-3 py-2 text-base"
-        />
-        <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
-          {rows.map((p) => (
-            <div key={p.id} className="flex items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1 truncate text-ink">
-                {p.display_name}
-                {p.kind === 'GUEST' && <Badge>게스트</Badge>}
-                {!attend.has(p.id) && <span className="ml-1 text-[11px] text-faint">참석 응답 없음</span>}
-              </span>
-              {squadNos.map((sq) => {
-                const already = inSquad[sq].has(p.id)
-                const canRemove = already && removable(sq, p.id)
-                return (
-                  <button
-                    key={sq} disabled={already && !canRemove} onClick={() => (canRemove ? onRemove(sq, p.id) : onAdd(sq, p.id))}
-                    aria-label={canRemove ? `${p.display_name} ${nameOf(sq)} 명단에서 빼기` : undefined}
-                    className={`min-h-11 shrink-0 rounded-lg border px-3 text-xs font-semibold ${canRemove ? 'border-danger-line text-danger-ink' : already ? 'border-transparent bg-sunken text-faint' : squadStyle(sq).card}`}
-                  >
-                    {canRemove ? `${nameOf(sq)} 빼기` : already ? '있음' : `+${nameOf(sq)}`}
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-          {rows.length === 0 && <p className="text-xs text-faint">찾는 사람이 없어요. 아래에서 게스트로 추가해 주세요.</p>}
-        </div>
-      </div>
-      <div className="border-t border-line pt-3">
-        <p className="mb-1 text-xs font-semibold text-ink">처음 온 게스트 추가</p>
-        <div className="flex items-center gap-2">
-          <input
-            value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="이름" aria-label="새 게스트 이름"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-line-field px-3 py-2 text-base"
-          />
-          {squadNos.map((sq) => (
-            <button
-              key={sq} disabled={!guestName.trim() || addGuest.isPending} onClick={() => addGuest.mutate({ sq })}
-              className={`min-h-11 shrink-0 rounded-lg border px-3 text-xs font-semibold disabled:opacity-40 ${squadStyle(sq).card}`}
-            >
-              +{nameOf(sq)}
-            </button>
-          ))}
-        </div>
-        {similar && (
-          <div className="mt-2 space-y-1.5 rounded-xl border border-brand-line bg-surface p-2.5">
-            <p className="text-xs font-semibold text-ink">전에 온 같은 이름 게스트가 있어요. 같은 사람인가요?</p>
-            {similar.people.map((p) => (
-              <button
-                key={p.id} type="button" disabled={addGuest.isPending} onClick={() => addGuest.mutate({ sq: similar.sq, existing: p.id })}
-                className="flex min-h-11 w-full items-center justify-between rounded-lg border border-line px-3 text-left text-sm"
-              >
-                <span className="text-ink">{p.display_name} <span className="text-xs text-muted">{[p.primary_position, p.height_cm ? `${p.height_cm}cm` : null].filter(Boolean).join(' · ')}</span></span>
-                <span className="text-xs font-semibold text-brand-ink">이 사람이에요 → {nameOf(similar.sq)}</span>
-              </button>
-            ))}
-            <button
-              type="button" disabled={addGuest.isPending} onClick={() => addGuest.mutate({ sq: similar.sq, forceNew: true })}
-              className="min-h-11 w-full rounded-lg text-xs font-semibold text-muted underline"
-            >
-              다른 사람이에요 · 새 게스트로 {nameOf(similar.sq)}에 넣기
-            </button>
-          </div>
-        )}
-        <p className="mt-1 text-[11px] text-faint">이 일정 참석자로도 함께 등록돼요. 전에 왔던 게스트는 위 '이름으로 찾기'에서도 찾을 수 있어요.</p>
-      </div>
-    </div>
-  )
-}
-
-/** 화면 순서상 다음 득점 칸으로 (한 자리 점수는 Enter · 키보드의 "다음") */
-function nextScore(from: HTMLInputElement) {
-  const all = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-score]'))
-  all[all.indexOf(from) + 1]?.focus()
-}
-
-function Stepper({ label, squadNo, value, onChange }: { label: string; squadNo: number; value: number; onChange: (v: number) => void }) {
-  const dark = squadNo !== 2
-  return (
-    <div className={`rounded-xl border p-1.5 ${squadStyle(squadNo).card}`}>
-      <p className={`px-0.5 text-[11px] font-semibold ${squadStyle(squadNo).sub}`}>{label}</p>
-      <div className="flex items-center justify-between">
-        <button type="button" aria-label={`${label} 1점 빼기`} onClick={() => onChange(Math.max(0, value - 1))} className={`size-11 shrink-0 rounded-lg text-lg font-bold ${dark ? 'bg-white/10' : 'bg-stone-200'}`}>−</button>
-        <input
-          type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="next" value={value} aria-label={`${label} 득점`} data-score
-          onChange={(e) => {
-            const d = e.target.value.replace(/\D/g, '').slice(-2)  // 두 자리가 찬 뒤 더 치면 앞자리가 밀린다 (13 → 4 입력 → 34)
-            onChange(d === '' ? 0 : Math.min(MAX_SCORE, Number(d)))
-            if (d.length === 2) nextScore(e.target)  // 두 자리를 치면 다음 득점 칸으로
-          }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); nextScore(e.currentTarget) } }}
-          onFocus={(e) => e.target.select()}
-          className="w-10 min-w-0 flex-1 bg-transparent text-center font-display text-[30px] font-bold tabular-nums outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand"
-        />
-        <button type="button" aria-label={`${label} 1점 더하기`} onClick={() => onChange(Math.min(MAX_SCORE, value + 1))} className={`size-11 shrink-0 rounded-lg text-lg font-bold ${dark ? 'bg-white/10' : 'bg-stone-200'}`}>+</button>
-      </div>
-    </div>
-  )
-}
-
-/** 경기 기록 머리(2팀) — 합계 점수를 숫자체로 크게. 남색 상단 바 바로 아래에 붙는다 (docs/11 규칙 2 · 3) */
-export function ScoreBoard({ black, white, sub }: { black: number; white: number; sub?: string }) {
-  return (
-    <div className="relative overflow-hidden bg-bar px-4 pb-5 text-bar-ink">
-      <CourtLines className="-right-16 -top-8 w-56" />
-      <div className="relative flex items-end justify-center gap-6">
-        <div className="text-center"><p className="text-xs text-bar-sub">블랙</p><p className="font-display text-[64px] font-bold leading-none">{black}</p></div>
-        <span className="pb-2 font-display text-3xl text-bar-sub">:</span>
-        <div className="text-center"><p className="text-xs text-bar-sub">화이트</p><p className="font-display text-[64px] font-bold leading-none">{white}</p></div>
-      </div>
-      {sub && <p className="relative mt-2 text-center text-xs text-bar-sub">{sub}</p>}
-    </div>
-  )
-}
-
-function PlayTime({ per, squadNos, nameOf }: { per: { player_id: number; display_name: string; side: Side; squad_no: number; quarters: number }[]; squadNos: number[]; nameOf: (sq: number) => string }) {
-  if (!per.length) return null
-  // 팀(마지막으로 뛴 팀) 기준으로 묶는다. 예전 응답(squad_no 없음)은 칸으로
-  const squadOf = (p: { side: Side; squad_no?: number }) => p.squad_no ?? (p.side === 'BLACK' ? 1 : 2)
-  return (
-    <Card>
-      <p className="mb-1 text-sm font-bold text-ink">출전 쿼터 수</p>
-      <div className={`grid gap-x-3 text-xs ${squadNos.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-        {squadNos.map((sq) => (
-          <div key={sq} className="min-w-0">
-            <p className="mb-0.5 font-semibold text-muted">{nameOf(sq)}</p>
-            {per.filter((p) => squadOf(p) === sq).map((p) => <p key={p.player_id} className="flex justify-between gap-1 text-ink-2"><span className="truncate">{p.display_name}</span><Badge>{p.quarters}</Badge></p>)}
-          </div>
-        ))}
-      </div>
-    </Card>
-  )
-}
-
-/** 3팀 결과표 — 팀별 쿼터 · 득실 · 승패 */
-function SquadTable({ squads, quarters }: { squads: SquadTally[]; quarters: number }) {
-  return (
-    <div className="relative overflow-hidden bg-bar px-4 pb-5 text-bar-ink">
-      <CourtLines className="-right-16 -top-8 w-56" />
-      <p className="relative mb-2 text-xs text-bar-sub">{quarters}쿼터 · 쿼터마다 두 팀</p>
-      <div className="relative grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-4 gap-y-1.5 text-sm">
-        <span className="text-[11px] text-bar-sub">팀</span><span className="text-[11px] text-bar-sub">쿼터</span><span className="text-[11px] text-bar-sub">득 : 실</span><span className="text-[11px] text-bar-sub">승 · 패</span>
-        {squads.map((t) => (
-          <Fragment key={t.squad_no}>
-            <span className="flex items-center gap-1.5 font-bold"><span className={`size-2.5 rounded-full ${squadStyle(t.squad_no).dot}`} aria-hidden="true" />{t.squad_name}</span>
-            <span className="text-center font-display text-xl font-semibold tabular-nums">{t.quarters}</span>
-            <span className="text-center font-display text-xl font-semibold tabular-nums">{t.points_for} : {t.points_against}</span>
-            <span className="text-center font-display text-xl font-semibold tabular-nums">{t.wins} · {t.losses}</span>
-          </Fragment>
-        ))}
-      </div>
-    </div>
   )
 }

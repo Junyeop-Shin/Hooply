@@ -2,7 +2,7 @@
  * 팀 화면 "전술" 탭 (S-28) 과 확정된 일정 화면의 추천 전술 카드 (docs/07 FR-45 · FR-46).
  *
  * 전술 탭 (v1.7): 일정 추천은 없고 전술 목록만 — 맨 위 "별표 전술"(매니저가 별표, FR-61) → 우리 팀 전술(팀원 누구나
- *   "새 전술 만들기", FR-57) → 전술 목록 → 인바운드. 별표한 전술은 원래 묶음에서 빠지고 맨 위로 올라간다. 누르면 전술판으로.
+ *   "새 전술 만들기", FR-57) → 전술 목록(수비 유형 고르기 칩: 전체 · 맨투맨 · 지역) → 인바운드. 별표한 전술은 원래 묶음에서 빠지고 맨 위로 올라간다. 누르면 전술판으로.
  * 일정 화면 추천(EventTactics): 확정 배정이 있으면 팀마다 적합도 기준(서버 `fit_min`)을 넘은 전술 중 상위 3개를 자동으로
  *   보여 준다. 카드는 모두 접힌 채로 시작한다. 자리마다 가장 잘 맞는 사람과 예비, 자리별 점수·속성은 매니저에게만.
  *   팀마다 "AI 코치" 한 줄과, 카드 안에 AI 가 쓴 이유 · 핵심 자리 · 주의할 점 (체인 C, FR-52). 실패하면 규칙 정보만.
@@ -75,6 +75,10 @@ export function TacticsTab({ teamId }: { teamId: number }) {
   const rest = (items: Play[]) => items.filter((p) => !starred.includes(p.key))
   const top = starred.map((k) => all.find((p) => p.key === k)).filter((p): p is Play => !!p)
   const row = { starred, canStar, onStar: (key: string, on: boolean) => star.mutate({ key, on }), onOpen: open }
+  // 전술 목록의 수비 유형 고르기 (U-F) — 프리셋 20개가 한 줄로 이어져 길었다. "모든 수비" 전술은 어느 쪽을 골라도 보인다
+  const [defense, setDefense] = useState<DefenseFilter>('all')
+  const halfCourt = presets.data && rest(presets.data.items.filter((p) => p.situation === 'half_court'))
+  const shown = halfCourt?.filter((p) => defense === 'all' || p.defense === 'any' || p.defense === defense)
 
   return (
     <div className="space-y-5">
@@ -95,8 +99,11 @@ export function TacticsTab({ teamId }: { teamId: number }) {
         )}
       </section>
 
-      <PresetGroup title="전술 목록" items={presets.data && rest(presets.data.items.filter((p) => p.situation === 'half_court'))} loading={presets.isLoading} row={row}
+      <PresetGroup title="전술 목록" items={shown} loading={presets.isLoading} row={row}
         error={presets.isError && !presets.data ? <LoadError message="전술 목록을 불러오지 못했어요." onRetry={() => presets.refetch()} retrying={presets.isFetching} /> : undefined}
+        // 고르기 칩은 목록이 있을 때만. 고른 수비에 맞는 전술이 없어도(모두 별표로 올라간 경우) 칩은 남겨 다시 고를 수 있게 한다
+        action={halfCourt?.length ? <DefenseChips value={defense} onChange={setDefense} /> : undefined}
+        emptyText={halfCourt?.length ? '고른 수비에 맞는 전술이 여기에는 없어요.' : undefined}
       />
       <PresetGroup
         title="인바운드" desc="골밑 베이스라인에서 공을 넣을 때 쓰는 전술이에요. 오늘 추천에는 들어가지 않아요."
@@ -109,14 +116,31 @@ export function TacticsTab({ teamId }: { teamId: number }) {
 
 type RowProps = { starred: string[]; canStar: boolean; onStar: (key: string, on: boolean) => void; onOpen: (key: string) => void }
 
-function PresetGroup({ title, desc, items, loading, row, error }: { title: string; desc?: string; items?: Play[]; loading: boolean; row: RowProps; error?: ReactNode }) {
+type DefenseFilter = 'all' | 'man' | 'zone'
+const DEFENSE_FILTERS: [DefenseFilter, string][] = [['all', '전체'], ['man', '맨투맨'], ['zone', '지역']]
+
+/** 수비 유형 고르기 칩 — 팀원 관리의 정렬 칩과 같은 모양 (보이는 칩은 작게, 누르는 칸은 44px) */
+function DefenseChips({ value, onChange }: { value: DefenseFilter; onChange: (v: DefenseFilter) => void }) {
+  return (
+    <div className="-my-2 flex" role="group" aria-label="수비 유형 고르기">
+      {DEFENSE_FILTERS.map(([k, label]) => (
+        <button key={k} type="button" onClick={() => onChange(k)} aria-pressed={value === k} className="flex min-h-11 items-center px-0.5">
+          <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${value === k ? 'bg-inverse text-on-inverse' : 'bg-sunken text-muted'}`}>{label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** `action` 은 제목 오른쪽(고르기 칩). `emptyText` 를 주면 보여 줄 전술이 없어도 묶음을 숨기지 않고 그 문구를 보인다 — 칩으로 거른 결과가 비었을 때 */
+function PresetGroup({ title, desc, items, loading, row, error, action, emptyText }: { title: string; desc?: string; items?: Play[]; loading: boolean; row: RowProps; error?: ReactNode; action?: ReactNode; emptyText?: string }) {
   if (error) return <section><SectionTitle>{title}</SectionTitle>{error}</section>
-  if (!loading && !items?.length) return null
+  if (!loading && !items?.length && !emptyText) return null
   return (
     <section>
-      <SectionTitle>{title}</SectionTitle>
+      <SectionTitle action={action}>{title}</SectionTitle>
       {desc && <p className="-mt-1 mb-2 px-1 text-[11px] text-muted">{desc}</p>}
-      {loading ? <Spinner /> : <PresetList items={items ?? []} {...row} />}
+      {loading ? <Spinner /> : items?.length ? <PresetList items={items} {...row} /> : <p className="px-1 text-sm text-muted">{emptyText}</p>}
     </section>
   )
 }

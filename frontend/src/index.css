@@ -39,6 +39,7 @@
   /* --- 화면 색: 어두운 화면에서 값이 바뀐다 --- */
   /* 바탕과 면 — B안(docs/11): 남색 머리와 어울리게 따뜻한 회색에서 차가운 회색으로 */
   --color-canvas: #f3f4f6;        /* 화면 바탕 */
+  --color-backdrop: #e6e8ec;      /* 넓은 화면(PC · 태블릿)에서 가운데 기둥 바깥 — 바탕보다 한 단계 어둡다 (기본 테두리 line 과 같은 값) */
   --color-surface: #ffffff;       /* 카드·바 */
   --color-surface-2: #f8f9fb;     /* 카드 위 옅은 면 */
   --color-sunken: #eef0f3;        /* 눌리는 버튼·비활성 입력 */
@@ -116,6 +117,7 @@
     color-scheme: dark;
 
     --color-canvas: #0b1220;
+    --color-backdrop: #070c16;     /* 어두운 화면의 면 · 선 토큰은 모두 바탕보다 밝아서, 바탕보다 어두운 값을 따로 둔다 */
     --color-surface: #141d2e;
     --color-surface-2: #1a2436;
     --color-sunken: #232f45;
@@ -168,6 +170,16 @@
 /* 로딩 화면(components/loading)이 조금 늦게, 부드럽게 나타나게 */
 @keyframes loading-in { from { opacity: 0 } to { opacity: 1 } }
 
+/* 꼭 넣어야 하는 칸을 비운 채 저장을 눌렀을 때 그 칸을 한 번 흔든다 (일정 등록의 날짜, docs/11 규칙 10).
+   움직임을 줄이도록 설정한 기기에서는 흔들지 않는다 — 빨간 테두리와 문구는 그대로 보인다 */
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0) }
+  20%, 60% { transform: translateX(-6px) }
+  40%, 80% { transform: translateX(6px) }
+}
+.shake-once { animation: field-shake 0.36s ease-in-out 1 }
+@media (prefers-reduced-motion: reduce) { .shake-once { animation: none } }
+
 html, body, #root {
   height: 100%;
 }
@@ -176,6 +188,15 @@ body {
   word-break: keep-all;      /* 한국어는 어절 단위로 줄바꿈 — '묶/을까요' 처럼 단어 중간에서 꺾이지 않게 */
   overflow-wrap: anywhere;   /* 공백 없는 긴 문자열(URL 등)은 넘치지 않게 잘라 넘긴다 */
   @apply bg-canvas text-ink-2 antialiased;
+}
+
+/* 넓은 화면(PC · 태블릿) — 가운데 기둥(components/layout 의 Screen, 28rem) 양옆을 바탕보다 한 단계 어둡게 한다.
+   양옆이 기둥과 같은 색이면 화면이 덜 끝난 것처럼 보였다. 기둥의 바탕 · 가장자리 선은 Screen 의 min-[30rem]: 클래스가 맡는다(같은 너비 기준).
+   기둥보다 좁은 휴대폰 폭에서는 이 규칙이 걸리지 않아 아무것도 달라지지 않는다 */
+@media (min-width: 30rem) {
+  body {
+    @apply bg-backdrop;
+  }
 }
 
 /* 하단 고정 버튼 영역이 iOS 홈 인디케이터에 가리지 않게 */

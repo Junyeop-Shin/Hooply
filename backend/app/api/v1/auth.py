@@ -8,7 +8,10 @@
 - GET   /auth/kakao/login-url   카카오 인가 URL 생성 (구현됨)
 - GET   /auth/kakao/callback    카카오 콜백 → 가입/로그인 (구현됨)
 - POST  /auth/kakao/link        기존 계정에 카카오 연결 (구현됨)
+- DELETE /auth/kakao/link       카카오 연결 해제 (구현됨)
 - POST  /auth/refresh           토큰 갱신 (구현됨)
+- POST  /auth/logout            로그아웃 — refresh 토큰 폐기 (구현됨)
+- POST  /auth/logout-all        다른 기기 로그아웃 (구현됨)
 - POST  /auth/password/forgot   비밀번호 재설정 요청 (구현됨 · 메일 발송)
 - POST  /auth/password/reset    비밀번호 재설정 (구현됨)
 - GET   /me                     내 정보 조회 (구현됨)
@@ -39,6 +42,7 @@ from app.schemas.auth import (
     KakaoTokenPair,
     LoginRequest,
     LogoutRequest,
+    PasswordResetResult,
     RefreshRequest,
     ResetPasswordRequest,
     SignupRequest,
@@ -163,6 +167,24 @@ def kakao_link(db: DB, user: CurrentUser, body: KakaoLinkRequest):
     return kakao_service.link(db, user, profile)
 
 
+@router.delete(
+    "/auth/kakao/link", response_model=TokenPair,
+    responses=errors(_400="VALIDATION_ERROR"), summary="카카오 연결 해제",
+)
+def kakao_unlink(db: DB, user: CurrentUser):
+    """이 계정에서 카카오 로그인을 끊는다. 이후에는 이메일 · 비밀번호로만 로그인한다.
+
+    - **권한:** 로그인 사용자 (본인 계정만).
+    - **처리:** `auth_identities` 의 `KAKAO` 행을 지우고 토큰 세대(`users.token_version`)를 올린다 — 그 카카오로 들어와 있던
+      다른 기기의 access · refresh 토큰은 모두 401 이 된다. 이 기기는 응답의 새 토큰 쌍으로 바꿔 끼우면 계속 로그인 상태다.
+      같은 카카오로 다시 "카카오로 시작하기" 를 하면 새 계정이 만들어진다 (다시 쓰려면 내 정보에서 연결).
+    - **오류:** `400 VALIDATION_ERROR` — 이메일 비밀번호가 없는 계정(카카오가 유일한 로그인 수단). `401 TOKEN_EXPIRED`.
+    - **상태:** `구현됨`.
+    - **설계서:** 7.3절 인증, 6.2절 `auth_identities`, 11.5절.
+    """
+    return kakao_service.unlink(db, user)
+
+
 @router.post(
     "/auth/refresh", response_model=TokenPair,
     responses=errors(_401="TOKEN_EXPIRED"), summary="토큰 갱신",
@@ -192,6 +214,20 @@ def logout(db: DB, body: LogoutRequest):
     return Response(status_code=204)
 
 
+@router.post("/auth/logout-all", response_model=TokenPair, summary="다른 기기 로그아웃")
+def logout_all(db: DB, user: CurrentUser):
+    """지금까지 발급한 로그인(다른 휴대폰 · PC · 관리자 콘솔)을 모두 끊고, 이 기기가 쓸 새 토큰 쌍을 돌려준다.
+
+    - **권한:** 로그인 사용자.
+    - **처리:** 토큰 세대(`users.token_version`)를 올린다 — 예전 세대의 access · refresh 토큰은 모두 401. 비밀번호는 그대로다.
+      이 기기는 응답의 새 토큰 쌍(로그인 응답과 같은 형태)으로 바꿔 끼우면 계속 로그인 상태다.
+    - **오류:** `401 TOKEN_EXPIRED`.
+    - **상태:** `구현됨`.
+    - **설계서:** 7.1절 공통 규약 (토큰 세대), 7.3절 인증.
+    """
+    return auth_service.logout_all(db, user)
+
+
 @router.post(
     "/auth/password/forgot", dependencies=[Depends(ratelimit.PASSWORD)], status_code=status.HTTP_202_ACCEPTED,
     summary="비밀번호 재설정 요청",
@@ -202,6 +238,7 @@ def forgot_password(db: DB, body: ForgotPasswordRequest, background: BackgroundT
     - **권한:** 비회원 (인증 불필요).
     - **처리:** 계정이 있으면 `password_reset_tokens` 에 토큰의 SHA-256 해시만 저장(30분 만료·1회 사용)하고
       원문 토큰을 담은 링크(`FRONTEND_BASE_URL/password/reset?token=…`)를 메일로 보낸다(Resend, 키가 없으면 서버 로그).
+      새 링크를 만들면 앞서 받은 링크는 못 쓴다(살아 있는 링크는 늘 가장 최근 것 하나).
       계정이 없으면 아무것도 하지 않는다. 응답이 계정 존재 여부에 따라 달라지면 계정 탐색 통로가 되므로 항상 202.
       메일은 응답을 보낸 뒤 백그라운드로 보낸다 (발송 시간으로 계정 존재 여부가 드러나지 않게).
       같은 이메일로는 한 시간에 메일 5통까지만 — 넘으면 토큰도 메일도 만들지 않고 그대로 202 (이메일 기준 429 를 내면
@@ -221,7 +258,7 @@ def forgot_password(db: DB, body: ForgotPasswordRequest, background: BackgroundT
 
 
 @router.post(
-    "/auth/password/reset", dependencies=[Depends(ratelimit.PASSWORD)],
+    "/auth/password/reset", dependencies=[Depends(ratelimit.PASSWORD)], response_model=PasswordResetResult,
     responses=errors(_400="TOKEN_INVALID_OR_EXPIRED"),
     summary="비밀번호 재설정",
 )
@@ -231,13 +268,17 @@ def reset_password(db: DB, body: ResetPasswordRequest):
     - **권한:** 비회원 (본문의 재설정 토큰으로 인증).
     - **처리:** 토큰을 SHA-256 해시해 `password_reset_tokens` 에서 찾고, 만료 전이며 `used_at` 이 비어 있으면
       `users.password_hash` 를 새 bcrypt 해시로 교체하고 토큰을 사용 처리한다. 카카오 전용 계정이면 이메일 로그인
-      수단(LOCAL)을 함께 추가한다. 토큰 세대를 올려 모든 기기의 로그인을 끊는다.
-    - **오류:** `400 TOKEN_INVALID_OR_EXPIRED` — 토큰 없음·만료·이미 사용됨.
+      수단(LOCAL)을 함께 추가한다. 토큰 세대를 올려 모든 기기의 로그인을 끊는다. 이 계정의 다른 재설정 링크도 못 쓰게 한다.
+      **이미 비밀번호가 있던 계정이면 연결된 카카오 로그인을 끊고** `kakao_unlinked: true` 를 돌려준다 — 가입 때 이메일
+      주인인지 확인하지 않으므로, 메일 링크로 주인임이 확인되기 전에 누가 붙였는지 모르는 로그인 수단을 남기지 않는다
+      (계정 선점 방지). 주인이 붙인 것이었다면 내 정보에서 다시 연결한다.
+    - **오류:** `400 TOKEN_INVALID_OR_EXPIRED` — 토큰 없음·만료·이미 사용됨(같은 링크를 동시에 써도 한 번만 된다)·새 링크를
+      받아 무효가 된 예전 링크·비밀번호를 바꾸기 전에 받은 링크.
     - **상태:** `구현됨`.
     - **설계서:** 7.3절 인증, FR-02, 6.2절 `password_reset_tokens`, 11.5절.
     """
-    auth_service.reset_password(db, body.token, body.new_password.get_secret_value())
-    return {"ok": True}
+    unlinked = auth_service.reset_password(db, body.token, body.new_password.get_secret_value())
+    return PasswordResetResult(kakao_unlinked=unlinked)
 
 
 @router.get("/me", response_model=UserDetail, summary="내 정보 조회")
@@ -301,6 +342,7 @@ def change_password(db: DB, user: CurrentUser, body: ChangePasswordRequest):
 
     - **처리:** 비밀번호를 바꾸고 토큰 세대(`users.token_version`)를 올린다 — 다른 기기의 access · refresh 토큰은
       모두 401 이 된다. 이 기기는 응답의 새 토큰 쌍(로그인 응답과 같은 형태)으로 바꿔 끼우면 계속 로그인 상태다.
+      바꾸기 전에 받아 둔 비밀번호 재설정 링크도 못 쓰게 한다.
     - **오류:** `401 INVALID_CREDENTIALS` — 현재 비밀번호 불일치. `400 VALIDATION_ERROR` — 카카오 전용 계정(비밀번호 없음).
     - **상태:** `구현됨`.
     """

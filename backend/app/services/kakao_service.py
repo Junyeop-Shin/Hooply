@@ -163,3 +163,18 @@ def link(db: Session, user: User, p: KakaoProfile) -> User:
     db.commit()
     db.refresh(user)
     return user
+
+
+def unlink(db: Session, user: User) -> TokenPair:
+    """이 계정의 카카오 로그인을 끊는다. 반환: 이 기기가 계속 쓸 새 토큰 쌍.
+
+    비밀번호(이메일 로그인)가 있어야 한다 — 없으면 카카오가 유일한 로그인 수단이라 끊는 순간 계정에 못 들어온다.
+    토큰 세대를 올려, 그 카카오로 들어와 있던 다른 기기의 로그인도 함께 끊는다 (모르는 카카오가 연결돼 있어 끊는 경우).
+    카카오가 연결돼 있지 않아도 오류 없이 지금 상태 그대로 새 토큰을 준다.
+    """
+    if user.password_hash is None:
+        raise errors.ValidationError("이메일 비밀번호가 없는 계정은 카카오 연결을 해제할 수 없어요. 로그인 화면의 '비밀번호 찾기'로 비밀번호를 먼저 만들어 주세요.")
+    user.identities[:] = [i for i in user.identities if i.provider != AuthProvider.KAKAO]
+    user.token_version = (user.token_version or 0) + 1
+    db.commit()
+    return issue_tokens(user)

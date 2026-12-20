@@ -10,10 +10,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventView } from '../api/types'
 
-vi.mock('../api/events', () => ({ eventsApi: { list: vi.fn(), create: vi.fn(), get: vi.fn(), update: vi.fn() } }))
+vi.mock('../api/events', () => ({ eventsApi: { list: vi.fn(), create: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn() } }))
 
 import { eventsApi } from '../api/events'
-import { EventCreatePage } from './events'
+import { answerConfirm, useFeedback } from '../store/feedback'
+import { EventCreatePage } from './event-form'
 
 const lastEvent = {
   id: 5, team_id: 1, title: '일요 정기전', event_date: '2026-09-06', start_time: '10:00:00', end_time: '12:00:00',
@@ -144,5 +145,69 @@ describe('EventCreatePage', () => {
     const calls = vi.mocked(eventsApi.create).mock.calls.map(([, body]) => body)
     expect(calls.map((b) => b.event_date)).toEqual(['2026-12-06', '2026-12-13', '2026-12-20'])
     expect(calls.map((b) => b.rsvp_deadline)).toEqual(['2026-12-05', '2026-12-12', '2026-12-19'].map((d) => new Date(`${d}T22:00`).toISOString()))
+  })
+
+  // U-C — 주 버튼이 꺼져 있으면 왜인지 버튼 위에 한 줄로 알려 준다
+  // U-C — 버튼은 늘 켜 두고, 꼭 넣어야 하는 날짜가 비었으면 눌렀을 때 그 칸을 빨갛게 표시하고 흔든다
+  it('날짜를 고르지 않고 누르면 일정을 만들지 않고 날짜 칸에 오류를 표시한다', async () => {
+    vi.mocked(eventsApi.create).mockClear()
+    const user = userEvent.setup()
+    renderPage()
+    const submit = screen.getByRole('button', { name: '등록하고 응답 받기' })
+    expect(submit).toBeEnabled()  // 꺼져 있으면 왜 안 되는지 알 길이 없었다
+    expect(input('날짜')).not.toHaveAttribute('aria-invalid')
+    await user.click(submit)
+    expect(eventsApi.create).not.toHaveBeenCalled()
+    expect(input('날짜')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('날짜를 골라 주세요.')).toBeInTheDocument()
+    expect(input('날짜')).toHaveFocus()
+    expect(input('날짜').closest('[data-shake]')).toHaveAttribute('data-shake', 'true')
+  })
+
+  it('날짜를 고르면 오류 표시가 사라지고 일정을 만든다', async () => {
+    vi.mocked(eventsApi.create).mockClear()
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(screen.getByRole('button', { name: '등록하고 응답 받기' }))
+    expect(screen.getByText('날짜를 골라 주세요.')).toBeInTheDocument()
+    await user.type(input('날짜'), '2026-12-06')
+    expect(screen.queryByText('날짜를 골라 주세요.')).toBeNull()
+    expect(input('날짜')).not.toHaveAttribute('aria-invalid')
+    await user.click(screen.getByRole('button', { name: '등록하고 응답 받기' }))
+    await vi.waitFor(() => expect(eventsApi.create).toHaveBeenCalledTimes(1))
+  })
+
+  it('수정 화면이 일정을 불러오는 동안에는 저장 버튼이 꺼져 있고 날짜 오류도 띄우지 않는다', async () => {
+    renderPage('/events/5/edit')
+    expect(screen.getByRole('button', { name: '수정 내용 저장' })).toBeDisabled()  // 아직 값을 채우기 전 — 날짜가 없는 게 아니라 불러오는 중
+    expect(screen.queryByText('날짜를 골라 주세요.')).toBeNull()
+    await vi.waitFor(() => expect(input('날짜')).toHaveValue('2026-09-06'))
+    expect(screen.getByRole('button', { name: '수정 내용 저장' })).toBeEnabled()
+  })
+
+  // U-G — 일정 삭제는 일정 화면 머리에서 수정 화면 맨 아래로 옮겼다
+  it('수정 화면 맨 아래의 "일정 삭제"는 확인을 받은 뒤에 일정을 지운다', async () => {
+    vi.mocked(eventsApi.remove).mockReset().mockResolvedValue(undefined)
+    vi.mocked(eventsApi.update).mockClear()
+    const user = userEvent.setup()
+    renderPage('/events/5/edit')
+    await user.click(await screen.findByRole('button', { name: '일정 삭제' }))
+    expect(useFeedback.getState().pending?.title).toBe('일정을 삭제할까요?')
+    expect(eventsApi.remove).not.toHaveBeenCalled()  // 확인 전에는 지우지 않는다
+    expect(eventsApi.update).not.toHaveBeenCalled()  // 폼 안의 버튼이지만 폼을 제출하지 않는다
+    answerConfirm(true)
+    await vi.waitFor(() => expect(eventsApi.remove).toHaveBeenCalledWith(5))
+  })
+
+  it('등록 화면과 경기 기록이 있는 일정의 수정 화면에는 "일정 삭제"가 없다', async () => {
+    const created = renderPage()
+    await screen.findByRole('button', { name: '이 내용으로 채우기' })
+    expect(screen.queryByRole('button', { name: '일정 삭제' })).toBeNull()
+    created.unmount()
+
+    vi.mocked(eventsApi.get).mockResolvedValue(lastEvent)  // status DONE — 서버가 지우지 않는다
+    renderPage('/events/5/edit')
+    await vi.waitFor(() => expect(input('메모 (선택)')).toHaveValue('회비 5,000원'))
+    expect(screen.queryByRole('button', { name: '일정 삭제' })).toBeNull()
   })
 })

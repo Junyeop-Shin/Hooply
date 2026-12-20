@@ -56,7 +56,11 @@ function KakaoButton() {
         onClick={() => { setBusy(true); startKakao('login', (m) => { setErr(m); setBusy(false) }) }}
         className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FEE500] font-semibold text-[#191919] active:brightness-95 disabled:opacity-60"
       >
-        <span className="inline-block size-4 rounded-full bg-[#191919]" aria-hidden />카카오로 시작하기
+        {/* 카카오 말풍선 심볼 — 글자와 같은 색(#191919, 버튼의 글자색을 따른다). 꾸밈이라 스크린리더에는 숨긴다 */}
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="currentColor">
+          <path d="M12 3C6.48 3 2 6.54 2 10.9c0 2.8 1.85 5.26 4.63 6.66l-.94 3.5c-.08.31.27.56.54.38l4.14-2.75c.53.07 1.08.11 1.63.11 5.52 0 10-3.54 10-7.9S17.52 3 12 3z" />
+        </svg>
+        카카오로 시작하기
       </button>
       {err && <Alert>{err}</Alert>}
     </div>

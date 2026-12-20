@@ -52,7 +52,7 @@
 | AiExplanation, AiMessage, AiTactics | AI 설명 (체인 A · B · C, 체인 D 는 RoleSuggestion) |
 | BadgeView, MonthlyMarginView, MonthlyMarginEntry, TutorialView, TutorialStep, TutorialUpdate | 기록 탭 배지 · 월간 코트 마진 · 시작 안내 |
 
-## 4. 엔드포인트 요약 (120개, `/health` 포함)
+## 4. 엔드포인트 요약 (122개, `/health` 포함)
 
 응답 코드 열의 `200/201/204` 는 성공, 나머지는 위 에러 코드 표의 HTTP 상태다. Path 파라미터는 `{…}`, Query 는 각 엔드포인트의 `parameters`(yaml 참조).
 
@@ -65,10 +65,12 @@
 | GET | `/auth/kakao/login-url` | 카카오 인가 URL 생성 | 200 · 401 |
 | GET | `/auth/kakao/callback` | 카카오 콜백 (가입/로그인) — `is_new` 면 화면이 팀에 보일 이름을 묻고, 이메일 계정이 있으면 빈 계정 탈퇴 → 카카오 연결로 안내 | 200 · 401 |
 | POST | `/auth/kakao/link` | 기존 계정에 카카오 연결 | 200 · 401 · 409 |
+| DELETE | `/auth/kakao/link` | 카카오 연결 해제 — 새 `TokenPair` 를 돌려주고 다른 기기의 토큰은 무효. 비밀번호가 없는 계정은 400 | 200 · 400 |
 | POST | `/auth/refresh` | 토큰 갱신 | 200 · 401 |
 | POST | `/auth/logout` | refresh 토큰 폐기 (토큰이 무효해도 204) | 204 |
-| POST | `/auth/password/forgot` | 비밀번호 재설정 요청 (메일은 응답 뒤 백그라운드로, 이메일당 한 시간 5통을 넘으면 보내지 않고 그대로 202) | 202 |
-| POST | `/auth/password/reset` | 비밀번호 재설정 (모든 기기의 로그인을 끊는다) | 200 · 400 |
+| POST | `/auth/logout-all` | 다른 기기 로그아웃 — 토큰 세대를 올리고 이 기기용 새 `TokenPair` 를 돌려준다 | 200 · 401 |
+| POST | `/auth/password/forgot` | 비밀번호 재설정 요청 (메일은 응답 뒤 백그라운드로, 이메일당 한 시간 5통을 넘으면 보내지 않고 그대로 202). 새 링크를 만들면 앞의 링크는 못 쓴다 | 202 |
+| POST | `/auth/password/reset` | 비밀번호 재설정 (모든 기기의 로그인을 끊는다). 이미 비밀번호가 있던 계정이면 연결된 카카오 로그인도 끊고 `kakao_unlinked: true` | 200 · 400 |
 | GET | `/me` | 내 정보 조회 | 200 |
 | PATCH | `/me` | 내 프로필 수정 — 이름 · 닉네임을 바꾸면 내가 속한 모든 팀의 표시 이름도 바뀐다(닉네임, 없으면 이름). `name: null` 은 무시 | 200 |
 | POST | `/me/password` | 비밀번호 변경 (현재 비밀번호 확인) — 새 `TokenPair` 를 돌려주고 다른 기기의 토큰은 무효 | 200 · 400 · 401 |
@@ -240,7 +242,7 @@
 
 | 화면 | 사용 API |
 | --- | --- |
-| S-01/02/24 인증 | POST /auth/signup, POST /auth/login, POST /auth/refresh, GET /auth/kakao/login-url, GET /auth/kakao/callback, POST /auth/kakao/link |
+| S-01/02/24 인증 | POST /auth/signup, POST /auth/login, POST /auth/refresh, GET /auth/kakao/login-url, GET /auth/kakao/callback, POST /auth/kakao/link, DELETE /auth/kakao/link, POST /auth/logout-all |
 | S-03 설문 · S-23 내 위치 | GET /surveys/onboarding, POST /surveys/onboarding/responses, GET …/responses/me, PUT /surveys/onboarding/responses, PUT /teams/{id}/self-rank |
 | S-04 홈 · S-17 프로필 | GET /me, PATCH /me, GET /me/teams, GET /me/profile, PUT /me/positions, GET /players/{id}/stats |
 | S-27 시작 안내 | GET /me, GET/PUT /me/tutorial |

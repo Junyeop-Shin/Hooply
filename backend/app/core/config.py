@@ -13,6 +13,8 @@
 13.2절 1항(첫 2회 모임 데이터 미반영).
 """
 
+import hashlib
+import hmac
 import os
 from functools import lru_cache
 
@@ -72,6 +74,9 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     mail_from: str = "HOOPLY <onboarding@resend.dev>"
     password_reset_minutes: int = 30
+    # 처리되지 않은 오류(500)가 나면 이 주소로 메일을 보낸다 (services/alert_service.py — 같은 오류는 30분에 한 통).
+    # 비우면 보내지 않는다. 발송은 위 Resend 설정을 쓴다 (onboarding@resend.dev 발신은 Resend 계정 주인의 주소로만 간다)
+    alert_email: str = ""
     # 일정의 날짜·시간(event_date, end_time)은 이 시간대의 벽시계 값이다. 컨테이너 로컬(UTC)이 아니라 이걸로 해석한다
     timezone: str = "Asia/Seoul"
     # 팀 생성 후 관리자 승인이 있어야 활성화되는지. 테스트에서는 끈다 (conftest)
@@ -80,6 +85,9 @@ class Settings(BaseSettings):
     docs_enabled: bool = True  # 운영에서는 False 로 두면 /docs, /openapi.json 이 닫힌다
     rate_limit_enabled: bool = True  # 로그인·가입·비밀번호 경로 요청 제한 (core/ratelimit.py). 테스트에서는 끈다
     admin_cookie_secure: bool = False  # HTTPS 배포에서는 True (SQLAdmin 세션 쿠키 https_only + same_site=lax)
+    # 관리자 콘솔(/admin) 세션 쿠키 서명 키. 비우면 JWT_SECRET_KEY 에서 갈라낸 키를 쓴다 (admin_session_secret) —
+    # 로그인 토큰과 같은 키를 쓰지 않아, 한쪽 키가 새도 다른 쪽을 위조할 수 없다
+    admin_session_key: str = ""
     # 접속 IP 를 담아 주는 프록시 헤더 (요청 제한의 IP 키, core/ratelimit.client_ip). 운영 같은 환경(is_production_like)에서만 믿는다 —
     # 프록시 없이 바로 받는 곳에서는 누구나 적어 보낼 수 있기 때문. Cloudflare 는 cf-connecting-ip, 엔터프라이즈는 true-client-ip.
     # 비우면 어디서든 X-Forwarded-For 의 마지막 값 → 소켓 주소 순으로 본다
@@ -120,6 +128,16 @@ class Settings(BaseSettings):
             or self.admin_cookie_secure
             or not self.docs_enabled
         )
+
+    @property
+    def admin_session_secret(self) -> str:
+        """관리자 콘솔 세션 쿠키 서명 키. `ADMIN_SESSION_KEY` 가 있으면 그 값, 없으면 JWT 키에서 한 방향으로 갈라낸 값.
+
+        HMAC 으로 갈라내므로 이 키를 알아도 JWT 키는 알 수 없다. JWT 키가 같으면 늘 같은 값이라 재시작해도 콘솔 로그인이 유지된다.
+        """
+        if self.admin_session_key.strip():
+            return self.admin_session_key.strip()
+        return hmac.new(self.jwt_secret_key.encode(), b"hooply:admin-session", hashlib.sha256).hexdigest()
 
     @model_validator(mode="after")
     def _refuse_default_secret(self) -> "Settings":

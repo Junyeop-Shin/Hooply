@@ -1,4 +1,5 @@
 /** 쿼터 기록 화면(S-15)의 초안 판단 — 화면 밖에서 시험할 수 있게 뺐다 */
+import type { PlayerCard, QuarterView } from '../api/types'
 
 /** 득점 상한 — 백엔드 app/schemas/game.py 와 같은 값 (한 쿼터 한 팀) */
 export const MAX_SCORE = 99
@@ -52,3 +53,33 @@ export function draftMatchesServer(draft: QuarterDraft[], fromServer: QuarterDra
 
 /** 점수 색 — 진 쪽만 흐리게, 비기면 둘 다 진하게 (블랙이 늘 진해 보이지 않게) */
 export const scoreTone = (mine: number, other: number) => (mine < other ? 'text-muted' : 'text-ink')
+
+/** 쿼터 입력. black/white 는 두 칸(첫째 · 둘째)의 득점·출전이고, 그 칸에 선 팀이 home/away (2팀이면 늘 1 · 2) */
+export type Draft = {
+  quarter_no: number; black_score: number; white_score: number; duration_min: number; black: number[]; white: number[]; home: number; away: number
+  /** 이 화면에서 새로 만든 쿼터의 처음 명단 — 점수도 명단도 그대로면 지울 때 묻지 않는다. 서버에서 받은 쿼터는 없음 */
+  seed?: string
+}
+export type SideKey = 'black' | 'white'
+/** 확정 배정 밖에서 매니저가 팀 명단에 넣은 사람 (그날 늦게 온 회원·게스트·팀을 옮긴 사람). 팀 번호 → player_id */
+export type Extra = Record<number, number[]>
+
+/** 쿼터 길이 — 백엔드 app/schemas/game.py 와 같은 값 */
+export const DEFAULT_DURATION = 8
+const MIN_DURATION = 1
+const MAX_DURATION = 10
+export const DURATIONS = Array.from({ length: MAX_DURATION - MIN_DURATION + 1 }, (_, k) => MIN_DURATION + k)
+
+/** 서버 기록 → 비교용 한 줄 · 초안. 저장 직후 다시 받은 기록으로 초안의 바탕을 맞출 때도 쓴다 */
+export const serverKey = (items: QuarterView[]) => JSON.stringify(items.map((q) => [
+  q.quarter_no, q.black_score, q.white_score, q.duration_min, q.home_squad_no, q.away_squad_no, q.lineups.map((l) => `${l.player_id}${l.side}`).sort(),
+]))
+export const toDrafts = (items: QuarterView[]): Draft[] => items.map((q) => ({ quarter_no: q.quarter_no, black_score: q.black_score, white_score: q.white_score, duration_min: q.duration_min, home: q.home_squad_no ?? 1, away: q.away_squad_no ?? 2, black: q.lineups.filter((l) => l.side === 'BLACK').map((l) => l.player_id), white: q.lineups.filter((l) => l.side === 'WHITE').map((l) => l.player_id) }))
+/** 두 칸 전원 체크 — 두 팀에 다 든 사람(팀을 옮긴 사람)은 첫째 칸에만 */
+export const everyone = (home: number[], away: number[]) => { const black = [...new Set(home)]; return { black, white: [...new Set(away)].filter((pid) => !black.includes(pid)) } }
+
+export const uniq = (ids: number[]) => [...new Set(ids)]
+export const stub = (id: number, name: string): PlayerCard => ({
+  id, user_id: null, kind: 'MEMBER', display_name: name, role: 'PLAYER', profile_image_url: null,
+  skill_grade: null, primary_position: null, playable_positions: [], attendance_rate: null, skill_confidence: null, height_cm: null,
+})

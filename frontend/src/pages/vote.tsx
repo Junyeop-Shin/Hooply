@@ -164,7 +164,7 @@ export function VotePage() {
                     </span>
                   ))}
                 </div>
-                <Button variant="ghost" className="shrink-0 whitespace-nowrap text-sm" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: false }))}>수정하기</Button>
+                <Button variant="link" className="shrink-0 whitespace-nowrap text-sm" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: false }))}>수정하기</Button>
               </Card>
             ) : (
             <div className="space-y-2">

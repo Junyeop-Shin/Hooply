@@ -11,9 +11,11 @@ MANAGER/PLAYER)으로 나뉜다. 한 사람이 A팀에서는 매니저, B팀에�
         ├─ get_team_or_404(team_id) ──▶ Team
         │     └─ require_team_member ─▶ Player (TeamMember)       이 팀의 ACTIVE players 행
         │           └─ require_team_manager ▶ Player (TeamManager) role == MANAGER
-        └─ get_event_or_404(event_id) ▶ Event
-              └─ require_event_member ▶ Player (EventMember)      event.team_id 기준 동일 흐름
-                    └─ require_event_manager ▶ Player (EventManager)
+        ├─ get_event_or_404(event_id) ▶ Event
+        │     └─ require_event_member ▶ Player (EventMember)      event.team_id 기준 동일 흐름
+        │           └─ require_event_manager ▶ Player (EventManager)
+        └─ require_run/candidate/quarter/guest_manager(경로의 그 ID) ▶ 그 행 (RunManager · CandidateManager ·
+              QuarterManager · GuestManager)   행을 읽고 → 그 행이 속한 팀의 매니저인지 (core/permissions.is_manager)
 
 각 단계가 던지는 오류 (7.4절)
 - 토큰 없음·만료·위조·삭제된 계정        → `401 TOKEN_EXPIRED`
@@ -21,6 +23,8 @@ MANAGER/PLAYER)으로 나뉜다. 한 사람이 A팀에서는 매니저, B팀에�
 - 팀/일정 없음                            → `404 NOT_FOUND`
 - 그 팀의 활성 참가자가 아님              → `403 NOT_A_MEMBER`
 - 팀원이지만 매니저가 아님                → `403 FORBIDDEN_ROLE`
+- 배정 실행·배정안·쿼터·게스트 ID 경로    → 행 없음 `404 NOT_FOUND`, 그 팀 매니저가 아님 `403 FORBIDDEN_ROLE`
+  (팀원이 아닌 사람도 `NOT_A_MEMBER` 가 아니라 `FORBIDDEN_ROLE` 이다 — 팀·일정 경로와 다르다)
 
 ADMIN "가상 매니저": 전역 ADMIN이 소속되지 않은 팀의 리소스에 접근하면 DB에 없는 임시
 `Player(role=MANAGER, id=None)` 객체를 돌려주어 매니저 검사를 통과시킨다. 라우터는 `me.id`가 비어
@@ -32,14 +36,15 @@ from typing import Annotated
 
 from fastapi import Depends, Path
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.core import errors
+from app.core import errors, permissions
 from app.core.security import decode_token
 from app.db.session import get_db
-from app.models import Event, Player, Team, User
-from app.models.enums import GlobalRole, PlayerStatus, TeamRole
+from app.models import AssignmentCandidate, AssignmentRun, Event, Player, Quarter, Team, User
+from app.models.enums import GlobalRole, TeamRole
+from app.services import assignment_service, guest_service, quarter_service
 
 # auto_error=False: 토큰이 없어도 FastAPI 기본 403 대신 우리 규약의 401 TOKEN_EXPIRED를 낸다.
 _bearer = HTTPBearer(auto_error=False)
@@ -103,15 +108,6 @@ AdminUser = Annotated[User, Depends(require_admin)]
 """전역 관리자. 401 TOKEN_EXPIRED / 403 FORBIDDEN_ROLE 가능."""
 
 
-def _active_player(db: Session, team_id: int, user: User) -> Player | None:
-    """이 팀에서 사용자의 ACTIVE `players` 행. 탈퇴(LEFT)·제외(REMOVED)면 None."""
-    return db.scalar(
-        select(Player).where(
-            Player.team_id == team_id, Player.user_id == user.id, Player.status == PlayerStatus.ACTIVE
-        )
-    )
-
-
 def get_team_or_404(db: DB, team_id: Annotated[int, Path()]) -> Team:
     """경로의 `team_id`로 팀을 찾는다. 소속 여부는 검사하지 않는다.
 
@@ -131,7 +127,7 @@ def require_team_member(db: DB, user: CurrentUser, team: Annotated[Team, Depends
 
     오류: `404 NOT_FOUND` — 팀 없음. `403 NOT_A_MEMBER` — 활성 참가자가 아니고 ADMIN도 아님.
     """
-    player = _active_player(db, team.id, user)
+    player = permissions.caller_player(db, user, team.id)  # 이 팀의 ACTIVE players 행 (탈퇴·제외면 None)
     if player is None:
         if user.global_role == GlobalRole.ADMIN:
             return Player(team_id=team.id, user_id=user.id, role=TeamRole.MANAGER)  # 가상 매니저
@@ -172,7 +168,7 @@ def require_event_member(db: DB, user: CurrentUser, event: Annotated[Event, Depe
 
     오류: `404 NOT_FOUND` — 일정 없음. `403 NOT_A_MEMBER` — 그 팀의 활성 참가자가 아님.
     """
-    player = _active_player(db, event.team_id, user)
+    player = permissions.caller_player(db, user, event.team_id)
     if player is None:
         if user.global_role == GlobalRole.ADMIN:
             return Player(team_id=event.team_id, user_id=user.id, role=TeamRole.MANAGER)
@@ -194,3 +190,77 @@ EventMember = Annotated[Player, Depends(require_event_member)]
 """경로 `{event_id}` 일정의 팀 참가자(또는 ADMIN). 404 / 403 NOT_A_MEMBER 가능."""
 EventManager = Annotated[Player, Depends(require_event_manager)]
 """경로 `{event_id}` 일정의 팀 매니저(또는 ADMIN). 404 / 403 NOT_A_MEMBER / 403 FORBIDDEN_ROLE 가능."""
+
+
+# ---------------------------------------------------------------------------
+# 경로가 팀 · 일정 ID 가 아니라 배정 실행 · 배정안 · 쿼터 · 게스트 ID 인 엔드포인트
+#
+# 행을 먼저 읽고(없으면 서비스의 로드 함수가 404) 그 행이 속한 팀의 매니저인지 본다. 팀 · 일정 경로와 달리
+# 팀원이 아닌 사람도 `NOT_A_MEMBER` 가 아니라 `FORBIDDEN_ROLE` 이다. ADMIN 은 가상 매니저 없이 그대로 통과한다.
+#
+# 아래 `require_*` 는 의존성(`RunManager` …)으로도, 일반 함수로도 쓴다. **요청 본문이 있는 엔드포인트**
+# (PATCH /assignments/candidates/{id} · PATCH /quarters/{id} · POST /players/{id}:merge)는 의존성으로 걸지 않고
+# 라우터 본문에서 `require_*(db, user, id)` 로 직접 부른다 — 의존성은 본문 검증보다 먼저 실행되므로, 의존성으로
+# 걸면 "본문 형식 오류(400)가 404 · 403 보다 먼저" 이던 순서가 뒤집힌다.
+# ---------------------------------------------------------------------------
+
+
+def _require_event_team_manager(db: Session, user: User, event_id: int) -> None:
+    """그 일정이 속한 팀의 매니저(또는 ADMIN)가 아니면 `403 FORBIDDEN_ROLE`."""
+    event = db.get(Event, event_id)
+    if not permissions.is_manager(db, user, event.team_id):
+        raise errors.ForbiddenRole()
+
+
+def require_run_manager(db: DB, user: CurrentUser, run_id: Annotated[int, Path()]) -> AssignmentRun:
+    """경로의 `run_id`(배정 실행)가 속한 팀의 매니저(또는 ADMIN)만 통과. 반환값은 그 실행(후보안 · 제약 포함).
+
+    오류: `404 NOT_FOUND` — 실행 없음. `403 FORBIDDEN_ROLE` — 그 팀의 매니저가 아님.
+    """
+    run_row = assignment_service.get_run(db, run_id)
+    _require_event_team_manager(db, user, run_row.event_id)
+    return run_row
+
+
+def require_candidate_manager(db: DB, user: CurrentUser, candidate_id: Annotated[int, Path()]) -> AssignmentCandidate:
+    """경로의 `candidate_id`(배정안)가 속한 팀의 매니저(또는 ADMIN)만 통과. 반환값은 그 배정안(팀 · 슬롯 · 실행 포함).
+
+    오류: `404 NOT_FOUND` — 배정안 없음. `403 FORBIDDEN_ROLE` — 그 팀의 매니저가 아님.
+    """
+    cand = assignment_service.load_candidate(db, candidate_id)
+    _require_event_team_manager(db, user, cand.run.event_id)
+    return cand
+
+
+def require_quarter_manager(db: DB, user: CurrentUser, quarter_id: Annotated[int, Path()]) -> Quarter:
+    """경로의 `quarter_id`(쿼터)가 속한 팀의 매니저(또는 ADMIN)만 통과. 반환값은 그 쿼터(라인업 포함).
+
+    오류: `404 NOT_FOUND` — 쿼터 없음. `403 FORBIDDEN_ROLE` — 그 팀의 매니저가 아님.
+    """
+    q = quarter_service.get_quarter(db, quarter_id)
+    _require_event_team_manager(db, user, q.event_id)
+    return q
+
+
+def require_guest_manager(db: DB, user: CurrentUser, player_id: Annotated[int, Path()]) -> Player:
+    """경로의 `player_id`(게스트)가 속한 팀의 매니저(또는 ADMIN)만 통과. 반환값은 그 게스트 행.
+
+    경로 매개변수 이름이 `guest_player_id` 인 엔드포인트(`:merge`)는 의존성으로 걸 수 없어 직접 부른다.
+
+    오류: `404 NOT_FOUND` — 그런 사람 없음. `400 VALIDATION_ERROR` — 게스트가 아님.
+    `403 FORBIDDEN_ROLE` — 그 팀의 매니저가 아님.
+    """
+    guest = guest_service.require_guest(db, player_id)
+    if not permissions.is_manager(db, user, guest.team_id):
+        raise errors.ForbiddenRole()
+    return guest
+
+
+RunManager = Annotated[AssignmentRun, Depends(require_run_manager)]
+"""경로 `{run_id}` 배정 실행 — 그 팀의 매니저(또는 ADMIN)만. 404 / 403 FORBIDDEN_ROLE 가능."""
+CandidateManager = Annotated[AssignmentCandidate, Depends(require_candidate_manager)]
+"""경로 `{candidate_id}` 배정안 — 그 팀의 매니저(또는 ADMIN)만. 404 / 403 FORBIDDEN_ROLE 가능."""
+QuarterManager = Annotated[Quarter, Depends(require_quarter_manager)]
+"""경로 `{quarter_id}` 쿼터 — 그 팀의 매니저(또는 ADMIN)만. 404 / 403 FORBIDDEN_ROLE 가능."""
+GuestManager = Annotated[Player, Depends(require_guest_manager)]
+"""경로 `{player_id}` 게스트 — 그 팀의 매니저(또는 ADMIN)만. 404 / 400(게스트 아님) / 403 FORBIDDEN_ROLE 가능."""

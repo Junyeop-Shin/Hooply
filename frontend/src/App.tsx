@@ -7,6 +7,7 @@ import { Suspense, lazy, useEffect, useRef } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useIsLoggedIn } from './store/auth'
 import { Spinner } from './components/ui'
+import { Screen } from './components/layout'
 // 첫 화면(로그인·홈)은 어차피 바로 필요하므로 함께 받는다
 import { KakaoCallbackPage, LoginPage, SignupPage } from './pages/auth'
 import { HomePage } from './pages/home'
@@ -42,7 +43,7 @@ const AssignPage = page(() => import('./pages/assignment'), 'AssignPage')
 const RunResultPage = page(() => import('./pages/assignment'), 'RunResultPage')
 const SelfRankPage = page(() => import('./pages/survey'), 'SelfRankPage')
 const SurveyPage = page(() => import('./pages/survey'), 'SurveyPage')
-const EventCreatePage = page(() => import('./pages/events'), 'EventCreatePage')
+const EventCreatePage = page(() => import('./pages/event-form'), 'EventCreatePage')
 const EventDetailPage = page(() => import('./pages/events'), 'EventDetailPage')
 const HelpPage = page(() => import('./pages/help'), 'HelpPage')
 const ProfilePage = page(() => import('./pages/profile'), 'ProfilePage')
@@ -78,7 +79,8 @@ export function GuestOnly() {
 
 export default function App() {
   return (
-    <Suspense fallback={<Spinner page />}>
+    // 화면 조각을 받는 동안에도 기둥(Screen)은 그려 둔다 — 넓은 화면에서 기둥 바깥이 어두워서, 없으면 화면 전체가 잠깐 어두운 바탕으로 깜빡인다
+    <Suspense fallback={<Screen><Spinner page /></Screen>}>
     <Routes>
       <Route path="/auth/kakao/callback" element={<KakaoCallbackPage />} /> {/* 카카오 리다이렉트 (로그인 여부 무관) */}
       <Route path="/password/forgot" element={<ForgotPasswordPage />} />

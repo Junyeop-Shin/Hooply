@@ -274,6 +274,10 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
         # 예상 못한 예외는 스택을 로그에 남기고 클라이언트에는 고정 문구만 (스택·SQL 이 새지 않게)
         logging.getLogger("hooply").exception("처리되지 않은 오류: %s %s", request.method, request.url.path)
+        # 운영자에게 메일로도 알린다 (ALERT_EMAIL 이 있을 때만, 같은 오류는 30분에 한 통). 알림은 예외를 던지지 않는다
+        from app.services import alert_service
+
+        alert_service.notify(request.method, request.url.path, exc)
         body = ErrorResponse(code="INTERNAL_ERROR", message=InternalError.message, details=[])
         return JSONResponse(status_code=500, content=body.model_dump())
 

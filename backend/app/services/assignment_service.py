@@ -705,7 +705,9 @@ def adopted_view(db: Session, event: Event, me: Player) -> AdoptedAssignment:
         my_squad_no=my_sq, my_player_id=me.id if my_sq is not None else None,
         my_assigned_position=my_pos.value if isinstance(my_pos, Position) else my_pos,
         adopted_at=cand.run.created_at if isinstance(cand.run.created_at, datetime) else None,
-        skill_spread=cand.metrics.get("skill_spread"), total_score=float(cand.total_score) if cand.total_score is not None else None,
+        # 균형 점수는 매니저에게만 — 화면에서만 숨기면 팀원이 API 응답으로 읽을 수 있다 (9.2절 표시 정책)
+        skill_spread=None if mask else cand.metrics.get("skill_spread"),
+        total_score=None if mask or cand.total_score is None else float(cand.total_score),
         editable=editable, unassigned=unassigned,
     )
 

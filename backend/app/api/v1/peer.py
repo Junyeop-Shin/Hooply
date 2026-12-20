@@ -34,6 +34,7 @@ from app.api.deps import (
 )
 from app.api.v1._docs import errors
 from app.core import errors as E
+from app.core import permissions
 from app.models import Event, Player, Team
 from app.schemas.common import ItemList
 from app.schemas.peer import (
@@ -46,7 +47,7 @@ from app.schemas.peer import (
     ShareMessage,
     VoteTargets,
 )
-from app.services import badge_service, guest_service, peer_service
+from app.services import badge_service, peer_service
 
 _PLAYER_LOAD = [selectinload(Player.profile), selectinload(Player.positions), selectinload(Player.user)]
 
@@ -139,7 +140,7 @@ def compatible_players(db: DB, user: CurrentUser, player_id: int):
     player = db.get(Player, player_id, options=_PLAYER_LOAD)  # 카드·프로필을 만들 때 쓰이므로 한 번에 읽는다
     if player is None:
         raise E.NotFound("이 사람을 찾을 수 없어요.")
-    if player.user_id != user.id and not guest_service.is_manager(db, user, player.team_id):
+    if player.user_id != user.id and not permissions.is_manager(db, user, player.team_id):
         raise E.ForbiddenRole()
     return ItemList(items=peer_service.compatible(db, player))
 
@@ -162,7 +163,7 @@ def player_stats(db: DB, user: CurrentUser, player_id: int):
     player = db.get(Player, player_id, options=_PLAYER_LOAD)  # 카드·프로필을 만들 때 쓰이므로 한 번에 읽는다
     if player is None:
         raise E.NotFound("이 사람을 찾을 수 없어요.")
-    is_mgr = guest_service.is_manager(db, user, player.team_id)
+    is_mgr = permissions.is_manager(db, user, player.team_id)
     if player.user_id != user.id and not is_mgr:
         raise E.ForbiddenRole()
     return peer_service.player_stats(db, player, detailed=is_mgr)

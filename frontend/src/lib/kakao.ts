@@ -18,7 +18,11 @@ declare global {
   }
 }
 
-const SDK_URL = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js'
+export const SDK_URL = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js'
+// 이 파일의 SHA-384 (카카오 문서의 값과 같다). CDN 의 파일이 바뀌면 브라우저가 실행하지 않는다 — 버전을 올리면 이 값도 같이 바꾼다:
+//   curl -s <SDK_URL> | openssl dgst -sha384 -binary | openssl base64 -A
+// 스크립트 출처는 vercel.json 의 CSP(script-src)에도 적혀 있다 (lib/security-headers.test.ts 가 둘이 맞는지 본다)
+const SDK_INTEGRITY = 'sha384-DKYJZ8NLiK8MN4/C5P2dtSmLQ4KwPaoqAfyA/DfmEc1VDxu4yyC7wy6K1Hs90nka'
 let loading: Promise<boolean> | null = null
 
 export function loadKakao(): Promise<boolean> {
@@ -31,6 +35,7 @@ export function loadKakao(): Promise<boolean> {
     if (window.Kakao) return done()
     const s = document.createElement('script')
     s.src = SDK_URL; s.async = true
+    s.integrity = SDK_INTEGRITY; s.crossOrigin = 'anonymous'
     s.onload = done; s.onerror = () => resolve(false)
     document.head.appendChild(s)
   })

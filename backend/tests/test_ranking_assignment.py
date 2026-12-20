@@ -515,11 +515,14 @@ def test_exchange_moves_whole_lock_group_and_height(client, club):
         after = {mbr["id"]: s["squad_no"] for s in r.json()["squads"] for mbr in s["members"]}
         assert all(after[p] == dst for p in lock) and after[other] == src
         assert all(p in next(s for s in r.json()["squads"] if s["squad_no"] == dst)["manual_override_ids"] for p in lock)
-    # 확정 결과에 균형 점수·예상 차이·평균 신장이 포함된다 (플레이어에게도)
+    # 확정 결과: 평균 신장은 팀원에게도 내려가고, 균형 점수·예상 차이·팀 평균 실력은 매니저에게만 (화면이 팀원에게 숨기는 값은
+    # 서버 응답에서도 뺀다 — tests/test_auth_followups.py)
     client.post(f"{API}/assignments/candidates/{cand['id']}:adopt", headers=m)
     view = client.get(f"{API}/events/{eid}/assignment/adopted", headers=club["members"][1]).json()
-    assert view["total_score"] is not None and view["skill_spread"] is not None
+    assert view["total_score"] is None and view["skill_spread"] is None
     assert all(s["avg_height_cm"] is not None and s["avg_skill"] is None for s in view["squads"])
+    as_manager = client.get(f"{API}/events/{eid}/assignment/adopted", headers=m).json()
+    assert as_manager["total_score"] is not None and as_manager["skill_spread"] is not None
 
 
 # 검증: docs/10 F-3 — 초대 링크로 온 새 팀원은 설문 전에도 가입 · 응답할 수 있다. 설문도 실력 정렬도 없는 팀원은 게스트처럼

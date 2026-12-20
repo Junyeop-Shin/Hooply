@@ -25,6 +25,26 @@ test('전술 탭: 전술 22개 목록 → 전술판에서 단계를 넘기며 �
   await expect(page.getByText('스크리너(팝)')).toBeVisible()
 })
 
+test('전술 탭: 수비 유형을 고르면 그 수비용 전술만 남는다 (모든 수비 · 인바운드는 그대로)', async ({ page }) => {
+  await login(page, PLAYER)
+  await page.getByRole('button', { name: '일요 코트메이트 팀 열기' }).click()
+  await page.getByRole('tab', { name: '전술', exact: true }).click()
+  await expect(page.getByRole('button', { name: /전술판 보기$/ })).toHaveCount(22)
+
+  await page.getByRole('button', { name: '지역', exact: true }).click()
+  await expect(page.getByRole('button', { name: '혼즈 전술판 보기' })).toHaveCount(0)                    // 맨투맨 수비용
+  await expect(page.getByRole('button', { name: '오버로드 전술판 보기' })).toBeVisible()                 // 지역 수비용
+  await expect(page.getByRole('button', { name: '포스트 엔트리 + 스플릿 전술판 보기' })).toBeVisible()  // 모든 수비
+  await expect(page.getByRole('heading', { name: '인바운드' })).toBeVisible()
+
+  await page.getByRole('button', { name: '맨투맨', exact: true }).click()
+  await expect(page.getByRole('button', { name: '혼즈 전술판 보기' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '오버로드 전술판 보기' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: '전체', exact: true }).click()
+  await expect(page.getByRole('button', { name: /전술판 보기$/ })).toHaveCount(22)
+})
+
 test('전술 탭에는 일정 추천이 없고, 매니저가 별표한 전술이 맨 위에 모인다', async ({ page }) => {
   await login(page)
   await page.getByRole('button', { name: '일요 코트메이트 팀 열기' }).click()

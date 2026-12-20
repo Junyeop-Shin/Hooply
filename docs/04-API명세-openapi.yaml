@@ -153,6 +153,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: 카카오 연결 해제
+      tags:
+      - 인증 · 프로필
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/refresh:
     post:
       summary: 토큰 갱신
@@ -192,6 +209,18 @@ paths:
       responses:
         '204':
           description: 성공
+  /auth/logout-all:
+    post:
+      summary: 다른 기기 로그아웃
+      tags:
+      - 인증 · 프로필
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
   /auth/password/forgot:
     post:
       summary: 비밀번호 재설정 요청
@@ -222,6 +251,10 @@ paths:
       responses:
         '200':
           description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetResult'
         '400':
           description: TOKEN_INVALID_OR_EXPIRED
           content:
@@ -4766,6 +4799,13 @@ components:
       required:
       - items
       - meta
+    PasswordResetResult:
+      properties:
+        ok:
+          type: boolean
+        kakao_unlinked:
+          type: boolean
+      type: object
     PinConstraint:
       properties:
         player_id:

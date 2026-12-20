@@ -137,6 +137,16 @@ class ResetPasswordRequest(BaseModel):
     new_password: SecretStr = Field(min_length=8, max_length=72, description="새 비밀번호. 제약은 SignupRequest.password와 동일")
 
 
+class PasswordResetResult(BaseModel):
+    """`POST /auth/password/reset` 응답."""
+
+    ok: bool = True
+    kakao_unlinked: bool = Field(
+        default=False,
+        description="true 면 이 계정에 연결돼 있던 카카오 로그인을 끊었다 — 화면이 '내 정보에서 다시 연결해 주세요' 를 안내한다",
+    )
+
+
 class AvatarIn(BaseModel):
     """`POST /me/avatar` 요청. 프론트가 사진을 256px 정사각으로 줄여 데이터 URL 로 보낸다."""
 

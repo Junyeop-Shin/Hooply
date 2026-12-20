@@ -296,7 +296,7 @@ export function AssignPage() {
             {selected.length >= 2 && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="secondary" className="text-sm" onClick={() => addLock(selected)}>같은 팀으로 묶기 ({selected.length})</Button>
-                <Button variant="ghost" className="text-sm" disabled={selected.length !== 2} onClick={() => addSep(selected)}>갈라놓기</Button>
+                <Button variant="link" className="text-sm" disabled={selected.length !== 2} onClick={() => addSep(selected)}>갈라놓기</Button>
                 {selected.length !== 2 && <p className="w-full text-xs text-muted">갈라놓기는 2명만 골라 주세요</p>}
               </div>
             )}

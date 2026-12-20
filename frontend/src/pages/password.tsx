@@ -50,13 +50,15 @@ export function ResetPasswordPage() {
   const [expired, setExpired] = useState(false)  // 링크가 만료·재사용된 경우에만 '링크 다시 받기'를 붙인다
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
+  const [kakaoUnlinked, setKakaoUnlinked] = useState(false)  // 서버가 이 계정의 카카오 로그인을 끊었다 (계정 선점 방지)
   const mismatch = pw2.length > 0 && pw !== pw2
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (pw !== pw2) return
     setError(null); setLoading(true)
     try {
-      await authApi.resetPassword(token, pw)
+      const r = await authApi.resetPassword(token, pw)
+      setKakaoUnlinked(r?.kakao_unlinked === true)
       setDone(true)
     } catch (err) {
       // 문구가 아니라 코드로 판단한다 — 안내 문구를 고쳐도 분기가 조용히 깨지지 않게
@@ -79,6 +81,7 @@ export function ResetPasswordPage() {
       {done ? (
         <div className="space-y-4 pt-6">
           <Alert kind="info">비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</Alert>
+          {kakaoUnlinked && <Alert kind="info">계정을 지키려고 이 계정에 연결돼 있던 카카오 로그인을 해제했어요. 직접 연결한 것이었다면 로그인한 뒤 내 프로필의 '카카오 연결하기'로 다시 연결해 주세요.</Alert>}
           <Button full onClick={() => nav('/login', { replace: true })}>로그인하러 가기</Button>
         </div>
       ) : (

@@ -6,8 +6,12 @@ import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMe, useMyTeams } from '../lib/me'
 
+/**
+ * 넓은 화면(PC · 태블릿, 30rem 부터)에서는 기둥 바깥이 한 단계 어두워지므로(index.css 의 body) 기둥에 바탕색을 직접 칠하고
+ * 양옆에 옅은 선을 둔다. 휴대폰 폭에서는 min-[30rem]: 클래스가 걸리지 않아 전과 똑같다
+ */
 export function Screen({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto flex min-h-full w-full max-w-md flex-col ${className}`}>{children}</div>
+  return <div className={`mx-auto flex min-h-full w-full max-w-md flex-col min-[30rem]:border-x min-[30rem]:border-line-strong min-[30rem]:bg-canvas ${className}`}>{children}</div>
 }
 
 /** 뒤로 가기 — SPA 안에서 이전 화면이 있으면 그리로(history), 새로고침·직접 진입이면 fallback 경로로 */

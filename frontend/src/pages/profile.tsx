@@ -80,7 +80,7 @@ export function ProfilePage() {
                       <p className="mt-0.5 text-sm font-semibold text-brand-ink">아직 답하지 않았어요. 팀을 고르게 나누는 데 가장 중요해요</p>
                     )}
                   </div>
-                  <Button variant="ghost" aria-label={current.self_rank_level ? '내 실력 위치 수정하기' : '내 실력 위치 답하기'} className="shrink-0 text-sm" onClick={() => nav(`/teams/${current.team_id}/self-rank`)}>{current.self_rank_level ? '수정하기' : '답하기'}</Button>
+                  <Button variant="link" aria-label={current.self_rank_level ? '내 실력 위치 수정하기' : '내 실력 위치 답하기'} className="shrink-0 text-sm" onClick={() => nav(`/teams/${current.team_id}/self-rank`)}>{current.self_rank_level ? '수정하기' : '답하기'}</Button>
                 </Card>
               </section>
             )}
@@ -157,8 +157,18 @@ function ProfileHero({ teams, current, primaryTeamId, onChoose }: { teams: TeamP
 }
 
 /** 계정 카드 — 사진 · 이름 · 로그인 수단. "수정하기" 를 누르면 같은 카드에서 이름 · 닉네임 · 키를 고친다 (카카오 가입자는 키를 넣을 곳이 여기뿐) */
-function AccountCard({ user: u }: { user: UserDetail }) {
+export function AccountCard({ user: u }: { user: UserDetail }) {
   const qc = useQueryClient()
+  const setTokens = useAuthStore((s) => s.setTokens)
+  const hasKakao = u.identities.some((i) => i.provider === 'KAKAO')
+  // 비밀번호가 있어야 끊을 수 있다 — 카카오가 유일한 로그인 수단이면 끊는 순간 계정에 못 들어온다 (서버도 400 으로 막는다)
+  const canUnlinkKakao = hasKakao && u.identities.some((i) => i.provider === 'LOCAL')
+  const unlinkKakao = useMutation({
+    mutationFn: authApi.kakaoUnlink,
+    // 서버가 다른 기기의 로그인을 끊고 이 기기용 새 토큰을 준다 — 바꿔 끼우지 않으면 이 기기도 로그아웃된다
+    onSuccess: (pair) => { setTokens(pair); qc.invalidateQueries({ queryKey: ['me'] }); toast('카카오 연결을 해제했어요.') },
+    onError: (e) => toast(errorMessage(e, '카카오 연결을 해제하지 못했어요.'), 'error'),
+  })
   const [editing, setEditing] = useState(false)
   const [f, setF] = useState({ name: '', nickname: '', height: '' })
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -207,22 +217,34 @@ function AccountCard({ user: u }: { user: UserDetail }) {
         </div>
       </div>
       {/* 한 번 하면 끝인 연결이라 칩 줄에서 빼 아래 수정하기 줄과 같은 무게로 (U-20) */}
-      {!u.identities.some((i) => i.provider === 'KAKAO') && (
+      {!hasKakao && (
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 flex-1 text-xs text-muted">카카오로도 로그인하기</p>
-          <Button variant="ghost" className="-my-1 shrink-0 text-sm" onClick={() => startKakao('link', (m) => toast(m, 'error'))}>카카오 연결하기</Button>
+          <Button variant="link" className="-my-1 shrink-0 text-sm" onClick={() => startKakao('link', (m) => toast(m, 'error'))}>카카오 연결하기</Button>
+        </div>
+      )}
+      {canUnlinkKakao && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 text-xs text-muted">카카오 로그인이 연결돼 있어요</p>
+          {/* 끊는 동작이라 빨강 글자 (docs/11 규칙 9). Button 의 색 변형과 섞이지 않게 맨 버튼으로 둔다 */}
+          <button
+            type="button" aria-label="카카오 연결 해제" className="-my-1 min-h-11 shrink-0 rounded-xl px-4 text-sm font-semibold text-danger-ink disabled:opacity-50" disabled={unlinkKakao.isPending}
+            onClick={async () => {
+              if (await confirm({ title: '카카오 연결을 해제할까요?', body: '이 카카오로는 더 이상 이 계정에 로그인할 수 없어요. 다른 기기에 로그인해 둔 것도 함께 끊겨요. 나중에 다시 연결할 수 있어요.', confirmLabel: '연결 해제', danger: true })) unlinkKakao.mutate()
+            }}
+          >연결 해제</button>
         </div>
       )}
       <div className="flex items-center justify-between gap-3">
         <p className={`min-w-0 flex-1 text-xs ${u.height_cm ? 'text-muted' : 'font-semibold text-brand-ink'}`}>{u.height_cm ? '이름 · 닉네임 · 키' : '키를 입력하면 골밑 능력이 정확해져요'}</p>
-        <Button variant="ghost" aria-label="이름 · 닉네임 · 키 수정하기" className="-my-1 shrink-0 text-sm" onClick={() => { setF({ name: u.name, nickname: u.nickname ?? '', height: u.height_cm ? String(u.height_cm) : '' }); setFieldErrors({}); save.reset(); setEditing(true) }}>수정하기</Button>
+        <Button variant="link" aria-label="이름 · 닉네임 · 키 수정하기" className="-my-1 shrink-0 text-sm" onClick={() => { setF({ name: u.name, nickname: u.nickname ?? '', height: u.height_cm ? String(u.height_cm) : '' }); setFieldErrors({}); save.reset(); setEditing(true) }}>수정하기</Button>
       </div>
     </Card>
   )
 }
 
 /** 계정 관리 — 비밀번호 변경(이메일 로그인 계정만), 로그아웃, 계정 삭제 */
-function AccountSection({ user, onLoggedOut }: { user: UserDetail; onLoggedOut: () => void }) {
+export function AccountSection({ user, onLoggedOut }: { user: UserDetail; onLoggedOut: () => void }) {
   const hasPassword = user.identities.some((i) => i.provider === 'LOCAL')
   const [open, setOpen] = useState(false)
   const [cur, setCur] = useState('')
@@ -239,6 +261,12 @@ function AccountSection({ user, onLoggedOut }: { user: UserDetail; onLoggedOut: 
     },
     onError: (e) => setMsg({ kind: 'error', text: errorMessage(e, '바꾸지 못했어요.') }),
   })
+  const logoutOthers = useMutation({
+    mutationFn: authApi.logoutAll,
+    // 서버가 지금까지의 로그인을 모두 끊고 이 기기용 새 토큰을 준다 — 바꿔 끼워야 이 기기는 로그인된 채로 남는다
+    onSuccess: (pair) => { setTokens(pair); setMsg({ kind: 'info', text: '다른 기기의 로그인을 모두 끊었어요.' }) },
+    onError: (e) => setMsg({ kind: 'error', text: errorMessage(e, '다른 기기의 로그인을 끊지 못했어요.') }),
+  })
   const remove = useMutation({
     mutationFn: authApi.deleteMe,
     onSuccess: () => { toast('계정을 삭제했어요. 그동안 고마웠어요.'); onLoggedOut() },
@@ -252,7 +280,7 @@ function AccountSection({ user, onLoggedOut }: { user: UserDetail; onLoggedOut: 
         <Card className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-ink">비밀번호 변경</p>
-            <Button variant="ghost" className="text-sm" onClick={() => setOpen((o) => !o)}>{open ? '닫기' : '바꾸기'}</Button>
+            <Button variant="link" className="text-sm" onClick={() => setOpen((o) => !o)}>{open ? '닫기' : '바꾸기'}</Button>
           </div>
           {open && (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); change.mutate() }}>
@@ -268,6 +296,19 @@ function AccountSection({ user, onLoggedOut }: { user: UserDetail; onLoggedOut: 
           ? `카카오로만 로그인하는 계정이에요. 이메일(${user.email})로도 로그인하려면 로그인 화면의 '비밀번호 찾기'로 비밀번호를 만들어 주세요.`
           : '카카오로만 로그인하는 계정이에요. 카카오에서 이메일을 받지 않아 이메일 로그인은 만들 수 없어요. 카카오로 로그인해 주세요.'}</p></Card>
       )}
+      <Card className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-ink">다른 기기에서 로그아웃</p>
+          <p className="mt-0.5 text-xs text-muted">잃어버린 휴대폰이나 빌려 쓴 PC에 로그인이 남아 있을 때 눌러 주세요.</p>
+        </div>
+        {/* 이름에 "로그아웃" 을 넣지 않는다 — 아래 "로그아웃" 버튼과 이름으로 구분되게 (docs/11) */}
+        <Button
+          variant="link" aria-label="다른 기기 끊기" className="shrink-0 text-sm" disabled={logoutOthers.isPending}
+          onClick={async () => {
+            if (await confirm({ title: '다른 기기에서 로그아웃할까요?', body: '이 기기만 남기고, 다른 휴대폰 · PC에 로그인해 둔 것을 모두 끊어요. 비밀번호는 그대로예요.', confirmLabel: '모두 끊기' })) logoutOthers.mutate()
+          }}
+        >끊기</Button>
+      </Card>
       <Button variant="ghost" full className="border border-line" onClick={onLoggedOut}>로그아웃</Button>
       <button
         className="min-h-11 w-full text-center text-xs text-faint underline underline-offset-2"
@@ -301,7 +342,7 @@ function PositionEditor({ current }: { current: Position[] }) {
           {current.length === 0 && <span className="text-sm text-muted">포지션 정보 없음</span>}
           {current.map((pos, i) => <Badge key={pos} tone={i === 0 ? 'court' : 'navy'}>{i === 0 ? `${pos} 선호` : pos}</Badge>)}
         </div>
-        <Button variant="ghost" aria-label="포지션 수정하기" className="shrink-0 text-sm" onClick={() => { setOrder(current); setEditing(true) }}>수정하기</Button>
+        <Button variant="link" aria-label="포지션 수정하기" className="shrink-0 text-sm" onClick={() => { setOrder(current); setEditing(true) }}>수정하기</Button>
       </Card>
     )
   }

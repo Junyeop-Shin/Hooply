@@ -149,7 +149,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
     <Screen>
       <TopBar title="팀원 관리" back={`/teams/${id}`} />
       <Content>
-        {/* 매니저 도구 바로가기 — 팀원 · 게스트 목록 맨 아래까지 내려가지 않게 (docs/10 X-3). 설명이 있는 카드는 아래에 그대로 */}
+        {/* 매니저 도구 바로가기 — 팀원 · 게스트 목록 맨 아래까지 내려가지 않게 (docs/10 X-3). 들어가는 길은 여기 하나 — 아래 "팀 설정"에 같은 두 줄이 또 있던 것은 뺐다 (U-H) */}
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" className="text-sm" onClick={() => nav(`/teams/${id}/ranking`)}>실력 정렬</Button>
           <Button variant="secondary" className="text-sm" onClick={() => nav(`/teams/${id}/records/new`)}>지난 기록 추가</Button>
@@ -252,7 +252,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
                 <Card key={p.id} className="flex items-center gap-3 py-3">
                   <Avatar name={p.display_name} src={p.profile_image_url} size="sm" />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{p.display_name}</span>
-                  <Button variant="ghost" className="shrink-0 text-sm" disabled={unremove.isPending} loading={unremove.isPending && unremove.variables === p.id} onClick={() => unremove.mutate(p.id)}>제외 해제</Button>
+                  <Button variant="link" className="shrink-0 text-sm" disabled={unremove.isPending} loading={unremove.isPending && unremove.variables === p.id} onClick={() => unremove.mutate(p.id)}>제외 해제</Button>
                 </Card>
               ))}
             </div>
@@ -280,7 +280,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
               <p className="truncate text-base font-bold text-ink">{t.name}</p>
               <p className="truncate text-xs text-muted">{t.description || '팀 소개가 없어요'}{t.home_court ? ` · ${t.home_court}` : ''}</p>
             </div>
-            <Button variant="ghost" className="text-sm" onClick={() => { setTf({ name: t.name, description: t.description ?? '', home_court: t.home_court ?? '' }); saveTeam.reset(); setEditTeam(true) }}>수정하기</Button>
+            <Button variant="link" className="text-sm" onClick={() => { setTf({ name: t.name, description: t.description ?? '', home_court: t.home_court ?? '' }); saveTeam.reset(); setEditTeam(true) }}>수정하기</Button>
           </Card>
         )}
         <Card className="flex items-center justify-between">
@@ -289,7 +289,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
             <p className="font-mono text-xl font-black tracking-[0.25em] text-ink">{t.team_code}</p>
           </div>
           <Button
-            variant="ghost" className="shrink-0 text-sm" loading={regen.isPending}
+            variant="link" className="shrink-0 text-sm" loading={regen.isPending}
             onClick={async () => { if (await confirm({ title: '팀 코드를 재발급할까요?', body: '지금 코드와 이미 보낸 초대 링크는 못 쓰게 돼요. 제외했던 사람도 새 코드로는 다시 들어올 수 있어요.', confirmLabel: '재발급' })) regen.mutate() }}
           >
             코드 재발급
@@ -303,20 +303,6 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
           <Button variant="secondary" className="shrink-0 whitespace-nowrap px-3 text-sm" onClick={() => shareInvite(t.name, t.team_code)}>
             카카오톡 초대
           </Button>
-        </Card>
-        <Card className="flex items-center justify-between">
-          <div>
-            <p className="text-xs text-muted">실력 정렬</p>
-            <p className="text-sm font-semibold text-ink">팀원을 A~E 칸에 나누면 처음 실력에 반영돼요</p>
-          </div>
-          <Button variant="ghost" className="shrink-0 whitespace-nowrap text-sm" onClick={() => nav(`/teams/${id}/ranking`)}>정렬하기</Button>
-        </Card>
-        <Card className="flex items-center justify-between">
-          <div>
-            <p className="text-xs text-muted">지난 기록 추가</p>
-            <p className="text-sm font-semibold text-ink">앱을 쓰기 전 경기 기록 남기기</p>
-          </div>
-          <Button variant="ghost" className="shrink-0 whitespace-nowrap text-sm" onClick={() => nav(`/teams/${id}/records/new`)}>추가하기</Button>
         </Card>
           </div>
         </section>

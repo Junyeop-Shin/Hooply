@@ -18,6 +18,8 @@ import { RecordsTab } from '../components/records'
 import { TacticsTab } from '../components/tactics'
 import { shareInvite } from '../lib/team-invite'
 import { PlayerRow } from '../components/player-row'
+import { useMe, useMyTeams } from '../lib/me'
+import { TeamSwitcher } from '../components/team-switcher'
 
 const EVENTS_PAGE = 5
 /** 일정 탭이 서버에서 한 번에 받는 일정 수. 더 있으면(meta.has_next) "지난 일정 더 불러오기" 로 다음 묶음을 받는다 */
@@ -43,8 +45,17 @@ function initialTab(teamId: number): { tab: TeamTab; newMonth: boolean } {
 /* ---------- S-07 팀 상세 ---------- */
 export function TeamDetailPage() {
   const { teamId } = useParams()
-  const id = Number(teamId)
+  // 팀 고르기 칩(U-B) · 하단 메뉴 "팀"으로 다른 팀에 가면 같은 화면이 주소만 바뀐 채 남는다 —
+  // 고른 탭 · 일정 쪽 번호 · "이달 첫 방문" 표시를 팀마다 새로 잡게 팀이 바뀌면 화면을 다시 만든다
+  return <TeamDetail key={teamId} id={Number(teamId)} />
+}
+
+function TeamDetail({ id }: { id: number }) {
   const nav = useNavigate()
+  // 팀이 둘 이상이면 머리 오른쪽에 "팀 변경"을 둔다(components/team-switcher) — 하단 메뉴 "팀"은 늘 기본 팀만 열어서
+  // 다른 팀으로 갈 길이 홈의 "내 팀" 카드뿐이었다 (U-B). 하단 메뉴 · 홈과 같은 캐시(['me'] · ['me', 'teams'])라 따로 받지 않는다
+  const me = useMe()
+  const myTeams = useMyTeams().data?.items ?? []
   const [{ tab, newMonth }, setTabState] = useState(() => initialTab(id))
   const setTab = (t: TeamTab) => setTabState((s) => ({ ...s, tab: t }))
   const team = useQuery({ queryKey: ['team', id], queryFn: () => teamsApi.get(id) })
@@ -91,7 +102,16 @@ export function TeamDetailPage() {
 
   return (
     <Screen>
-      <TopBar tone="navy" title={t.name} back="/" right={isManager && <Link to={`/teams/${id}/members`} className="-mr-1 flex min-h-11 items-center px-2 text-sm font-semibold text-court-300">팀 관리</Link>} />
+      {/* 머리 오른쪽 — 팀원은 "팀 변경"만, 매니저는 "팀 변경 · 팀 관리". "팀 변경"은 팀이 둘 이상일 때만 보인다 (U-B) */}
+      <TopBar
+        tone="navy" title={t.name} back="/"
+        right={(
+          <div className="-mr-1 flex items-center">
+            <TeamSwitcher teams={myTeams} currentId={id} primaryTeamId={me.data?.primary_team_id ?? null} />
+            {isManager && <Link to={`/teams/${id}/members`} className="flex min-h-11 items-center px-2 text-sm font-semibold text-court-300">팀 관리</Link>}
+          </div>
+        )}
+      />
       {/* 머리(히어로) — 팀원 수를 숫자체로 크게 (docs/11 규칙 2 · 3) */}
       <div className="relative overflow-hidden bg-bar px-4 pb-4 text-bar-ink">
         <CourtLines className="-right-16 -top-10 w-56" />
@@ -175,7 +195,7 @@ export function TeamDetailPage() {
                 )}
                 {/* 마지막 쪽까지 봤는데 서버에 더 오래된 일정이 남아 있으면 다음 묶음을 받는다. 못 받았으면 쪽을 넘기지 않고 알린다 (빈 쪽이 되지 않게) */}
                 {events.hasNextPage && (page + 1) * EVENTS_PAGE >= sortedEvents.length && (
-                  <Button variant="ghost" full loading={events.isFetchingNextPage} onClick={async () => {
+                  <Button variant="link" full loading={events.isFetchingNextPage} onClick={async () => {
                     const before = events.data?.pages.length ?? 0
                     const r = await events.fetchNextPage()
                     if (!r.isError && (r.data?.pages.length ?? 0) > before) setPage((p) => p + 1)

@@ -24,9 +24,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import DB, CurrentUser, EventManager, EventMember, get_event_or_404
+from app.api.deps import (
+    DB,
+    CandidateManager,
+    CurrentUser,
+    EventManager,
+    EventMember,
+    RunManager,
+    get_event_or_404,
+    require_candidate_manager,
+)
 from app.api.v1._docs import errors
-from app.core import errors as E
 from app.models import Event, Player
 from app.schemas.assignment import (
     AdoptedAddRequest,
@@ -40,7 +48,7 @@ from app.schemas.assignment import (
 )
 from app.schemas.common import ItemList
 from app.schemas.event import LockSuggestion
-from app.services import assignment_service, event_service, guest_service
+from app.services import assignment_service, event_service
 
 router = APIRouter(tags=["팀 배정"])
 
@@ -142,7 +150,7 @@ def last_constraints(db: DB, me: EventManager, event: Annotated[Event, Depends(g
 
 
 @router.get("/assignments/runs/{run_id}", response_model=AssignmentRunView, summary="배정 실행 결과 조회")
-def get_run(db: DB, user: CurrentUser, run_id: int):
+def get_run(db: DB, run_row: RunManager):
     """후보안 3개 + 지표 + 설명을 돌려준다 (S-13).
 
     - **권한:** 그 팀의 매니저 또는 ADMIN.
@@ -151,10 +159,6 @@ def get_run(db: DB, user: CurrentUser, run_id: int):
     - **상태:** `구현됨`.
     - **설계서:** 7.3절, FR-21, S-13.
     """
-    run_row = assignment_service.get_run(db, run_id)
-    event = db.get(Event, run_row.event_id)
-    if not guest_service.is_manager(db, user, event.team_id):
-        raise E.ForbiddenRole()
     return assignment_service.run_view(db, run_row)
 
 
@@ -174,10 +178,8 @@ def swap_players(db: DB, user: CurrentUser, candidate_id: int, body: SwapRequest
     - **상태:** `구현됨`.
     - **설계서:** FR-22, F7, S-13 드래그 swap.
     """
-    cand = assignment_service.load_candidate(db, candidate_id)
-    event = db.get(Event, cand.run.event_id)
-    if not guest_service.is_manager(db, user, event.team_id):
-        raise E.ForbiddenRole()
+    # 본문이 있는 엔드포인트라 의존성(CandidateManager)으로 걸지 않는다 — 본문 형식 오류(400)가 404 · 403 보다 먼저다 (deps.py)
+    cand = require_candidate_manager(db, user, candidate_id)
     cand = assignment_service.edit(db, cand, swaps=body.swaps or [], moves=body.moves or [], exchanges=body.exchanges or [])
     return assignment_service.candidate_view(db, cand)
 
@@ -186,7 +188,7 @@ def swap_players(db: DB, user: CurrentUser, candidate_id: int, body: SwapRequest
     "/assignments/candidates/{candidate_id}:reset", response_model=CandidateView,
     responses=errors(_422="ASSIGNMENT_LOCKED"), summary="수동 수정 초기화",
 )
-def reset_candidate(db: DB, user: CurrentUser, candidate_id: int):
+def reset_candidate(db: DB, cand: CandidateManager):
     """매니저가 손으로 옮긴 것을 모두 되돌려 알고리즘이 낸 원래 편성으로 복원한다.
 
     - **권한:** 그 팀의 매니저 또는 ADMIN.
@@ -195,10 +197,6 @@ def reset_candidate(db: DB, user: CurrentUser, candidate_id: int):
     - **상태:** `구현됨`.
     - **설계서:** F7 (사용자 요청으로 추가).
     """
-    cand = assignment_service.load_candidate(db, candidate_id)
-    event = db.get(Event, cand.run.event_id)
-    if not guest_service.is_manager(db, user, event.team_id):
-        raise E.ForbiddenRole()
     return assignment_service.candidate_view(db, assignment_service.reset_manual(db, cand))
 
 
@@ -206,7 +204,7 @@ def reset_candidate(db: DB, user: CurrentUser, candidate_id: int):
     "/assignments/candidates/{candidate_id}:adopt", response_model=CandidateView,
     responses=errors(_409="ALREADY_ADOPTED", _422="ASSIGNMENT_LOCKED"), summary="후보안 확정",
 )
-def adopt_candidate(db: DB, user: CurrentUser, candidate_id: int):
+def adopt_candidate(db: DB, cand: CandidateManager):
     """후보안을 확정해 참석자에게 공개한다 (FR-23). 일정은 CLOSED(응답 마감·배정 단계)가 된다.
 
     - **권한:** 그 팀의 매니저 또는 ADMIN.
@@ -217,10 +215,6 @@ def adopt_candidate(db: DB, user: CurrentUser, candidate_id: int):
     - **상태:** `구현됨`.
     - **설계서:** FR-23, 6.2절 부분 유니크 인덱스.
     """
-    cand = assignment_service.load_candidate(db, candidate_id)
-    event = db.get(Event, cand.run.event_id)
-    if not guest_service.is_manager(db, user, event.team_id):
-        raise E.ForbiddenRole()
     return assignment_service.candidate_view(db, assignment_service.adopt(db, cand))
 
 

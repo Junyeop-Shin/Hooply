@@ -6,6 +6,20 @@ const setNav = (share: unknown, writeText: unknown) => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
 }
 
+describe('loadKakao — SDK 불러오기', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('SDK 스크립트에 무결성 값(integrity)을 붙인다 — CDN 의 파일이 바뀌면 브라우저가 실행하지 않는다', async () => {
+    vi.stubEnv('VITE_KAKAO_JS_KEY', 'test-key')
+    const { loadKakao, SDK_URL } = await import('./kakao')
+    void loadKakao()  // jsdom 은 스크립트를 받지 않으므로 끝나기를 기다리지 않는다
+    const tag = document.head.querySelector<HTMLScriptElement>(`script[src="${SDK_URL}"]`)
+    expect(tag).not.toBeNull()
+    expect(tag!.integrity).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/)
+    expect(tag!.crossOrigin).toBe('anonymous')
+  })
+})
+
 describe('shareText — 카카오 키 없음', () => {
   afterEach(() => vi.unstubAllEnvs())
 

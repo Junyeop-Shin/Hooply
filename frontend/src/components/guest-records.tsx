@@ -91,7 +91,7 @@ export function GuestRecordsSection({ teamId, members }: { teamId: number; membe
               <Card key={c.guest.id} className="flex items-center gap-3 py-3">
                 <p className="min-w-0 flex-1 text-sm text-ink">게스트 {c.guest.display_name} <span className="text-faint">→</span> {c.member.display_name}</p>
                 <Button
-                  variant="ghost" className="shrink-0 text-sm" disabled={unmerge.isPending}
+                  variant="link" className="shrink-0 text-sm" disabled={unmerge.isPending}
                   loading={unmerge.isPending && unmerge.variables === c.guest.id}
                   onClick={async () => { if (await confirm({ title: '합친 기록을 되돌릴까요?', body: `게스트 ${c.guest.display_name}의 기록이 ${c.member.display_name}님 기록에서 빠져 다시 게스트 기록으로 남아요. 실력 지표도 다시 계산해요.`, confirmLabel: '되돌리기', danger: true })) unmerge.mutate(c.guest.id) }}
                 >

@@ -22,6 +22,7 @@ def machine_in_utc(monkeypatch):
     time.tzset()
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset 은 Unix 에만 있다 — Windows 에서는 건너뛰고 CI(리눅스)에서 확인한다")
 def test_next_sunday_uses_app_timezone_not_machine(monkeypatch, machine_in_utc):
     utc_sunday_night = datetime(2026, 11, 22, 20, 26, tzinfo=UTC)  # = 서울 2026-11-23(월) 05:26
 

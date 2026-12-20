@@ -60,7 +60,8 @@ def main() -> None:
             rb = op.get("requestBody")
             if rb:
                 o["requestBody"] = {"required": True, "content": {"application/json": {"schema": _slim(rb["content"]["application/json"]["schema"])}}}
-            if "/auth/" in path and "refresh" not in path and "link" not in path:
+            # /auth/ 아래는 대부분 로그인 전에 부르는 경로다. 로그인이 필요한 것(연결 · 다른 기기 로그아웃)과 refresh 는 뺀다
+            if "/auth/" in path and not any(k in path for k in ("refresh", "link", "logout-all")):
                 o["security"] = []
             res = {}
             for code, r in op.get("responses", {}).items():

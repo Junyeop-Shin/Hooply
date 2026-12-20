@@ -213,7 +213,7 @@ function EventBoard({ play, view, eventId, editPath }: { play: Play; view: Event
         <BottomAction>
           <div className="flex gap-2">
             {lineup.manual && !dirty && (
-              <Button full variant="ghost" loading={save.isPending} onClick={() => save.mutate([])}>추천 배치로 되돌리기</Button>
+              <Button full variant="link" loading={save.isPending} onClick={() => save.mutate([])}>추천 배치로 되돌리기</Button>
             )}
             {dirty && (
               <>

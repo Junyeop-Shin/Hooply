@@ -26,10 +26,14 @@ from sqlalchemy.orm import Session
 
 from app.core import errors
 from app.core.config import get_settings
+from app.core.permissions import (  # noqa: F401 — 재노출 (아래 "권한" 주석)
+    caller_player,
+    can_manage_guest,
+    is_manager,
+)
 from app.db.session import lock_team_stats
 from app.models import Event, Player, PlayerPosition, PlayerProfile, SkillRatingHistory, Team, User
 from app.models.enums import (
-    GlobalRole,
     PlayerKind,
     PlayerStatus,
     Position,
@@ -45,29 +49,9 @@ GUEST_DEFAULT_CONFIDENCE = Decimal(0)
 
 
 # ---------------------------------------------------------------------------
-# 권한
+# 권한 — 판단 함수는 app/core/permissions.py 에 있다. 위 import 가 같은 이름으로 재노출하므로
+# `guest_service.is_manager(...)` · `caller_player(...)` · `can_manage_guest(...)` 로 계속 부를 수 있다.
 # ---------------------------------------------------------------------------
-
-
-def caller_player(db: Session, user: User, team_id: int) -> Player | None:
-    """호출자의 이 팀 players 행 (ACTIVE). 없으면 None."""
-    return db.scalar(
-        select(Player).where(Player.team_id == team_id, Player.user_id == user.id, Player.status == PlayerStatus.ACTIVE)
-    )
-
-
-def is_manager(db: Session, user: User, team_id: int) -> bool:
-    if user.global_role == GlobalRole.ADMIN:
-        return True
-    me = caller_player(db, user, team_id)
-    return me is not None and me.role == TeamRole.MANAGER
-
-
-def can_manage_guest(db: Session, user: User, guest: Player) -> bool:
-    """스펙 3절: (지금도 팀에 있는 등록자 본인) OR (팀 매니저) OR ADMIN. 팀을 나간 등록자는 고칠 수 없다."""
-    if guest.created_by == user.id and caller_player(db, user, guest.team_id) is not None:
-        return True
-    return is_manager(db, user, guest.team_id)
 
 
 def require_guest(db: Session, player_id: int) -> Player:

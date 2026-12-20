@@ -68,7 +68,7 @@ function RestartTutorial() {
   return (
     <Card className="flex items-center justify-between gap-3">
       <div><p className="text-sm font-semibold text-ink">시작 안내 다시 보기</p><p className="text-xs text-muted">홈에 할 일 목록이 다시 생기고, 기능별 첫 안내도 켜져요.</p></div>
-      <Button variant="ghost" className="shrink-0 text-sm" loading={restart.isPending} onClick={() => restart.mutate()}>다시 보기</Button>
+      <Button variant="link" className="shrink-0 text-sm" loading={restart.isPending} onClick={() => restart.mutate()}>다시 보기</Button>
     </Card>
   )
 }

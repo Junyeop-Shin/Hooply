@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1170" width="1680" height="1170" role="img" aria-labelledby="t d">
+<title id="t">HOOPLY 서비스 아키텍처</title>
+<desc id="d">브라우저의 웹 앱(Vercel)이 API 서버(Render, FastAPI)를 부르고, API 서버가 PostgreSQL(Neon) · 카카오 · Gemini · Resend 를 쓴다. GitHub Actions 가 검사 · 배포 · 예약 작업을 맡는다.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d1a33"/></marker><marker id="arrD" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c24e0e"/></marker></defs>
+<rect width="1680" height="1170" fill="#ffffff"/>
+<text x="60" y="52" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="30" font-weight="800" fill="#0d1a33" text-anchor="start">HOOPLY</text>
+<text x="196" y="52" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="24" font-weight="700" fill="#111827" text-anchor="start">서비스 아키텍처</text>
+<text x="60" y="78" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="13.5" font-weight="400" fill="#4b5563" text-anchor="start">농구 동호회 팀 매칭 서비스 · 운영 구성 (2026-12)</text>
+<line x1="1150" y1="47" x2="1190" y2="47" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1200" y="52" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">요청 흐름</text>
+<line x1="1290" y1="47" x2="1330" y2="47" stroke="#c24e0e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrD)"/>
+<text x="1340" y="52" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">배포 · 예약 작업</text>
+<rect x="1462" y="36" width="22" height="22" rx="5" fill="#fff1e8" stroke="#c24e0e" stroke-width="1.2"/>
+<text x="1492" y="52" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">DB 를 모르는 순수 계산</text>
+<rect x="60" y="120" width="240" height="88" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="78" y="150" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">관리자</tspan></text>
+<text x="78" y="170" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">PC 브라우저</text>
+<text x="78" y="188" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">팀 승인 · 원시 데이터 · 지표 보정</text>
+<rect x="60" y="250" width="240" height="150" rx="12" fill="#ffffff" stroke="#0d1a33" stroke-width="2"/>
+<text x="78" y="282" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="16" fill="#111827"><tspan font-weight="700">매니저 · 팀원</tspan></text>
+<text x="78" y="302" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">휴대폰 브라우저 (모바일 웹)</text>
+<text x="78" y="320" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">단톡방에 올라온 링크로 들어온다</text>
+<text x="78" y="338" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">홈 화면에 추가하면 앱처럼 열림</text>
+<text x="78" y="356" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">로그인: 카카오 또는 이메일</text>
+<rect x="60" y="440" width="240" height="118" rx="12" fill="#ffffff" stroke="#4b5563" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="78" y="470" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">게스트</tspan></text>
+<text x="78" y="490" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">계정이 없다 — 로그인하지 않는다</text>
+<text x="78" y="508" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">팀원이 이름만으로 등록하고</text>
+<text x="78" y="526" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">배정 · 기록 · 투표의 대상이 된다</text>
+<rect x="380" y="120" width="380" height="620" rx="16" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1.5"/>
+<path d="M380,170 V136 a16,16 0 0 1 16,-16 H744 a16,16 0 0 1 16,16 V170 Z" fill="#0d1a33"/>
+<text x="400" y="152" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="start">웹 앱</text>
+<text x="742" y="151" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="600" fill="#ff8340" text-anchor="end">Vercel · 정적 파일</text>
+<rect x="400" y="186" width="340" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="416" y="211" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">화면</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">pages/</tspan></text>
+<text x="416" y="231" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">31개 화면 · 매니저와 팀원의 홈이 다르다</text>
+<rect x="400" y="254" width="340" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="416" y="279" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">공통 부품</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">components/</tspan></text>
+<text x="416" y="299" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">버튼 · 시트 · 토스트 · 전술판</text>
+<rect x="400" y="322" width="340" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="416" y="347" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">서버 상태</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">TanStack Query</tspan></text>
+<text x="416" y="367" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">캐시 · 다시 받기 · 지난 화면 먼저 보여 주기</text>
+<rect x="400" y="390" width="340" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="416" y="415" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">API 호출</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">api/client</tspan></text>
+<text x="416" y="435" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">401 이면 토큰을 갱신하고 한 번 다시 시도</text>
+<rect x="400" y="458" width="340" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="416" y="483" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">로그인 상태</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">Zustand</tspan></text>
+<text x="416" y="503" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">토큰 보관 · 여러 탭 사이 맞추기</text>
+<rect x="400" y="526" width="340" height="198" rx="12" fill="#fff1e8" stroke="#c24e0e" stroke-width="1.2"/>
+<text x="416" y="552" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">브라우저에서 하는 계산</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">lib/</tspan></text>
+<text x="416" y="572" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">전술판 단계 재생 · 수비 시뮬레이션</text>
+<text x="416" y="590" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">팀 구성 공유 이미지 (캔버스)</text>
+<text x="416" y="608" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">입력 초안 임시 저장 (쿼터 · 배정 조건 · 전술)</text>
+<text x="416" y="626" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">카카오톡 공유 (SDK → 공유 시트 → 복사)</text>
+<text x="416" y="644" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start"></text>
+<text x="416" y="662" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">React 19 · TypeScript · Vite · Tailwind v4</text>
+<rect x="840" y="120" width="460" height="620" rx="16" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1.5"/>
+<path d="M840,170 V136 a16,16 0 0 1 16,-16 H1284 a16,16 0 0 1 16,16 V170 Z" fill="#0d1a33"/>
+<text x="860" y="152" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="start">API 서버</text>
+<text x="1282" y="151" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="600" fill="#ff8340" text-anchor="end">Render · FastAPI · 한 대</text>
+<rect x="860" y="186" width="270" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="876" y="211" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">라우터</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">api/v1</tspan></text>
+<text x="876" y="231" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">122개 엔드포인트 · 입력 검증 → OpenAPI</text>
+<rect x="1140" y="186" width="140" height="60" rx="12" fill="#eef2f7" stroke="#0d1a33" stroke-width="1.2"/>
+<text x="1154" y="211" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">관리자 콘솔</tspan></text>
+<text x="1154" y="231" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">/admin (SQLAdmin)</text>
+<rect x="860" y="254" width="420" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="876" y="279" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">권한 의존성</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">api/deps</tspan></text>
+<text x="876" y="299" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">로그인 확인 → 팀 · 일정 · 배정안 · 쿼터마다 매니저 / 팀원</text>
+<rect x="860" y="322" width="420" height="78" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="876" y="347" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">서비스</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">services/</tspan></text>
+<text x="876" y="367" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">인증 · 팀 · 일정/참석 · 게스트 · 실력 정렬 · 팀 배정</text>
+<text x="876" y="385" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">쿼터 기록 · 투표/통계 · 전술 · AI 설명 — 여기서 커밋한다</text>
+<rect x="860" y="408" width="420" height="104" rx="12" fill="#fff1e8" stroke="#c24e0e" stroke-width="1.2"/>
+<text x="876" y="432" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">순수 계산</tspan></text>
+<rect x="876" y="442" width="124" height="60" rx="8" fill="#ffffff" stroke="#c24e0e" stroke-width="1"/>
+<text x="886" y="460" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="700" fill="#111827" text-anchor="start">배정 탐색</text>
+<text x="886" y="476" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">2팀 완전 탐색</text>
+<text x="886" y="491" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">3팀 지역 탐색</text>
+<rect x="1008" y="442" width="124" height="60" rx="8" fill="#ffffff" stroke="#c24e0e" stroke-width="1"/>
+<text x="1018" y="460" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="700" fill="#111827" text-anchor="start">실력 재계산</text>
+<text x="1018" y="476" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">기대 마진 대비</text>
+<text x="1018" y="491" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">잔차 (Elo)</text>
+<rect x="1140" y="442" width="124" height="60" rx="8" fill="#ffffff" stroke="#c24e0e" stroke-width="1"/>
+<text x="1150" y="460" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="700" fill="#111827" text-anchor="start">전술 적합도</text>
+<text x="1150" y="476" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">역할 7종 점수</text>
+<text x="1150" y="491" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">자리 배치 DP</text>
+<rect x="860" y="520" width="420" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="876" y="545" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">AI 가드</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">llm/</tspan></text>
+<text x="876" y="565" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">가명 처리 → Gemini → 검사 → 캐시 · 실패하면 규칙 문장</text>
+<rect x="860" y="588" width="420" height="60" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="876" y="613" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">모델 · 마이그레이션</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">models/ · alembic</tspan></text>
+<text x="876" y="633" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">SQLAlchemy 2.0 · 서버가 뜰 때 스키마를 스스로 맞춘다</text>
+<rect x="860" y="656" width="420" height="68" rx="12" fill="#eef2f7" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="876" y="681" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">공통 기반</tspan><tspan dx="8" font-family="Consolas, monospace" font-size="12.5" fill="#9a3c0b">core/</tspan></text>
+<text x="876" y="701" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">설정 · 오류 코드 · 비밀번호 해시/JWT · 요청 제한 · 권한 판단</text>
+<rect x="1380" y="120" width="240" height="620" rx="16" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1.5"/>
+<path d="M1380,170 V136 a16,16 0 0 1 16,-16 H1604 a16,16 0 0 1 16,16 V170 Z" fill="#0d1a33"/>
+<text x="1400" y="152" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="start">PostgreSQL</text>
+<text x="1602" y="151" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="600" fill="#ff8340" text-anchor="end">Neon</text>
+<rect x="1396" y="186" width="208" height="59" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1410" y="211" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="700" fill="#111827" text-anchor="start">계정 · 인증</text>
+<text x="1410" y="230" font-family="Consolas, 'Courier New', monospace" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">users · auth_identities</text>
+<rect x="1396" y="253" width="208" height="59" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1410" y="278" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="700" fill="#111827" text-anchor="start">팀 · 참가자</text>
+<text x="1410" y="297" font-family="Consolas, 'Courier New', monospace" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">teams · players (회원+게스트)</text>
+<rect x="1396" y="320" width="208" height="59" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1410" y="345" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="700" fill="#111827" text-anchor="start">설문 · 프로필 · 정렬</text>
+<text x="1410" y="364" font-family="Consolas, 'Courier New', monospace" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">player_profiles · rankings</text>
+<rect x="1396" y="387" width="208" height="59" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1410" y="412" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="700" fill="#111827" text-anchor="start">일정 · 참석</text>
+<text x="1410" y="431" font-family="Consolas, 'Courier New', monospace" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">events · event_attendances</text>
+<rect x="1396" y="454" width="208" height="59" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1410" y="479" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="700" fill="#111827" text-anchor="start">팀 배정</text>
+<text x="1410" y="498" font-family="Consolas, 'Courier New', monospace" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">runs → candidates → slots</text>
+<rect x="1396" y="521" width="208" height="59" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1410" y="546" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="700" fill="#111827" text-anchor="start">경기</text>
+<text x="1410" y="565" font-family="Consolas, 'Courier New', monospace" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">quarters · quarter_lineups</text>
+<rect x="1396" y="588" width="208" height="59" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1410" y="613" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="700" fill="#111827" text-anchor="start">투표 · 선호 조합</text>
+<text x="1410" y="632" font-family="Consolas, 'Courier New', monospace" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">votes · chemistry_scores</text>
+<rect x="1396" y="655" width="208" height="59" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1410" y="680" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="700" fill="#111827" text-anchor="start">전술 · AI 캐시</text>
+<text x="1410" y="699" font-family="Consolas, 'Courier New', monospace" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">team_plays · llm_results</text>
+<rect x="380" y="810" width="500" height="130" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="398" y="838" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="16" fill="#111827"><tspan font-weight="700">카카오</tspan></text>
+<text x="398" y="858" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">로그인 (OAuth) — 서버가 인가 코드를 토큰 · 프로필로 바꾼다</text>
+<text x="398" y="876" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">카카오톡 공유 — 브라우저의 SDK 가 직접 부른다</text>
+<text x="398" y="894" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">  초대 링크 · 일정 알리기 · 투표 독려 · 팀 구성 이미지</text>
+<rect x="900" y="810" width="210" height="130" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="916" y="838" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="16" fill="#111827"><tspan font-weight="700">Google Gemini</tspan></text>
+<text x="916" y="858" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">LangChain 으로 호출</text>
+<text x="916" y="876" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">규칙이 정한 사실을</text>
+<text x="916" y="894" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">문장으로만 바꾼다</text>
+<rect x="1130" y="810" width="170" height="130" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1146" y="838" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="16" fill="#111827"><tspan font-weight="700">Resend</tspan></text>
+<text x="1146" y="858" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">메일 발송</text>
+<text x="1146" y="876" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">비밀번호 재설정</text>
+<text x="1146" y="894" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">링크</text>
+<rect x="60" y="1000" width="1560" height="130" rx="16" fill="#f3f4f6" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="84" y="1040" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="20" font-weight="800" fill="#0d1a33" text-anchor="start">GitHub</text>
+<text x="84" y="1062" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="14" font-weight="600" fill="#4b5563" text-anchor="start">Actions</text>
+<text x="84" y="1100" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="700" fill="#9a3c0b" text-anchor="start">main 푸시 = 운영 배포</text>
+<rect x="250" y="1016" width="430" height="98" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="266" y="1042" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">검사 (푸시마다)</tspan></text>
+<text x="266" y="1062" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">서버: ruff · alembic check · pytest (실제 Postgres)</text>
+<text x="266" y="1080" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">웹: tsc · oxlint · Vitest · 빌드</text>
+<text x="266" y="1098" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">흐름: Playwright (모바일 Chromium)</text>
+<rect x="700" y="1016" width="370" height="98" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="716" y="1042" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">배포</tspan></text>
+<text x="716" y="1062" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">main → Vercel (웹) · Render (API) 자동 배포</text>
+<text x="716" y="1080" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">스키마는 서버가 뜨면서 스스로 올린다</text>
+<text x="716" y="1098" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">API 명세는 코드에서 뽑는다 (export_openapi)</text>
+<rect x="1090" y="1016" width="510" height="98" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="1106" y="1042" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="15" fill="#111827"><tspan font-weight="700">예약 작업</tspan></text>
+<text x="1106" y="1062" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">서버 깨워 두기 — 모임 시간대 10분마다 /health (무료 서버가 잠들지 않게)</text>
+<text x="1106" y="1080" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">데모 데이터 매주 새로 만들기</text>
+<text x="1106" y="1098" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">DB 백업 매일 — pg_dump 를 암호화해 30일 보관</text>
+<path d="M300,325 H378" fill="none" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="339" y="316" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="middle">HTTPS</text>
+<path d="M760,216 H838" fill="none" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="800" y="205" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="middle">REST · JSON</text>
+<text x="800" y="236" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="middle">Bearer JWT</text>
+<path d="M1300,618 H1378" fill="none" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1339" y="609" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="middle">SQL</text>
+<path d="M180,120 V100 H1210 V118" fill="none" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="700" y="93" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="middle">관리자 콘솔 — 세션 쿠키로 로그인 (ADMIN 계정만)</text>
+<path d="M500,740 V808" fill="none" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="510" y="780" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="start">공유 SDK</text>
+<path d="M862,740 V808" fill="none" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="852" y="780" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="end">OAuth</text>
+<path d="M1005,740 V808" fill="none" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1015" y="780" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="start">가명으로 요청</text>
+<path d="M1215,740 V808" fill="none" stroke="#0d1a33" stroke-width="2" marker-end="url(#arr)"/>
+<text x="1225" y="780" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#0d1a33" text-anchor="start">메일</text>
+<path d="M340,1000 V700 H378" fill="none" stroke="#c24e0e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrD)"/>
+<text x="330" y="880" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#9a3c0b" text-anchor="end">배포</text>
+<path d="M1340,1000 V700 H1302" fill="none" stroke="#c24e0e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrD)"/>
+<text x="1348" y="965" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#9a3c0b" text-anchor="start">배포 · 깨우기</text>
+<path d="M1500,1000 V742" fill="none" stroke="#c24e0e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrD)"/>
+<text x="1510" y="880" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif" font-size="12" font-weight="600" fill="#9a3c0b" text-anchor="start">백업 · 데모 갱신</text>
+</svg>

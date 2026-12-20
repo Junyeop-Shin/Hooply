@@ -281,6 +281,18 @@ def change_password(db: Session, user: User, current: str, new: str) -> TokenPai
         raise errors.InvalidCredentials("현재 비밀번호가 맞지 않아요.")
     user.password_hash = hash_password(new)
     user.token_version = (user.token_version or 0) + 1
+    expire_reset_tokens(db, user.id)  # 바꾸기 전에 받아 둔 재설정 링크로 다시 바꿀 수 없게
+    db.commit()
+    return issue_tokens(user)
+
+
+def logout_all(db: Session, user: User) -> TokenPair:
+    """다른 기기 로그아웃. 토큰 세대를 올려 지금까지 발급한 access · refresh 토큰을 모두 막고, 이 기기가 쓸 새 토큰 쌍을 돌려준다.
+
+    비밀번호를 바꾸지 않고도 "잃어버린 휴대폰 · 빌려 쓴 PC" 의 로그인을 끊을 수 있게 한다. 관리자 콘솔 세션도 같은 세대를
+    보므로 함께 끝난다 (admin_ui._is_admin).
+    """
+    user.token_version = (user.token_version or 0) + 1
     db.commit()
     return issue_tokens(user)
 
@@ -370,31 +382,58 @@ def forgot_password(db: Session, email: str) -> tuple[str, str] | None:
         return None
     raw, digest = generate_reset_token()
     s = get_settings()
+    expire_reset_tokens(db, user.id)  # 살아 있는 링크는 늘 가장 최근 것 하나 — 메일함에 남은 예전 링크는 못 쓴다
     db.add(PasswordResetToken(user_id=user.id, token_hash=digest, expires_at=datetime.now(UTC) + timedelta(minutes=s.password_reset_minutes)))
     db.commit()
     link = f"{s.frontend_base_url.rstrip('/')}/password/reset?token={raw}"
     return user.email, link
 
 
-def reset_password(db: Session, raw_token: str, new_password: str) -> None:
-    """토큰 검증(해시 조회 · 만료 · 1회 사용) 후 비밀번호 교체. 이메일 로그인 수단이 없던 계정에는 LOCAL 을 붙인다.
+def expire_reset_tokens(db: Session, user_id: int) -> None:
+    """이 계정의 아직 안 쓴 재설정 링크를 모두 사용 처리한다 (커밋은 호출자가). 새 링크 발급 · 비밀번호 변경 · 재설정 때 부른다."""
+    from sqlalchemy import update
 
-    토큰 세대를 올려 모든 기기의 로그인을 끊는다 (비밀번호를 잊어 재설정하는 상황은 계정 탈취 대응이기도 하다)."""
+    from app.models import PasswordResetToken
+
+    db.execute(
+        update(PasswordResetToken).where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None)).values(used_at=datetime.now(UTC))
+    )
+
+
+def reset_password(db: Session, raw_token: str, new_password: str) -> bool:
+    """토큰 검증(해시 조회 · 만료 · 1회 사용) 후 비밀번호 교체. 반환: 연결돼 있던 카카오 로그인을 끊었는가.
+
+    - 토큰 행을 잠그고(`FOR UPDATE`) 읽는다 — 같은 링크로 두 요청이 동시에 와도 뒤에 온 쪽은 앞의 요청이 끝날 때까지
+      기다렸다가 "이미 쓴 링크" 로 거절된다.
+    - 토큰 세대를 올려 모든 기기의 로그인을 끊는다 (비밀번호를 잊어 재설정하는 상황은 계정 탈취 대응이기도 하다).
+    - **이미 비밀번호가 있던 계정이면 연결된 카카오 로그인을 끊는다.** 가입할 때 이메일 주인인지 확인하지 않으므로, 남의
+      이메일로 가입해 자기 카카오를 연결해 둔 사람이 있을 수 있다(계정 선점). 메일 링크로 들어온 사람만 이메일 주인임이
+      확인됐으니, 그 전에 누가 붙였는지 모르는 로그인 수단은 남기지 않는다. 주인이 붙인 것이었다면 내 정보에서 다시 연결하면 된다.
+    - 비밀번호가 없던 계정(카카오로 만든 계정)은 카카오가 원래 로그인 수단이므로 그대로 두고 이메일 로그인(LOCAL)만 더한다.
+    - 이 계정의 다른 재설정 링크도 함께 못 쓰게 한다.
+    """
     import hashlib
 
     from app.models import PasswordResetToken
 
     digest = hashlib.sha256(raw_token.encode()).hexdigest()
-    row = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == digest))
+    row = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == digest).with_for_update())
     now = datetime.now(UTC)
     if row is None or row.used_at is not None or row.expires_at < now:
         raise errors.TokenInvalidOrExpired()
     user = db.get(User, row.user_id)
     if user is None or user.deleted_at is not None or not user.email:
         raise errors.TokenInvalidOrExpired()
+    kakao_unlinked = False
+    if user.password_hash is not None:
+        kept = [i for i in user.identities if i.provider != AuthProvider.KAKAO]
+        kakao_unlinked = len(kept) != len(user.identities)
+        user.identities[:] = kept
     user.password_hash = hash_password(new_password)
     user.token_version = (user.token_version or 0) + 1
     if not any(i.provider == AuthProvider.LOCAL for i in user.identities):
         user.identities.append(AuthIdentity(provider=AuthProvider.LOCAL, provider_uid=user.email, linked_at=now))
+    expire_reset_tokens(db, user.id)
     row.used_at = now
     db.commit()
+    return kakao_unlinked

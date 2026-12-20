@@ -20,7 +20,8 @@ export const authApi = {
   login: (email: string, password: string) =>
     api<TokenPair>('/auth/login', { method: 'POST', body: { email, password }, auth: false }),
   forgotPassword: (email: string) => api<{ accepted: boolean }>('/auth/password/forgot', { method: 'POST', body: { email }, auth: false }),
-  resetPassword: (token: string, new_password: string) => api<{ ok: boolean }>('/auth/password/reset', { method: 'POST', body: { token, new_password }, auth: false }),
+  /** 재설정. `kakao_unlinked` 가 true 면 서버가 이 계정의 카카오 로그인을 끊었다 (계정 선점 방지 — 내 정보에서 다시 연결한다) */
+  resetPassword: (token: string, new_password: string) => api<{ ok: boolean; kakao_unlinked?: boolean }>('/auth/password/reset', { method: 'POST', body: { token, new_password }, auth: false }),
   /** 비밀번호 변경. 서버가 다른 기기 로그인을 끊고 이 기기용 새 토큰(TokenPair)을 준다 — 바뀌는 동안은 204(본문 없음)도 받는다 */
   changePassword: (current_password: string, new_password: string) =>
     api<TokenPair | undefined>('/me/password', { method: 'POST', body: { current_password, new_password } }),
@@ -37,4 +38,8 @@ export const authApi = {
     api<TokenPair & { is_new: boolean }>(`/auth/kakao/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}&redirect_uri=${encodeURIComponent(KAKAO_CALLBACK())}`, { auth: false }),
   kakaoLink: (code: string, state: string) =>
     api<UserDetail>('/auth/kakao/link', { method: 'POST', body: { code, state, redirect_uri: KAKAO_CALLBACK() } }),
+  /** 카카오 연결 해제. 서버가 다른 기기 로그인을 끊고 이 기기용 새 토큰을 준다 (비밀번호가 없는 계정은 400) */
+  kakaoUnlink: () => api<TokenPair>('/auth/kakao/link', { method: 'DELETE' }),
+  /** 다른 기기 로그아웃. 지금까지의 로그인을 모두 끊고 이 기기용 새 토큰을 준다 */
+  logoutAll: () => api<TokenPair>('/auth/logout-all', { method: 'POST' }),
 }

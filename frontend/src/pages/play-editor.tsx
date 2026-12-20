@@ -14,8 +14,10 @@
  * 7. 되돌리기(바로 앞 변경 취소, 50번까지) · 처음으로(이 화면을 열었을 때의 움직임으로) — 시작 위치 · 처음 공 · 단계·동작이 대상
  * 8. 저장하지 않은 편집은 이 탭에 보관한다(lib/play-draft) — 뒤로 가기 · 제스처 · 새로고침으로 나갔다 돌아오면 이어서 할지 묻는다.
  *    TopBar 뒤로 · 새로고침은 그 전에 한 번 더 묻는다
+ *
+ * 편집용 코트는 components/play-editor-court, 단계 탭 · 고르기 칸 · 막히면 문장 · 자리별 역할 목록은 components/play-editor-fields 에 있다.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, errorMessage } from '../api/client'
@@ -23,19 +25,17 @@ import { confirm, toast } from '../store/feedback'
 import { teamPlaysApi } from '../api/tactics'
 import type { CourtPoint, OppDefense, Play, PlayAction, PlayActionType, PlayStep, RoleSource, ScreenCall, Situation, TacticRole, TeamPlayIn } from '../api/types'
 import { BottomAction, Content, Screen, TopBar, useFinish } from '../components/layout'
-import { ActionMark, Court, H, OOB_H, R, TONE, TacticBoard, W, sx, sy } from '../components/tactic-board'
-import { CIRCLED, ROLE_HINT } from '../components/tactics'
+import { TacticBoard } from '../components/tactic-board'
+import { EditorCourt } from '../components/play-editor-court'
+import { Choice, CounterInput, RoleList, StepTab } from '../components/play-editor-fields'
 import { Alert, Button, Field, LoadError, SectionTitle, Spinner } from '../components/ui'
-import { CORNER_Y, COURT_H, rimDistance, zoneOf } from '../lib/court'
-import { josa } from '../lib/josa'
-import { ACTION_LABEL, ROLE_LABEL, renderCounter, stepStates } from '../lib/tactics'
+import { ACTION_LABEL, renderCounter, stepStates } from '../lib/tactics'
 import { useDebounced } from '../lib/typewriter'
 import { clearPlayDraft, playDraftKey, readPlayDraft, writePlayDraft, type PlayDraftBody } from '../lib/play-draft'
 import { useMe } from '../lib/me'
 
 const BALL_TYPES: PlayActionType[] = ['dribble', 'pass', 'handoff', 'shot']
 const OFF_TYPES: PlayActionType[] = ['move', 'cut', 'screen']
-const ROLES = Object.keys(ROLE_LABEL) as TacticRole[]
 const DEFAULT_START: CourtPoint[] = [
   { x: 0.5, y: 0.66 }, { x: 0.85, y: 0.48 }, { x: 0.15, y: 0.48 }, { x: 0.34, y: 0.16 }, { x: 0.66, y: 0.16 },
 ]
@@ -45,17 +45,6 @@ const autoCaption = (actions: PlayAction[]) =>
   actions.map((a) => `${a.slot}번 ${ACTION_LABEL[a.type]}${a.target ? ` → ${a.target}번` : ''}`).join(' · ').slice(0, 80)
 
 interface Pending { slot: number; type?: PlayActionType; target?: number }
-
-/** 좌표 → 사람이 부르는 자리 이름 (화면 읽기 · 키보드 안내용). 3점 · 미들 · 페인트 판정은 lib/court. 왼쪽 · 오른쪽은 화면 기준 */
-function spotName({ x, y }: CourtPoint): string {
-  if (y < 0) return '코트 밖'
-  const side = x < 0.35 ? '왼쪽 ' : x > 0.65 ? '오른쪽 ' : ''
-  const zone = zoneOf(x, y)
-  if (zone === 'paint') return rimDistance(x, y) < 2.5 ? '골밑' : '페인트존'
-  if (zone === 'three') return side ? `${side}${y * COURT_H <= CORNER_Y ? '코너' : '윙'}` : '탑'
-  return side ? `${side}미들` : '자유투 라인 뒤'
-}
-const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 export function PlayEditorPage() {
   const { teamId: tid = '', playId: pidParam } = useParams()
@@ -428,40 +417,10 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
           </section>
         )}
 
-        <section className="space-y-2">
-          <SectionTitle action={
-            <button type="button" onClick={() => ai.mutate(reasonKey)} disabled={!playable || ai.isPending || !!explained} className="-my-2 min-h-11 text-sm font-semibold text-brand-ink disabled:opacity-40">
-              {ai.isPending ? 'AI가 살펴보는 중…' : 'AI로 이유 설명 받기'}
-            </button>
-          }>
-            자리별 역할
-          </SectionTitle>
-          <p className="px-1 text-xs text-muted">
-            {roles === null ? '앱이 움직임을 보고 정한 역할이에요. 추천할 때 이 역할에 맞는 사람을 세워요.'
-              : roleSource === 'MANAGER' ? '직접 정한 역할이에요.' : roleSource === 'AI' ? 'AI가 정한 역할이에요.' : '움직임에서 뽑아 저장한 역할이에요.'}
-            {roles && rolesFor && rolesFor !== shape && ' 움직임을 바꿨다면 역할도 다시 확인해 주세요.'}
-            {explained && (explained.fallback ? ' AI를 쓸 수 없어 움직임을 보고 정리한 이유를 보여 줘요.' : ' 아래 설명은 AI가 전술을 보고 쓴 거예요.')}
-          </p>
-          {ai.isError && <Alert>{errorMessage(ai.error, '설명을 불러오지 못했어요.')}</Alert>}
-          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-            {shownRoles.map((r, i) => (
-              <li key={i} className="flex items-start gap-3 px-4 py-2.5">
-                <span className="w-5 pt-2.5 text-center text-sm font-bold text-brand-ink">{CIRCLED[i]}</span>
-                <div className="min-w-0 flex-1">
-                  <label className="sr-only" htmlFor={`role-${i}`}>{i + 1}번 역할</label>
-                  <select
-                    id={`role-${i}`} value={r}
-                    onChange={(e) => { const next = [...shownRoles]; next[i] = e.target.value as TacticRole; setRoles(next); setRoleSource('MANAGER'); setRolesFor(shape) }}
-                    className="min-h-11 w-full rounded-xl border border-line-field bg-surface px-2 text-base text-ink"
-                  >
-                    {ROLES.map((x) => <option key={x} value={x}>{ROLE_LABEL[x]}</option>)}
-                  </select>
-                  <p className="mt-1 text-xs text-muted">{shownReasons?.[i] || ROLE_HINT[r]}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <RoleList
+          ai={ai} reasonKey={reasonKey} playable={playable} explained={explained} roles={roles} roleSource={roleSource} rolesFor={rolesFor} shape={shape}
+          shownRoles={shownRoles} shownReasons={shownReasons} setRoles={setRoles} setRoleSource={setRoleSource} setRolesFor={setRolesFor}
+        />
 
         <section className="space-y-2">
           <SectionTitle>막히면 (선택)</SectionTitle>
@@ -489,183 +448,5 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
         </Button>
       </BottomAction>
     </Screen>
-  )
-}
-
-function StepTab({ id, active, warn, onClick, children }: { id: string; active: boolean; warn?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button" role="tab" id={id} aria-selected={active} onClick={onClick}
-      className={`min-h-11 shrink-0 rounded-full px-3.5 text-sm font-bold ${active ? 'border border-inverse bg-inverse text-on-inverse' : warn ? 'border border-warn-line bg-warn-soft text-warn-ink' : 'border border-line bg-surface text-ink-2'}`}
-    >
-      {children}
-    </button>
-  )
-}
-
-function Choice<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: [T, string][] }) {
-  return (
-    <div>
-      <p className="mb-1.5 text-sm font-medium text-ink">{label}</p>
-      <div role="radiogroup" aria-label={label} className="grid rounded-xl bg-sunken p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-        {options.map(([v, text]) => (
-          <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={`min-h-11 rounded-lg text-sm font-bold ${value === v ? 'bg-inverse text-on-inverse shadow' : 'text-muted'}`}>{text}</button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** 막히면 문장 — ①~⑤ 칩을 누르면 {n} 이 들어가고, 그날 배치가 있으면 선수 이름으로 바뀐다 */
-function CounterInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const insert = (n: number) => {
-    const el = ref.current
-    const at = el ? el.selectionStart : value.length
-    const next = `${value.slice(0, at)}{${n}}${value.slice(at)}`.slice(0, 120)
-    onChange(next)
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at + 3, at + 3) })
-  }
-  return (
-    <div className="space-y-1.5">
-      <label className="sr-only" htmlFor="counter">막히면</label>
-      <textarea
-        id="counter" ref={ref} rows={2} value={value} maxLength={120} onChange={(e) => onChange(e.target.value)}
-        placeholder="예: {5}의 롤이 막히면 코너 {2}에게 빼 줘요"
-        className="block w-full resize-none rounded-xl border border-line-field bg-surface px-3.5 py-2.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
-      />
-      <div className="flex items-center gap-1.5">
-        <span className="text-xs text-muted">자리 넣기</span>
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" onClick={() => insert(n)} aria-label={`${n}번 자리 넣기`} className="min-h-11 min-w-11 rounded-full border border-line bg-surface text-sm font-bold text-brand-ink">{CIRCLED[n - 1]}</button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-type Nudge = (e: ReactKeyboardEvent, p: CourtPoint) => CourtPoint | null
-
-/** 키보드용 목적지 커서 — 화살표 키로 옮기고 Enter 로 정한다. 키보드로 포커스가 왔을 때만 보이고 터치는 통과시킨다 */
-function Aim({ from, nudge, onSay, onPick, onCancel }: { from: CourtPoint; nudge: Nudge; onSay: (msg: string) => void; onPick: (p: CourtPoint) => void; onCancel: () => void }) {
-  const ref = useRef<SVGGElement>(null)
-  const [p, setP] = useState(from)
-  useEffect(() => { ref.current?.focus({ preventScroll: true }) }, [])
-  return (
-    <g
-      ref={ref} role="button" tabIndex={0} aria-label="목적지 커서, 화살표 키로 옮기고 Enter 로 정해요" pointerEvents="none" className="opacity-0 outline-none focus-visible:opacity-100"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') { onCancel(); return }
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); return }
-        const next = nudge(e, p)
-        if (next) { setP(next); onSay(`목적지 ${spotName(next)}`) }
-      }}
-    >
-      <circle cx={sx(p)} cy={sy(p)} r={R + 1.8} style={{ fill: 'var(--color-surface)', fillOpacity: 0.6, stroke: 'var(--color-ink)' }} strokeWidth={1.2} strokeDasharray="2 1.4" />
-      <path d={`M${sx(p) - 3},${sy(p)} h6 M${sx(p)},${sy(p) - 3} v6`} style={{ stroke: 'var(--color-ink)' }} strokeWidth={0.9} />
-    </g>
-  )
-}
-
-/** 편집용 코트 — 시작 위치에서는 끌어서(키보드는 화살표 키로) 옮기고, 단계에서는 동그라미·코트를 눌러 동작을 넣는다 */
-function EditorCourt({ positions, to, holder, inbound, actions, selected, targeting, aimFrom, stage, onDrag, onDragStart, onTapSlot, onTapCourt, onSay, onCancel }: {
-  positions: CourtPoint[]; to: CourtPoint[]; holder: number | null; inbound: boolean; actions: PlayAction[]
-  selected: number | null; targeting: number | null
-  /** 코트에서 목적지를 골라야 할 때 키보드 커서가 출발할 자리 */
-  aimFrom: CourtPoint | null
-  /** 지금 고르는 중인 것(누가 · 무엇을 · 누구에게) — 바뀌면 커서를 새로 놓고 포커스를 챙긴다 */
-  stage: string
-  onDrag?: (slot: number, p: CourtPoint) => void; onDragStart?: () => void; onTapSlot: (slot: number) => void; onTapCourt: (p: CourtPoint) => void
-  onSay: (msg: string) => void; onCancel: () => void
-}) {
-  const svg = useRef<SVGSVGElement>(null)
-  const slots = useRef<(SVGGElement | null)[]>([])
-  const lastSelected = useRef<number | null>(null)
-  const [drag, setDrag] = useState<number | null>(null)
-  const top = inbound ? OOB_H : 0
-  const colors = TONE.neutral
-  const r3 = (v: number) => Math.round(v * 1000) / 1000
-  // 코트 밖으로 못 나가게 — 끌기 · 누르기 · 화살표 키가 같이 쓴다
-  const clamp = (x: number, y: number): CourtPoint => ({ x: r3(Math.min(0.97, Math.max(0.03, x))), y: r3(Math.min(0.97, Math.max(inbound ? -0.07 : 0.02, y))) })
-  const nudge: Nudge = (e, p) => {
-    const d = ARROWS[e.key]
-    if (!d) return null
-    e.preventDefault()  // 화면이 같이 스크롤되지 않게
-    const s = e.shiftKey ? 0.1 : 0.02
-    return clamp(p.x + d[0] * s, p.y + d[1] * s)
-  }
-  // 동작 칩 · 목적지 커서가 사라지면 포커스가 갈 곳을 잃는다 — 키보드로 이어 갈 수 있게 방금 고른 자리로 돌려놓는다
-  useEffect(() => {
-    const s = selected ?? lastSelected.current
-    if (s && (!document.activeElement || document.activeElement === document.body)) slots.current[s - 1]?.focus({ preventScroll: true })
-    lastSelected.current = selected
-  }, [stage, selected])
-
-  const toCourt = (e: { clientX: number; clientY: number }): CourtPoint | null => {
-    const el = svg.current
-    const ctm = el?.getScreenCTM()
-    if (!el || !ctm) return null
-    const pt = el.createSVGPoint()
-    pt.x = e.clientX; pt.y = e.clientY
-    const p = pt.matrixTransform(ctm.inverse())
-    return clamp(p.x / W, p.y / H)
-  }
-  const move = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (drag === null || !onDrag) return
-    const p = toCourt(e)
-    if (p) onDrag(drag, p)
-  }
-  return (
-    <svg
-      ref={svg} viewBox={`0 ${-top} ${W} ${H + top}`} className="w-full touch-none select-none rounded-2xl" role="group" aria-label="전술 편집 코트"
-      onPointerMove={move} onPointerUp={() => setDrag(null)} onPointerLeave={() => setDrag(null)}
-    >
-      <defs>
-        <marker id="ed-ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-          <path d="M0,0 L6,3 L0,6 z" style={{ fill: 'var(--color-ink)' }} />
-        </marker>
-      </defs>
-      {inbound && <rect x={0} y={-top} width={W} height={top} style={{ fill: 'var(--color-sunken)' }} />}
-      <g onClick={(e) => { const p = toCourt(e); if (p) onTapCourt(p) }}>
-        {inbound && <rect x={0} y={-top} width={W} height={top} fill="transparent" />}
-        <Court />
-      </g>
-      <g pointerEvents="none">
-        {actions.map((a, i) => <ActionMark key={i} a={a} from={positions} to={to} arrow="url(#ed-ah)" brandArrow="url(#ed-ah)" />)}
-        {actions.filter((a) => a.to).map((a, i) => (
-          <circle key={`g${i}`} cx={sx(a.to!)} cy={sy(a.to!)} r={R} style={{ fill: 'none', stroke: 'var(--color-ink)' }} strokeWidth={0.5} strokeDasharray="1.4 1.2" />
-        ))}
-      </g>
-      {positions.map((p, i) => {
-        const slot = i + 1
-        const ring = selected === slot ? 'var(--color-court-500)' : targeting === slot ? 'var(--color-info-ink)' : null
-        const spot = spotName(p)
-        return (
-          <g
-            key={i} ref={(el) => { slots.current[i] = el }} role="button" tabIndex={0} className="group cursor-pointer outline-none"
-            aria-label={`${slot}번`} aria-describedby={`ed-spot-${slot}`} aria-pressed={onDrag ? undefined : selected === slot}
-            onPointerDown={(e) => { if (onDrag) { e.preventDefault(); svg.current?.setPointerCapture(e.pointerId); onDragStart?.(); setDrag(slot) } }}
-            onClick={(e) => { e.stopPropagation(); if (!onDrag) onTapSlot(slot) }}
-            onKeyDown={(e) => {
-              if (!onDrag) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTapSlot(slot) } return }
-              const next = nudge(e, p)
-              if (!next) return
-              if (!e.repeat) onDragStart?.()  // 키를 누르고 있는 동안은 되돌리기 한 번으로 묶는다
-              onDrag(slot, next)
-              onSay(`${slot}번 자리를 ${spotName(next)}${josa(spotName(next), '로')} 옮겼어요.`)
-            }}
-          >
-            <desc id={`ed-spot-${slot}`}>{`${spot}${holder === slot ? ', 공을 가지고 있어요' : ''}${onDrag ? ', 화살표 키로 옮겨요' : ''}`}</desc>
-            <circle cx={sx(p)} cy={sy(p)} r={R + 4} fill="transparent" />
-            <circle cx={sx(p)} cy={sy(p)} r={R + 3.2} className="opacity-0 group-focus-visible:opacity-100" style={{ fill: 'none', stroke: 'var(--color-ink)' }} strokeWidth={1} />
-            {ring && <circle cx={sx(p)} cy={sy(p)} r={R + 1.8} style={{ fill: 'none', stroke: ring }} strokeWidth={1.2} />}
-            <circle cx={sx(p)} cy={sy(p)} r={R} style={{ fill: colors.fill, stroke: colors.stroke }} strokeWidth={0.6} />
-            <text x={sx(p)} y={sy(p) + 1.9} textAnchor="middle" fontSize={5.4} fontWeight={800} style={{ fill: colors.ink }}>{slot}</text>
-            {holder === slot && <circle cx={sx(p) + 4} cy={sy(p) + 3.4} r={2.3} style={{ fill: 'var(--color-court-500)' }} stroke="#7c2d12" strokeWidth={0.5} />}
-          </g>
-        )
-      })}
-      {aimFrom && <Aim key={stage} from={aimFrom} nudge={nudge} onSay={onSay} onPick={onTapCourt} onCancel={onCancel} />}
-    </svg>
   )
 }

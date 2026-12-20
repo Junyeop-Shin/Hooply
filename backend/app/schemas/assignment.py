@@ -229,8 +229,8 @@ class AdoptedAssignment(BaseModel):
     my_player_id: int | None = Field(default=None, description="호출자의 players.id (배정에 포함된 경우). 프론트가 '(나)' 표시에 쓴다")
     my_assigned_position: str | None = Field(default=None, description="호출자에게 배정된 포지션 (PG/SG/SF/PF/C). 없으면 None")
     adopted_at: datetime | None = None
-    skill_spread: float | None = Field(default=None, description="가장 강한 팀과 가장 약한 팀의 예상 평균 실력 차이 (점/쿼터, 2팀이면 두 팀 차). 팀 단위 값이라 플레이어에게도 보여준다")
-    total_score: float | None = Field(default=None, description="균형 점수 (낮을수록 균형). 목적함수 J")
+    skill_spread: float | None = Field(default=None, description="가장 강한 팀과 가장 약한 팀의 예상 평균 실력 차이 (점/쿼터, 2팀이면 두 팀 차). 매니저에게만 — 팀원에게는 null")
+    total_score: float | None = Field(default=None, description="균형 점수 (낮을수록 균형). 목적함수 J. 매니저에게만 — 팀원에게는 null")
     editable: bool = Field(default=False, description="매니저가 이 확정 배정을 고칠 수 있는지 (쿼터 기록 전까지). 플레이어에게는 늘 false")
     unassigned: list[UnassignedAttendee] = Field(
         default=[], description="확정 뒤 참석으로 바뀌어 아직 팀이 없는 사람 (매니저에게만, editable 일 때)",

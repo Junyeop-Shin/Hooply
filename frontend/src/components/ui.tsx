@@ -2,7 +2,8 @@
  * 공통 UI 조각. 색 사용 규칙:
  *   primary(court 오렌지) = 화면당 하나뿐인 주요 액션
  *   secondary(navy)      = 보조 액션, 제목
- *   ghost                = 취소·뒤로 등 눈에 띄지 않아야 하는 액션
+ *   ghost                = 취소·뒤로·거절처럼 눈에 띄지 않아야 하는 액션 (중립 글자)
+ *   link                 = 면 없이 글자만 있는 동작 — 무언가를 열거나 바꾼다 ("수정하기" · "코드 재발급"). 오렌지 글자라 버튼인 줄 안다 (docs/11 규칙 9)
  * 터치 영역은 최소 44px (설계서 5.1절).
  */
 import { useId, useRef, useState } from 'react'
@@ -14,13 +15,15 @@ import { useLoadingMark, useOverlayActive } from '../store/loading'
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'link'
 const variants: Record<Variant, string> = {
   primary: 'bg-brand text-on-brand hover:brightness-95 active:brightness-90 shadow-sm',
   // 색은 전용 토큰으로 — 어두운 화면에서 상단 바 색을 그대로 쓰면 바탕과 거의 같아 버튼으로 안 보였다 (docs/10 U-2)
   secondary: 'border border-btn2-line bg-btn2 text-btn2-ink hover:opacity-90 active:opacity-80',
   ghost: 'bg-transparent text-ink-2 hover:bg-sunken',
   danger: 'bg-surface text-danger-ink border border-danger-line hover:bg-danger-soft',
+  // 글자 버튼 — 굵은 검정 글자(ghost)는 버튼인지 알기 어려웠다. 줄 안에서 무언가를 열거나 바꾸는 동작은 오렌지 글자로 (docs/11 규칙 9)
+  link: 'bg-transparent text-brand-ink hover:bg-brand-soft active:bg-brand-soft',
 }
 
 export function Button({

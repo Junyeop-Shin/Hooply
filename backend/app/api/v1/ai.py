@@ -9,12 +9,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import DB, CurrentUser, EventMember, get_event_or_404
+from app.api.deps import DB, CandidateManager, CurrentUser, EventMember, get_event_or_404
 from app.api.v1._docs import errors
-from app.core import errors as E
 from app.models import Event, Player
 from app.schemas.ai import AiExplanation, AiMessage, AiTactics
-from app.services import ai_service, assignment_service, guest_service
+from app.services import ai_service
 
 router = APIRouter(tags=["AI 설명"])
 
@@ -23,7 +22,7 @@ router = APIRouter(tags=["AI 설명"])
     "/assignments/candidates/{candidate_id}/ai-explanation", response_model=AiExplanation,
     responses=errors(_403="FORBIDDEN_ROLE", _404="NOT_FOUND", _429="RATE_LIMITED"), summary="AI 배정 설명 (매니저용)",
 )
-def ai_explanation(db: DB, user: CurrentUser, candidate_id: int):
+def ai_explanation(db: DB, user: CurrentUser, cand: CandidateManager):
     """배정안 하나를 요약 · 수치 근거 2~3개 · 경기 중 확인할 점으로 설명한다 (LangChain · 체인 A).
 
     - **권한:** 그 일정 팀의 매니저 · ADMIN.
@@ -32,10 +31,6 @@ def ai_explanation(db: DB, user: CurrentUser, candidate_id: int):
     - **오류:** `429 RATE_LIMITED` — 사용자당 분당 5번 넘게 새로 부름.
     - **상태:** `구현됨`.
     """
-    cand = assignment_service.load_candidate(db, candidate_id)
-    event = db.get(Event, cand.run.event_id)
-    if not guest_service.is_manager(db, user, event.team_id):
-        raise E.ForbiddenRole()
     return ai_service.explain_candidate(db, cand, user)
 
 

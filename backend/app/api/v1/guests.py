@@ -26,9 +26,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, Response
 
-from app.api.deps import DB, CurrentUser, TeamManager, TeamMember, get_team_or_404
+from app.api.deps import (
+    DB,
+    CurrentUser,
+    GuestManager,
+    TeamManager,
+    TeamMember,
+    get_team_or_404,
+    require_guest_manager,
+)
 from app.api.v1._docs import errors
 from app.core import errors as E
+from app.core import permissions
 from app.models import Player, Team
 from app.models.enums import TeamRole
 from app.schemas.common import ItemList, PlayerCard
@@ -176,7 +185,7 @@ def update_player(db: DB, user: CurrentUser, player_id: int, body: PlayerUpdate)
     - **설계서:** 7.3절 (`PATCH /players/{player_id}`), F13, 스펙 3절 · 5절.
     """
     guest = guest_service.require_guest(db, player_id)
-    if not guest_service.can_manage_guest(db, user, guest):
+    if not permissions.can_manage_guest(db, user, guest):
         raise E.ForbiddenNotOwner()
     fields = body.model_dump(exclude_unset=True)
     guest_service.update_guest(
@@ -206,9 +215,9 @@ def merge_guest(db: DB, user: CurrentUser, guest_player_id: int, body: MergeRequ
     - **상태:** `구현됨`.
     - **설계서:** 7.3절, FR-13, 6.2절 병합 절차, 13.2절 3항, S-08.
     """
-    guest = guest_service.require_guest(db, guest_player_id)
-    if not guest_service.is_manager(db, user, guest.team_id):
-        raise E.ForbiddenRole()
+    # 의존성(GuestManager)으로 걸지 않는다 — 경로 매개변수 이름이 guest_player_id 이고, 본문이 있어
+    # 본문 형식 오류(400)가 404 · 403 보다 먼저여야 한다 (deps.py)
+    guest = require_guest_manager(db, user, guest_player_id)
     target = guest_service.merge(db, guest, body.into_player_id)
     db.refresh(target)
     return to_card(target, include_grade=True)  # 매니저만 호출한다
@@ -218,7 +227,7 @@ def merge_guest(db: DB, user: CurrentUser, guest_player_id: int, body: MergeRequ
     "/players/{player_id}:unmerge", response_model=PlayerCard,
     responses=errors(_403="FORBIDDEN_ROLE", _404="NOT_FOUND"), summary="게스트 병합 되돌리기",
 )
-def unmerge_guest(db: DB, user: CurrentUser, player_id: int):
+def unmerge_guest(db: DB, guest: GuestManager):
     """잘못된 병합을 취소해 게스트 레코드를 독립 상태로 되돌린다.
 
     - **권한:** 해당 팀의 매니저 또는 ADMIN.
@@ -229,9 +238,6 @@ def unmerge_guest(db: DB, user: CurrentUser, player_id: int):
     - **상태:** `구현됨`.
     - **설계서:** 7.3절, 6.2절 병합 절차, 13.2절 3항.
     """
-    guest = guest_service.require_guest(db, player_id)
-    if not guest_service.is_manager(db, user, guest.team_id):
-        raise E.ForbiddenRole()
     guest_service.unmerge(db, guest)
     db.refresh(guest)
     return to_card(guest, include_grade=True)  # 매니저만 호출한다
