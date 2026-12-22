@@ -455,7 +455,8 @@ export function RunResultPage() {
         ))}
       </div>
       <Content>
-       <div role="tabpanel" aria-label={`${STRATEGY_LABEL[cand.strategy]} 배정안`} className="space-y-4">
+       {/* key: 배정안 탭을 바꾸면 내용이 살짝 올라오며 바뀐다 — 같은 틀이라 바뀐 줄 모르고 지나치기 쉬웠다 (tab-swap, index.css) */}
+       <div key={cand.id} role="tabpanel" aria-label={`${STRATEGY_LABEL[cand.strategy]} 배정안`} className="tab-swap space-y-4">
         {r.warnings.map((w, i) => <Alert key={i} kind="warn">{w}</Alert>)}
         <div className="space-y-1 rounded-xl bg-surface px-3 py-2 text-xs text-muted">
           <p>한 쿼터 예상 점수 차 <b className="font-display text-base text-ink">{cand.metrics.skill_spread}</b>점 · {three ? '가장 강한 팀과 가장 약한 팀이 붙었을 때' : '두 팀이 붙었을 때'} 한 쿼터에 날 것으로 예상되는 점수 차예요. 0에 가까울수록 고르게 나뉜 거예요.</p>

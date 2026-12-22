@@ -6,6 +6,8 @@ onboarding@resend.dev 만 허용). 실패해도 예외를 밖으로 내지 않�
 
 from __future__ import annotations
 
+from html import escape
+
 import httpx
 
 from app.core.config import get_settings
@@ -23,7 +25,9 @@ def send(to: str, subject: str, text: str, html: str | None = None) -> bool:
         r = httpx.post(
             RESEND_URL, timeout=10,
             headers={"Authorization": f"Bearer {s.resend_api_key}"},
-            json={"from": s.mail_from, "to": [to], "subject": subject, "text": text, "html": html or f"<pre>{text}</pre>"},
+            # HTML 본문을 따로 받지 않았으면 글자 본문을 감싸 보낸다. 오류 알림에는 사용자가 넣은 글자(DB 오류 문구 속 이름 등)가
+            # 섞일 수 있어, 태그 · 링크로 살아나지 않게 바꿔서 싣는다
+            json={"from": s.mail_from, "to": [to], "subject": subject, "text": text, "html": html or f"<pre>{escape(text)}</pre>"},
         )
         if r.status_code >= 300:
             print(f"[mail] 발송 실패 {r.status_code}: {r.text[:200]}")

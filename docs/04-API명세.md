@@ -10,7 +10,7 @@
 - 목록: `{ items: [...] }` (ItemList) 또는 `{ items, meta: { page, size, total, has_next } }` (Page).
 - 오류: 모든 4xx/5xx 본문은 `ErrorResponse { code, message, details[]{field, reason} }`. 프론트는 `code` 로 분기하고 `message` 를 그대로 노출한다.
 - 액션형 경로는 `:동사` 접미사를 쓴다 (`/teams/{id}/code:regenerate`, `/assignments/candidates/{id}:adopt`, `/events/{id}/rsvp:close`).
-- 요청 제한(429)은 메모리 안의 슬라이딩 윈도우다(단일 인스턴스 전제). 로그인은 IP 당 분당 10회에 더해 **(IP, 이메일) 쌍마다 10분에 실패 10회**(성공하면 그 쌍의 실패 기록을 비운다 — 남의 이메일로 틀린 비밀번호를 보내 그 사람을 다른 IP 에서까지 잠그지 못하게), 관리자 콘솔 로그인도 같다. 가입은 IP 당 분당 5회(이메일로는 세지 않는다 — 같은 이메일은 어차피 409). 비밀번호 찾기는 IP 당 분당 5회에 더해 이메일마다 한 시간에 메일 5통 — 넘으면 429 없이 **조용히** 보내지 않고 202. 비밀번호 재설정은 IP 당 분당 5회. AI 호출 · 전술 댓글은 사용자당 분당 10회.
+- 요청 제한(429)은 메모리 안의 슬라이딩 윈도우다(단일 인스턴스 전제). 로그인은 IP 당 분당 10회에 더해 **(IP, 이메일) 쌍마다 10분에 실패 10회**(성공하면 그 쌍의 실패 기록을 비운다 — 남의 이메일로 틀린 비밀번호를 보내 그 사람을 다른 IP 에서까지 잠그지 못하게), 관리자 콘솔 로그인도 같다. 가입은 IP 당 분당 5회(이메일로는 세지 않는다 — 같은 이메일은 어차피 409). 비밀번호 찾기는 IP 당 분당 5회에 더해 이메일마다 한 시간에 메일 5통 — 넘으면 429 없이 **조용히** 보내지 않고 202. 비밀번호 재설정은 IP 당 분당 5회. 카카오 경로(인가 주소 · 콜백 · 연결)는 합쳐서 IP 당 분당 30회 — 콜백마다 카카오 서버를 부르므로, 엉뚱한 코드를 쏟아부어 앱의 카카오 호출 한도를 태우지 못하게. 로그인한 채 비밀번호 바꾸기는 **(IP, 계정) 쌍마다 현재 비밀번호를 10분에 5회 틀리면** 429(맞히면 비운다 — 로그인 토큰을 훔친 사람이 이 경로로 비밀번호를 알아내지 못하게). AI 호출 · 전술 댓글은 사용자당 분당 10회.
 - 요청 제한의 IP 는 운영 같은 환경에서만 프록시 헤더(`TRUSTED_PROXY_HEADER`, 기본 `cf-connecting-ip` — Cloudflare 가 자기가 본 접속 IP 로 덮어쓴다)를 믿고, 그 밖에는 `X-Forwarded-For` 의 **마지막** 값 → 접속 주소 순으로 정한다. 첫 값은 클라이언트가 꾸밀 수 있어 믿지 않는다.
 - CORS 는 쿠키를 싣지 않는다(`allow_credentials=False`) — 인증은 Bearer 헤더뿐이다.
 - 목록 · 문자열 필드에는 길이 상한이 있다 (배정 전략 1~3개, 묶기 · 갈라놓기 그룹 30개 · 그룹당 30명, 미리 배치 60명, 정렬 100명, 일정 메모 1000자, 전술 한 단계의 동작 20개, 설문 한 문항의 선택지 20개 — 같은 선택지를 두 번 보내면 하나로 센다 등). 넘으면 `400 VALIDATION_ERROR`.
@@ -26,7 +26,7 @@
 | 404 | NOT_FOUND, TEAM_CODE_NOT_FOUND, NOT_ADOPTED_YET, NO_RANKING | 리소스 없음 |
 | 409 | EMAIL_DUPLICATED, ALREADY_MEMBER, ALREADY_SUBMITTED, QUARTER_EXISTS, ALREADY_ADOPTED, IDENTITY_ALREADY_LINKED, ALREADY_MERGED, CONFLICT | 상태 충돌. `CONFLICT` 는 동시에 들어온 요청이 같은 행을 먼저 만든 경우(DB 유니크 위반) — "다른 사람이 방금 같은 걸 바꿨어요. 새로고침한 뒤 다시 해 주세요." 교착 · 직렬화 실패도 같은 코드지만 문구는 "잠시 뒤 다시 시도해 주세요."(같은 요청을 그대로 다시 보내면 된다). (DB 외래키 위반은 400 REFERENCE_NOT_FOUND, CHECK 위반은 400 VALIDATION_ERROR) |
 | 422 | TEAM_NOT_ACTIVE, NOT_ENOUGH_PLAYERS, RSVP_CLOSED, INVALID_SWAP, CANNOT_DEMOTE_LAST_MANAGER, PLAYER_NOT_IN_TEAM, PLAYER_NOT_IN_SQUAD, PLAY_NOT_PLAYABLE, MERGE_KIND_MISMATCH, LOCK_GROUP_TOO_LARGE, CONSTRAINT_CONFLICT, SEPARATE_INFEASIBLE, LOCK_PARTITION_INFEASIBLE, SQUAD_OVERFLOW, ASSIGNMENT_LOCKED | 도메인 규칙 위반 (배정 제약 오류는 details 에 문제 인원 포함). `ASSIGNMENT_LOCKED` 는 쿼터 기록이 있는 일정에서 배정 실행 · 수정 · 초기화 · 확정 |
-| 429 | RATE_LIMITED | 요청이 너무 많음 — 로그인(IP 분당 10회 + (IP, 이메일) 실패 10분 10회) · 관리자 콘솔 로그인(같음) · 가입(IP 분당 5회) · 비밀번호 찾기 · 재설정(IP 분당 5회), AI 호출 · 전술 댓글(사용자당 분당 10회). 비밀번호 찾기 메일의 이메일당 상한(한 시간 5통)은 429 가 아니라 조용히 202 |
+| 429 | RATE_LIMITED | 요청이 너무 많음 — 로그인(IP 분당 10회 + (IP, 이메일) 실패 10분 10회) · 관리자 콘솔 로그인(같음) · 가입(IP 분당 5회) · 비밀번호 찾기 · 재설정(IP 분당 5회) · 카카오 인가 주소/콜백/연결(IP 분당 30회) · 비밀번호 변경((IP, 계정) 실패 10분 5회), AI 호출 · 전술 댓글(사용자당 분당 10회). 비밀번호 찾기 메일의 이메일당 상한(한 시간 5통)은 429 가 아니라 조용히 202 |
 | 500 | INTERNAL_ERROR | 서버 오류 |
 
 ## 3. 공통 스키마 (`components/schemas`, `$ref` 재사용)
@@ -62,18 +62,18 @@
 | --- | --- | --- | --- |
 | POST | `/auth/signup` | 이메일 회원가입 | 201 · 409 |
 | POST | `/auth/login` | 이메일 로그인 | 200 · 401 |
-| GET | `/auth/kakao/login-url` | 카카오 인가 URL 생성 | 200 · 401 |
-| GET | `/auth/kakao/callback` | 카카오 콜백 (가입/로그인) — `is_new` 면 화면이 팀에 보일 이름을 묻고, 이메일 계정이 있으면 빈 계정 탈퇴 → 카카오 연결로 안내 | 200 · 401 |
-| POST | `/auth/kakao/link` | 기존 계정에 카카오 연결 | 200 · 401 · 409 |
+| GET | `/auth/kakao/login-url` | 카카오 인가 URL 생성 | 200 · 401 · 429 |
+| GET | `/auth/kakao/callback` | 카카오 콜백 (가입/로그인) — `is_new` 면 화면이 팀에 보일 이름을 묻고, 이메일 계정이 있으면 빈 계정 탈퇴 → 카카오 연결로 안내 | 200 · 401 · 429 |
+| POST | `/auth/kakao/link` | 기존 계정에 카카오 연결 | 200 · 401 · 409 · 429 |
 | DELETE | `/auth/kakao/link` | 카카오 연결 해제 — 새 `TokenPair` 를 돌려주고 다른 기기의 토큰은 무효. 비밀번호가 없는 계정은 400 | 200 · 400 |
 | POST | `/auth/refresh` | 토큰 갱신 | 200 · 401 |
 | POST | `/auth/logout` | refresh 토큰 폐기 (토큰이 무효해도 204) | 204 |
 | POST | `/auth/logout-all` | 다른 기기 로그아웃 — 토큰 세대를 올리고 이 기기용 새 `TokenPair` 를 돌려준다 | 200 · 401 |
 | POST | `/auth/password/forgot` | 비밀번호 재설정 요청 (메일은 응답 뒤 백그라운드로, 이메일당 한 시간 5통을 넘으면 보내지 않고 그대로 202). 새 링크를 만들면 앞의 링크는 못 쓴다 | 202 |
-| POST | `/auth/password/reset` | 비밀번호 재설정 (모든 기기의 로그인을 끊는다). 이미 비밀번호가 있던 계정이면 연결된 카카오 로그인도 끊고 `kakao_unlinked: true` | 200 · 400 |
+| POST | `/auth/password/reset` | 비밀번호 재설정 (모든 기기의 로그인을 끊는다). 이미 비밀번호가 있던 계정이면 **그 뒤에 연결된** 카카오 로그인도 끊고 `kakao_unlinked: true` (카카오로 만든 계정의 카카오는 원래 로그인 수단이라 몇 번을 재설정해도 남긴다) | 200 · 400 |
 | GET | `/me` | 내 정보 조회 | 200 |
 | PATCH | `/me` | 내 프로필 수정 — 이름 · 닉네임을 바꾸면 내가 속한 모든 팀의 표시 이름도 바뀐다(닉네임, 없으면 이름). `name: null` 은 무시 | 200 |
-| POST | `/me/password` | 비밀번호 변경 (현재 비밀번호 확인) — 새 `TokenPair` 를 돌려주고 다른 기기의 토큰은 무효 | 200 · 400 · 401 |
+| POST | `/me/password` | 비밀번호 변경 (현재 비밀번호 확인) — 새 `TokenPair` 를 돌려주고 다른 기기의 토큰은 무효. 현재 비밀번호를 10분에 5회 틀리면 429 | 200 · 400 · 401 · 429 |
 | DELETE | `/me` | 계정 삭제 (비식별화, 팀 LEFT, 유일한 매니저면 422) | 204 · 422 |
 | POST | `/me/avatar` | 프로필 사진 등록 · 교체 | 200 · 400 |
 | DELETE | `/me/avatar` | 프로필 사진 삭제 | 200 |
@@ -118,7 +118,7 @@
 | GET | `/teams/{team_id}/guests/merge-candidates` | 게스트–회원 병합 후보 | 200 · 403 |
 | POST | `/teams/{team_id}/guests/merge-candidates:dismiss` | 병합 후보 숨기기 (다른 사람이에요) | 204 · 403 · 404 · 422 |
 | GET | `/teams/{team_id}/guests/merged` | 기록을 이어 준 게스트 | 200 · 403 |
-| PATCH | `/players/{player_id}` | 게스트 정보 수정 | 200 · 403 |
+| PATCH | `/players/{player_id}` | 게스트 정보 수정 — 응답의 등급(`skill_grade`)은 매니저에게만, 게스트를 부른 팀원에게는 null | 200 · 403 |
 | POST | `/players/{guest_player_id}:merge` | 게스트를 회원 계정에 병합 | 200 · 403 · 409 |
 | GET | `/me/guest-claims` | 내 것일 수 있는 게스트 기록 | 200 |
 | POST | `/players/{guest_player_id}:claim` | 게스트 기록 본인 확인 (병합 / 거절) | 200 · 403 · 409 |
@@ -188,8 +188,8 @@
 | POST | `/events/{event_id}/post-game-survey` | 피어 투표 제출 | 201 · 400 · 403 · 409 |
 | GET | `/events/{event_id}/post-game-survey/candidates` | 피어 투표 후보 명단 | 200 · 403 |
 | GET | `/events/{event_id}/post-game-survey/share-message` | 피어 투표 독려 메시지 (매니저) | 200 · 403 |
-| GET | `/players/{player_id}/compatible` | 나와 잘 맞는 참여자 | 200 · 403 |
-| GET | `/players/{player_id}/stats` | 선수 통계 (참여 이력 · 쿼터 기록 · 실력 지표) | 200 · 403 |
+| GET | `/players/{player_id}/compatible` | 나와 잘 맞는 참여자 (본인은 지금 그 팀에 있을 때만 — 나갔거나 제외된 팀의 행은 403) | 200 · 403 |
+| GET | `/players/{player_id}/stats` | 선수 통계 (참여 이력 · 쿼터 기록 · 실력 지표). 본인은 지금 그 팀에 있을 때만 | 200 · 403 |
 | GET | `/teams/{team_id}/stats/leaderboard` | 팀 리더보드 | 200 · 403 |
 | GET | `/teams/{team_id}/stats/periods` | 리더보드 · 월간 랭킹에서 고를 수 있는 달 | 200 · 403 |
 | GET | `/teams/{team_id}/stats/monthly-margin` | 이달의 점수 차 순위(월간 코트 마진) (기록 탭, `?period=YYYY-MM`) | 200 · 400 · 403 |

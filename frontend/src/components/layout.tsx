@@ -11,7 +11,8 @@ import { useMe, useMyTeams } from '../lib/me'
  * 양옆에 옅은 선을 둔다. 휴대폰 폭에서는 min-[30rem]: 클래스가 걸리지 않아 전과 똑같다
  */
 export function Screen({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto flex min-h-full w-full max-w-md flex-col min-[30rem]:border-x min-[30rem]:border-line-strong min-[30rem]:bg-canvas ${className}`}>{children}</div>
+  // overflow-x-clip: 화면 전환 때 내용이 옆에서 들어오는 동안 기둥 밖으로 삐져나와 가로 스크롤이 생기지 않게 (clip 은 sticky 를 깨지 않는다)
+  return <div className={`mx-auto flex min-h-full w-full max-w-md flex-col overflow-x-clip min-[30rem]:border-x min-[30rem]:border-line-strong min-[30rem]:bg-canvas ${className}`}>{children}</div>
 }
 
 /** 뒤로 가기 — SPA 안에서 이전 화면이 있으면 그리로(history), 새로고침·직접 진입이면 fallback 경로로 */
@@ -89,7 +90,8 @@ export function TopBar({
 }
 
 export function Content({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <main className={`flex-1 space-y-4 px-4 py-4 ${className}`}>{children}</main>
+  // screen-enter: 화면이 바뀌면 내용이 옆에서 들어온다 (index.css · components/motion). 머리(TopBar)와 하단 메뉴는 제자리에 둔다
+  return <main className={`screen-enter flex-1 space-y-4 px-4 py-4 ${className}`}>{children}</main>
 }
 
 /** 화면 하단 고정 액션 영역 (5.1절 한 손 조작). 헤더와 같이 배경은 불투명 — iOS Safari(WebKit)에서 반투명 배경은

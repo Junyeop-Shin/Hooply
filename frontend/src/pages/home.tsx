@@ -11,6 +11,7 @@ import { Avatar, Badge, Button, Card, EmptyState, LoadError, RoleBadge, SectionT
 import { confirm, toast } from '../store/feedback'
 import { TutorialCard, TutorialPrompt } from '../components/tutorial'
 import { CourtLines } from '../components/court-lines'
+import { PickedCheck, Tick } from '../components/motion'
 import { Content, Screen, TabBar } from '../components/layout'
 import { dateParts, fmtEvent, fmtTime } from '../lib/format'
 import { invalidateEvent } from '../lib/invalidate'
@@ -240,6 +241,7 @@ function useQuickRsvp(e: EventView) {
 function NextEvent({ e, teamName }: { e: EventView; teamName?: string }) {
   const respond = useQuickRsvp(e)
   const mine = e.my_attendance
+  const [picked, setPicked] = useState<'ATTEND' | 'ABSENT' | null>(null)  // 방금 누른 쪽 — 그 버튼이 튀고 체크가 그려진다 (docs/11 규칙 11)
   const { md, dow, ko } = dateParts(e.event_date)
   const start = e.start_time?.slice(0, 5)
   return (
@@ -261,11 +263,12 @@ function NextEvent({ e, teamName }: { e: EventView; teamName?: string }) {
             return (
               <button
                 key={st} type="button" aria-pressed={on}
-                onClick={() => { if (!on) respond.mutate(st) }}
-                className={`min-h-[52px] rounded-xl border-[1.5px] text-base font-bold transition ${
+                onClick={() => { if (!on) { setPicked(st); respond.mutate(st, { onError: () => setPicked(null) }) } }}
+                className={`min-h-[52px] rounded-xl border-[1.5px] text-base font-bold transition ${on && picked === st ? 'rsvp-pop ' : ''}${
                   on ? (st === 'ATTEND' ? 'border-bar-accent bg-bar-accent text-on-bar-accent' : 'border-bar-ink bg-bar-ink text-bar') : 'border-white/50 text-bar-ink'
                 }`}
               >
+                {on && !waiting && <PickedCheck fresh={picked === st} />}
                 {waiting ? `대기${e.my_waitlist_no ? ` ${e.my_waitlist_no}번` : ''}` : st === 'ATTEND' ? '참석' : '불참'}
               </button>
             )
@@ -275,9 +278,12 @@ function NextEvent({ e, teamName }: { e: EventView; teamName?: string }) {
         // 응답이 닫힌 일정 — 내 응답만 알린다. 아래의 "참석 N명"(전체 인원)과 헷갈리지 않게 "내 응답"을 붙인다
         <p className="mt-3"><span className={`inline-flex rounded-md px-2.5 py-1 text-xs font-bold ${mine === 'ATTEND' ? 'bg-bar-accent text-on-bar-accent' : 'bg-white/10 text-bar-sub'}`}>{mine === 'ATTEND' ? '내 응답 · 참석' : mine === 'WAITLIST' ? `내 응답 · 대기${e.my_waitlist_no ? ` ${e.my_waitlist_no}번` : ''}` : mine === 'ABSENT' ? '내 응답 · 불참' : '응답 마감'}</span></p>
       )}
+      {/* 응답하면 이 줄(인원 · 안내)이 바뀐다 — 바뀐 것을 알아보게 줄째로 한 번 솟는다 */}
       <p className="mt-3 text-[13px] text-bar-sub">
-        참석 {e.attend_count}{e.capacity !== null ? `/${e.capacity}` : ''}명{e.waitlist_count > 0 ? ` · 대기 ${e.waitlist_count}` : ''}
-        {e.rsvp_open && mine === 'PENDING' ? ' · 아직 응답 전이에요' : e.rsvp_open && mine !== 'ATTEND' && mine !== 'WAITLIST' && e.capacity !== null && e.attend_count >= e.capacity ? ' · 정원이 차서 참석하면 대기예요' : ''}
+        <Tick value={
+          `참석 ${e.attend_count}${e.capacity !== null ? `/${e.capacity}` : ''}명${e.waitlist_count > 0 ? ` · 대기 ${e.waitlist_count}` : ''}`
+          + (e.rsvp_open && mine === 'PENDING' ? ' · 아직 응답 전이에요' : e.rsvp_open && mine !== 'ATTEND' && mine !== 'WAITLIST' && e.capacity !== null && e.attend_count >= e.capacity ? ' · 정원이 차서 참석하면 대기예요' : '')
+        } />
       </p>
     </div>
   )

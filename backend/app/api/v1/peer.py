@@ -36,6 +36,7 @@ from app.api.v1._docs import errors
 from app.core import errors as E
 from app.core import permissions
 from app.models import Event, Player, Team
+from app.models.enums import PlayerStatus
 from app.schemas.common import ItemList
 from app.schemas.peer import (
     BadgeView,
@@ -50,6 +51,12 @@ from app.schemas.peer import (
 from app.services import badge_service, peer_service
 
 _PLAYER_LOAD = [selectinload(Player.profile), selectinload(Player.positions), selectinload(Player.user)]
+
+
+def _is_own_active(user, player: Player) -> bool:
+    """내 행이고 지금도 그 팀에 있는가. 나갔거나 제외된 팀에 남은 내 행으로는 팀원 카드 · 기록을 더 읽지 못한다
+    (팀 화면은 TeamMember 의존성이 ACTIVE 만 들여보내는데, 선수 id 로 들어오는 이 두 경로만 계정 id 만 보고 있었다)."""
+    return player.user_id == user.id and player.status == PlayerStatus.ACTIVE
 
 router = APIRouter(tags=["경기 후 설문 · 통계"])
 
@@ -140,7 +147,7 @@ def compatible_players(db: DB, user: CurrentUser, player_id: int):
     player = db.get(Player, player_id, options=_PLAYER_LOAD)  # 카드·프로필을 만들 때 쓰이므로 한 번에 읽는다
     if player is None:
         raise E.NotFound("이 사람을 찾을 수 없어요.")
-    if player.user_id != user.id and not permissions.is_manager(db, user, player.team_id):
+    if not _is_own_active(user, player) and not permissions.is_manager(db, user, player.team_id):
         raise E.ForbiddenRole()
     return ItemList(items=peer_service.compatible(db, player))
 
@@ -164,7 +171,7 @@ def player_stats(db: DB, user: CurrentUser, player_id: int):
     if player is None:
         raise E.NotFound("이 사람을 찾을 수 없어요.")
     is_mgr = permissions.is_manager(db, user, player.team_id)
-    if player.user_id != user.id and not is_mgr:
+    if not _is_own_active(user, player) and not is_mgr:
         raise E.ForbiddenRole()
     return peer_service.player_stats(db, player, detailed=is_mgr)
 

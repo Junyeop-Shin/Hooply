@@ -105,7 +105,10 @@ def login(db: DB, body: LoginRequest, request: Request):
     return pair
 
 
-@router.get("/auth/kakao/login-url", response_model=KakaoLoginUrl, responses=errors(_401="KAKAO_AUTH_FAILED"), summary="카카오 인가 URL 생성")
+@router.get(
+    "/auth/kakao/login-url", dependencies=[Depends(ratelimit.KAKAO)], response_model=KakaoLoginUrl,
+    responses=errors(_401="KAKAO_AUTH_FAILED", _429="RATE_LIMITED"), summary="카카오 인가 URL 생성",
+)
 def kakao_login_url(
     redirect_uri: Annotated[str | None, Query(description="프론트 출처 기준 콜백 주소 (예: https://…/auth/kakao/callback). 생략 시 KAKAO_REDIRECT_URI. 허용 목록 밖이면 401")] = None,
 ):
@@ -115,6 +118,7 @@ def kakao_login_url(
     - **처리:** `state` 는 서버가 서명한 10분짜리 토큰이라 별도 세션 저장 없이 콜백에서 검증한다.
       프론트는 받은 `state` 를 sessionStorage 에 두었다가 콜백의 값과 한 번 더 대조한다.
     - **오류:** `401 KAKAO_AUTH_FAILED` — 카카오 설정 없음 또는 허용되지 않은 redirect_uri.
+      `429 RATE_LIMITED` — 같은 IP 로 카카오 경로(인가 주소 · 콜백 · 연결)를 합쳐 분당 30회 초과.
     - **상태:** `구현됨`.
     - **설계서:** 7.3절 인증, 11.5절 카카오 로그인 흐름 1단계.
     """
@@ -123,8 +127,8 @@ def kakao_login_url(
 
 
 @router.get(
-    "/auth/kakao/callback", response_model=KakaoTokenPair,
-    responses=errors(_401="KAKAO_AUTH_FAILED"), summary="카카오 콜백 (가입/로그인)",
+    "/auth/kakao/callback", dependencies=[Depends(ratelimit.KAKAO)], response_model=KakaoTokenPair,
+    responses=errors(_401="KAKAO_AUTH_FAILED", _429="RATE_LIMITED"), summary="카카오 콜백 (가입/로그인)",
 )
 def kakao_callback(
     db: DB,
@@ -139,6 +143,7 @@ def kakao_callback(
       `auth_identities(provider=KAKAO)` 조회. 있으면 로그인, 없으면 `users` 생성(이메일은 없을 수 있어 NULL) → JWT 발급.
       `is_new` 가 true 면 프론트는 온보딩 설문(S-03)으로 보낸다.
     - **오류:** `401 KAKAO_AUTH_FAILED` — state 불일치·만료, 토큰 교환 실패, 탈퇴 계정.
+      `429 RATE_LIMITED` — 같은 IP 로 카카오 경로를 합쳐 분당 30회 초과 (카카오 서버를 부르기 전에 막는다).
     - **상태:** `구현됨`.
     - **설계서:** 7.3절 인증, 11.5절 흐름 2~6단계, 5.4절 "카카오 계정에 이메일 없음".
     """
@@ -149,8 +154,8 @@ def kakao_callback(
 
 
 @router.post(
-    "/auth/kakao/link", response_model=UserDetail,
-    responses=errors(_401="KAKAO_AUTH_FAILED", _409="IDENTITY_ALREADY_LINKED"), summary="기존 계정에 카카오 연결",
+    "/auth/kakao/link", dependencies=[Depends(ratelimit.KAKAO)], response_model=UserDetail,
+    responses=errors(_401="KAKAO_AUTH_FAILED", _409="IDENTITY_ALREADY_LINKED", _429="RATE_LIMITED"), summary="기존 계정에 카카오 연결",
 )
 def kakao_link(db: DB, user: CurrentUser, body: KakaoLinkRequest):
     """이메일로 가입한 계정에 카카오 로그인 수단을 추가로 연결한다.
@@ -159,6 +164,7 @@ def kakao_link(db: DB, user: CurrentUser, body: KakaoLinkRequest):
     - **처리:** 인가 코드를 교환해 회원번호를 얻고 현재 계정의 `auth_identities` 에 `KAKAO` 행을 추가한다.
       이후 카카오·이메일 어느 쪽으로도 로그인 가능.
     - **오류:** `409 IDENTITY_ALREADY_LINKED` — 그 카카오 계정이 이미 다른 계정에 연결됨. `401 KAKAO_AUTH_FAILED`.
+      `429 RATE_LIMITED` — 같은 IP 로 카카오 경로를 합쳐 분당 30회 초과.
     - **상태:** `구현됨`.
     - **설계서:** 7.3절 인증, 6.2절 `auth_identities` (users 1:N), 11.5절.
     """
@@ -335,18 +341,29 @@ def update_me(db: DB, user: CurrentUser, body: UserUpdate):
 
 
 @router.post(
-    "/me/password", response_model=TokenPair, responses=errors(_401="INVALID_CREDENTIALS", _400="VALIDATION_ERROR"), summary="비밀번호 변경",
+    "/me/password", response_model=TokenPair,
+    responses=errors(_401="INVALID_CREDENTIALS", _400="VALIDATION_ERROR", _429="RATE_LIMITED"), summary="비밀번호 변경",
 )
-def change_password(db: DB, user: CurrentUser, body: ChangePasswordRequest):
+def change_password(request: Request, db: DB, user: CurrentUser, body: ChangePasswordRequest):
     """로그인 상태에서 현재 비밀번호를 확인하고 새 비밀번호로 바꾼다.
 
     - **처리:** 비밀번호를 바꾸고 토큰 세대(`users.token_version`)를 올린다 — 다른 기기의 access · refresh 토큰은
       모두 401 이 된다. 이 기기는 응답의 새 토큰 쌍(로그인 응답과 같은 형태)으로 바꿔 끼우면 계속 로그인 상태다.
       바꾸기 전에 받아 둔 비밀번호 재설정 링크도 못 쓰게 한다.
     - **오류:** `401 INVALID_CREDENTIALS` — 현재 비밀번호 불일치. `400 VALIDATION_ERROR` — 카카오 전용 계정(비밀번호 없음).
+      `429 RATE_LIMITED` — 같은 IP 에서 이 계정의 현재 비밀번호를 10분에 5회 틀림 (그동안은 맞는 비밀번호도 받지 않는다 —
+      로그인 토큰을 훔친 사람이 이 경로로 비밀번호를 알아내지 못하게. 맞히면 틀린 횟수를 비운다).
     - **상태:** `구현됨`.
     """
-    return auth_service.change_password(db, user, body.current_password.get_secret_value(), body.new_password.get_secret_value())
+    who = f"user:{user.id}"
+    ratelimit.PASSWORD_CHANGE_FAIL.guard(request, who)
+    try:
+        pair = auth_service.change_password(db, user, body.current_password.get_secret_value(), body.new_password.get_secret_value())
+    except E.InvalidCredentials:
+        ratelimit.PASSWORD_CHANGE_FAIL.failed(request, who)
+        raise
+    ratelimit.PASSWORD_CHANGE_FAIL.succeeded(request, who)
+    return pair
 
 
 @router.delete("/me", status_code=204, responses=errors(_422="CANNOT_DEMOTE_LAST_MANAGER"), summary="계정 삭제")

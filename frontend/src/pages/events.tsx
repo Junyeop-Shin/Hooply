@@ -9,7 +9,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { errorMessage as errMsg } from '../api/client'
 import { eventsApi } from '../api/events'
 import { announceShare, shareText } from '../lib/kakao'
-import { POSITIONS, type AttendanceView, type EventView } from '../api/types'
+import { POSITIONS, type AttendanceList, type AttendanceView, type EventView } from '../api/types'
+import { moveAttendance } from '../lib/attendance'
 import { invalidateAssignment, invalidateEvent } from '../lib/invalidate'
 import { confirm, toast } from '../store/feedback'
 import { CLOSE_RSVP_DONE } from '../lib/copy'
@@ -19,6 +20,7 @@ import { eventShareText, eventShareUrl, sharesNames } from '../lib/event-share'
 import { useMe } from '../lib/me'
 import { Alert, Badge, Button, Card, LoadError, Spinner } from '../components/ui'
 import { BottomAction, Content, Screen, TopBar } from '../components/layout'
+import { PickedCheck, Tick } from '../components/motion'
 import { EventTactics } from '../components/tactics'
 import { AdoptedSection, MyTeamCard } from '../components/adopted'
 import { AttendeeRow, ResultCard, SurveyProgressCard } from '../components/event-cards'
@@ -37,6 +39,9 @@ export function EventDetailPage() {
   const [msg, setMsg] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ ABSENT: true })
   const [showAtt, setShowAtt] = useState(false)
+  // 화면 반응 (docs/11 규칙 11) — 방금 내가 누른 응답(그쪽 버튼이 튄다)과, 방금 매니저가 참석을 바꾼 사람(그 줄이 잠깐 밝아진다)
+  const [picked, setPicked] = useState<'ATTEND' | 'ABSENT' | null>(null)
+  const [flash, setFlash] = useState<number | null>(null)
   // 확정한 일정이면 불참 처리 · 게스트 취소로 팀이 바뀌므로 전술 추천 · AI 도 다시 받는다
   const refresh = () => (ev.data?.adopted_candidate_id ? invalidateAssignment : invalidateEvent)(qc, id, ev.data?.team_id)
   const attRef = useRef<HTMLElement>(null)
@@ -63,6 +68,7 @@ export function EventDetailPage() {
     },
     onError: (e, _status, ctx) => {
       if (ctx?.prev) qc.setQueryData(['events', id], ctx.prev)
+      setPicked(null)
       toast(errMsg(e, '응답하지 못했어요.'), 'error')
     },
     // 연달아 누르면 아직 보낼 응답이 남아 있다(자기 자신도 센다) — 마지막 것만 다시 받아 화면이 번갈아 깜빡이지 않게
@@ -83,10 +89,33 @@ export function EventDetailPage() {
     onSuccess: refresh,
     onError: (e) => toast(errMsg(e, '참석을 취소하지 못했어요.'), 'error'),
   })
+  // 매니저의 참석 처리 · 불참 처리 — 누르는 즉시 그 사람을 옮겨 보이고, 저장되면 무엇을 했는지 알리면서 되돌릴 길을 준다.
+  // 불참 묶음은 접혀 있어서, 알림이 없으면 누른 사람이 그냥 사라진 것처럼 보였다
+  const attKey = ['events', id, 'attendances']
   const setAtt = useMutation({
-    mutationFn: ({ pid, status }: { pid: number; status: 'ATTEND' | 'ABSENT' }) => eventsApi.setAttendance(id, pid, status),
-    onSuccess: refresh,
-    onError: (e) => toast(errMsg(e, '참석 상태를 바꾸지 못했어요.'), 'error'),
+    mutationFn: ({ pid, status }: { pid: number; status: 'ATTEND' | 'ABSENT'; undo?: boolean }) => eventsApi.setAttendance(id, pid, status),
+    onMutate: async ({ pid, status }) => {
+      await qc.cancelQueries({ queryKey: attKey, exact: true })
+      const prev = qc.getQueryData<AttendanceList>(attKey)
+      const row = prev?.items.find((i) => i.player.id === pid)
+      if (prev) qc.setQueryData<AttendanceList>(attKey, moveAttendance(prev, pid, status))
+      setFlash(pid)
+      return { prev, was: row?.status, name: row?.player.display_name }
+    },
+    onSuccess: (_r, { pid, status, undo }, ctx) => {
+      refresh()
+      if (!ctx.name) return
+      const to = status === 'ATTEND' ? '참석' : '불참'
+      if (undo) return toast(`${ctx.name}님을 ${to}으로 되돌렸어요.`)
+      // 미응답 · 대기로는 되돌릴 수 없다 (서버가 받는 값은 참석 · 불참뿐) — 그때는 알리기만 한다
+      const was = ctx.was === 'ATTEND' || ctx.was === 'ABSENT' ? ctx.was : null
+      toast(`${ctx.name}님을 ${to}으로 바꿨어요.`, 'info', was ? { label: '되돌리기', run: () => setAtt.mutate({ pid, status: was, undo: true }) } : undefined)
+    },
+    onError: (e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(attKey, ctx.prev)
+      setFlash(null)
+      toast(errMsg(e, '참석 상태를 바꾸지 못했어요.'), 'error')
+    },
   })
   // 마감 뒤 남은 미응답을 한 번에 불참으로 — 되돌릴 수 있어(한 명씩 참석 처리) 묻지 않는다
   const pendingToAbsent = useMutation({
@@ -146,12 +175,14 @@ export function EventDetailPage() {
                   key={st}
                   disabled={!e.rsvp_open}
                   aria-pressed={on}
-                  onClick={() => { if (!on) respond.mutate(st) }}
-                  className={`min-h-12 rounded-xl border-2 text-[15px] font-bold transition disabled:cursor-not-allowed ${
+                  onClick={() => { if (!on) { setPicked(st); respond.mutate(st) } }}
+                  className={`min-h-12 rounded-xl border-2 text-[15px] font-bold transition disabled:cursor-not-allowed ${on && picked === st ? 'rsvp-pop ' : ''}${
                     // 마감 뒤에도 내가 고른 쪽은 진하게 — 흐리게 하면 무엇을 골랐는지 안 보였다
                     on ? (st === 'ATTEND' ? 'border-brand bg-brand text-on-brand' : 'border-inverse bg-inverse text-on-inverse') : 'border-line bg-surface text-muted disabled:opacity-50'
                   }`}
                 >
+                  {/* 고른 쪽에는 체크 — 색만으로 알리지 않는다. 대기는 참석이 된 것이 아니라 붙이지 않는다 */}
+                  {on && !waiting && <PickedCheck fresh={picked === st} />}
                   {waiting ? `대기${e.my_waitlist_no ? ` ${e.my_waitlist_no}번` : ''}` : st === 'ATTEND' ? '참석' : '불참'}
                 </button>
               )
@@ -214,7 +245,7 @@ export function EventDetailPage() {
           <Card>
             <div className="grid grid-cols-3 text-center">
               {[['참석', s.attend, 'text-brand-ink'], ['미응답', s.pending, 'text-muted'], ['불참', s.absent, 'text-faint']].map(([k, v, c]) => (
-                <div key={String(k)}><p className={`font-display text-3xl font-bold leading-none ${c}`}>{v}</p><p className="text-[11px] text-muted">{k}</p></div>
+                <div key={String(k)}><p className={`font-display text-3xl font-bold leading-none ${c}`}><Tick value={v} /></p><p className="text-[11px] text-muted">{k}</p></div>
               ))}
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -268,6 +299,8 @@ export function EventDetailPage() {
                     // 응답 마감 · 확정 뒤 게스트 참석 취소는 매니저만 (서버도 422 로 막는다) — 확정한 팀이 매니저 모르게 바뀌지 않게
                     onRemove={!isManager && !e.rsvp_open ? undefined : async () => { if (await confirm({ title: `${a.player.display_name}님의 참석을 취소할까요?`, body: '게스트 기록은 남아서 다음에 다시 불러올 수 있어요.', confirmLabel: '참석 취소', danger: true })) removeGuest.mutate(a.player.id) }}
                     onSetStatus={isManager && a.player.kind === 'MEMBER' ? (status) => setAtt.mutate({ pid: a.player.id, status }) : undefined}
+                    flash={flash === a.player.id}
+                    onFlashEnd={() => setFlash(null)}
                     showGrade={isManager}
                   />
                 ))}
@@ -300,7 +333,7 @@ export function EventDetailPage() {
         <div className="relative mt-3 flex items-center gap-3 text-sm">
           <Badge tone={e.rsvp_open ? 'success' : 'neutral'}>{{ OPEN: past ? '종료' : e.rsvp_open ? '응답 받는 중' : '응답 마감', CLOSED: past ? '종료' : '응답 마감', DONE: '기록 완료', CANCELED: '취소됨' }[e.status]}</Badge>
           <span className="flex items-baseline gap-1 text-bar-sub">
-            참석 <span className="font-display text-[22px] font-bold leading-none text-bar-ink">{e.attend_count}</span>{e.capacity !== null && <span className="font-display text-base font-semibold text-bar-sub">/{e.capacity}</span>}명
+            참석 <Tick value={e.attend_count} className="font-display text-[22px] font-bold leading-none text-bar-ink" />{e.capacity !== null && <span className="font-display text-base font-semibold text-bar-sub">/{e.capacity}</span>}명
             {e.waitlist_count > 0 && <span> · 대기 {e.waitlist_count}</span>}
           </span>
           {e.rsvp_deadline && <span className="ml-auto text-xs text-bar-sub">마감 {fmtDeadline(e.rsvp_deadline)}</span>}

@@ -15,6 +15,7 @@ import { ToastHost } from './components/toast'
 import { ConfirmHost } from './components/confirm-sheet'
 import { LoadingHost } from './components/loading'
 import { SavedViewNotice } from './components/saved-view'
+import { MotionRoot } from './components/motion'
 import { restoreSavedCache, startSavingCache } from './lib/saved-cache'
 import { useAuthStore } from './store/auth'
 import { reloadForNewVersion } from './lib/stale-chunk'
@@ -41,6 +42,7 @@ createRoot(document.getElementById('root')!).render(
           <ConfirmHost />
           <LoadingHost />
           <SavedViewNotice />
+          <MotionRoot />
         </BrowserRouter>
       </QueryClientProvider>
     </ErrorBoundary>

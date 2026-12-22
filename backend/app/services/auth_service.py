@@ -406,10 +406,11 @@ def reset_password(db: Session, raw_token: str, new_password: str) -> bool:
     - 토큰 행을 잠그고(`FOR UPDATE`) 읽는다 — 같은 링크로 두 요청이 동시에 와도 뒤에 온 쪽은 앞의 요청이 끝날 때까지
       기다렸다가 "이미 쓴 링크" 로 거절된다.
     - 토큰 세대를 올려 모든 기기의 로그인을 끊는다 (비밀번호를 잊어 재설정하는 상황은 계정 탈취 대응이기도 하다).
-    - **이미 비밀번호가 있던 계정이면 연결된 카카오 로그인을 끊는다.** 가입할 때 이메일 주인인지 확인하지 않으므로, 남의
+    - **이미 비밀번호가 있던 계정이면 그 뒤에 연결된 카카오 로그인을 끊는다.** 가입할 때 이메일 주인인지 확인하지 않으므로, 남의
       이메일로 가입해 자기 카카오를 연결해 둔 사람이 있을 수 있다(계정 선점). 메일 링크로 들어온 사람만 이메일 주인임이
       확인됐으니, 그 전에 누가 붙였는지 모르는 로그인 수단은 남기지 않는다. 주인이 붙인 것이었다면 내 정보에서 다시 연결하면 된다.
     - 비밀번호가 없던 계정(카카오로 만든 계정)은 카카오가 원래 로그인 수단이므로 그대로 두고 이메일 로그인(LOCAL)만 더한다.
+      그 계정이 나중에 또 재설정해도 카카오는 남긴다 — 이메일 로그인보다 먼저 있던 카카오는 주인의 것이다.
     - 이 계정의 다른 재설정 링크도 함께 못 쓰게 한다.
     """
     import hashlib
@@ -426,7 +427,13 @@ def reset_password(db: Session, raw_token: str, new_password: str) -> bool:
         raise errors.TokenInvalidOrExpired()
     kakao_unlinked = False
     if user.password_hash is not None:
-        kept = [i for i in user.identities if i.provider != AuthProvider.KAKAO]
+        # 이메일 로그인(LOCAL)이 생긴 **뒤에** 붙은 카카오만 끊는다. 카카오가 먼저인 계정(카카오로 만들고 재설정으로 비밀번호를
+        # 더한 계정)의 카카오는 원래 로그인 수단이다 — 그것까지 끊으면 두 번째 재설정 뒤의 카카오 로그인이 빈 새 계정을 만든다
+        local = next((i for i in user.identities if i.provider == AuthProvider.LOCAL), None)
+        kept = [
+            i for i in user.identities
+            if not (i.provider == AuthProvider.KAKAO and (local is None or i.linked_at >= local.linked_at))
+        ]
         kakao_unlinked = len(kept) != len(user.identities)
         user.identities[:] = kept
     user.password_hash = hash_password(new_password)

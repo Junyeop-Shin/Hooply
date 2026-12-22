@@ -216,10 +216,10 @@ export function Sheet({ label, title, onClose, tall = true, children }: {
   const panel = useRef<HTMLDivElement>(null)
   useModal(panel, onClose)
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-40 flex items-end justify-center bg-black/40" onClick={onClose}>
       <div
         ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
-        className={cx('safe-bottom w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-surface p-5 outline-none', tall ? 'max-h-[90vh]' : 'max-h-[80vh]')}
+        className={cx('sheet-panel safe-bottom w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-surface p-5 outline-none', tall ? 'max-h-[90vh]' : 'max-h-[80vh]')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong" />

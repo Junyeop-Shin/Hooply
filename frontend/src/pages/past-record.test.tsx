@@ -44,7 +44,8 @@ async function toStep2(user: ReturnType<typeof userEvent.setup>) {
   for (let i = 1; i <= 10; i++) await user.click(await screen.findByRole('checkbox', { name: new RegExp(`선수${i}(?!\\d)`) }))
 }
 
-describe('PastRecordPage — 그날 뛴 팀', () => {
+// 열 명을 한 명씩 눌러 팀을 고르는 긴 흐름이라 혼자 돌려도 3초쯤 걸린다 — 전체를 한꺼번에 돌릴 때 기본 5초를 넘기지 않게 넉넉히 준다
+describe('PastRecordPage — 그날 뛴 팀', { timeout: 20_000 }, () => {
   beforeEach(() => {
     vi.mocked(teamsApi.players).mockResolvedValue({ items: Array.from({ length: 10 }, (_, i) => card(i + 1)) } as never)
     vi.mocked(eventsApi.create).mockResolvedValue({ id: 9 } as never)

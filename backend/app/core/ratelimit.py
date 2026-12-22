@@ -192,4 +192,9 @@ SIGNUP = Limit("signup", 5, 60)
 ADMIN_LOGIN = Limit("admin-login", 10, 60)  # 관리자 콘솔(/admin) 로그인 폼
 ADMIN_LOGIN_FAIL = FailureLimit("admin-login", 10, 600)
 PASSWORD = Limit("password", 5, 60)  # 재설정 메일 요청 · 재설정 토큰 시도 (IP)
+# 카카오 인가 주소 · 콜백 · 연결 — 콜백은 요청마다 카카오 서버에 토큰 교환을 부른다. 엉뚱한 코드를 쏟아부어 앱의 카카오 호출
+# 한도를 태우면 모두의 카카오 로그인이 막히므로 IP 마다 묶는다. 로그인 한 번이 2회(주소 + 콜백)라, 같은 공유기에서 1분에 15명까지
+KAKAO = Limit("kakao", 30, 60)
+# 로그인한 채 비밀번호 바꾸기 — 현재 비밀번호를 계속 틀리는 것(훔친 로그인으로 비밀번호 알아내기)을 (IP, 계정) 마다 10분에 5회로
+PASSWORD_CHANGE_FAIL = FailureLimit("password-change", 5, 600)
 FORGOT_MAIL = Limit("forgot-mail", 5, 3600)  # 이메일마다 한 시간에 메일 5통 — 넘으면 조용히 보내지 않는다 (allow_email)

@@ -71,11 +71,16 @@ export function SurveyProgressCard({ eventId, responded, total, onMsg }: { event
  * 참석자 한 줄 — 묶음(참석 · 대기 · 미응답 · 불참) 카드 안의 줄 (U-E). 아바타를 한 단계 줄이고 위아래를 좁혀 줄 높이 52px,
  * 오른쪽 버튼의 누르는 칸은 그대로 44px. 팀원 탭 · 팀원 관리의 줄(components/player-row)은 사람마다 카드 그대로다
  */
-export function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade }: { a: AttendanceView; isMe: boolean; onEdit: () => void; onRemove?: () => void; onSetStatus?: (s: 'ATTEND' | 'ABSENT') => void; showGrade: boolean }) {
+export function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade, flash, onFlashEnd }: {
+  a: AttendanceView; isMe: boolean; onEdit: () => void; onRemove?: () => void; onSetStatus?: (s: 'ATTEND' | 'ABSENT') => void; showGrade: boolean
+  /** 방금 참석이 바뀌어 이 묶음으로 옮겨 온 줄 — 잠깐 밝아져 어디로 갔는지 보인다 (docs/11 규칙 11) */
+  flash?: boolean; onFlashEnd?: () => void
+}) {
   const p = a.player
   const guest = p.kind === 'GUEST'
   return (
-    <li className="flex min-h-[52px] items-center gap-3 px-4 py-2">
+    // 안쪽 요소의 움직임이 끝난 것과 헷갈리지 않게, 이 줄 자신의 움직임이 끝났을 때만 알린다
+    <li onAnimationEnd={(ev) => { if (ev.target === ev.currentTarget) onFlashEnd?.() }} className={`flex min-h-[52px] items-center gap-3 px-4 py-2${flash ? ' row-flash' : ''}`}>
       <Avatar name={p.display_name} src={p.profile_image_url} size="sm" />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 truncate text-[15px] font-semibold leading-5 text-ink">

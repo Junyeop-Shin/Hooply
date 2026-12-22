@@ -195,7 +195,9 @@ def update_player(db: DB, user: CurrentUser, player_id: int, body: PlayerUpdate)
     )
     db.commit()
     db.refresh(guest)
-    return to_card(guest, include_grade=True)
+    # 고칠 수 있는 사람(부른 팀원)과 등급을 볼 수 있는 사람(매니저)은 다르다 — 부른 팀원에게 등급까지 돌려주면
+    # 빈 수정 요청만으로 게스트의 등급을 알 수 있었다 (설계 규칙 2 · 9.2절)
+    return to_card(guest, include_grade=permissions.is_manager(db, user, guest.team_id))
 
 
 @router.post(

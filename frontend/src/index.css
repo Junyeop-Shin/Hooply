@@ -180,6 +180,63 @@
 .shake-once { animation: field-shake 0.36s ease-in-out 1 }
 @media (prefers-reduced-motion: reduce) { .shake-once { animation: none } }
 
+/* ── 화면 반응(움직임) — 앱이 뜨면 MotionRoot 가 html[data-motion="on"] 을 적는다 (components/motion · docs/11 규칙 11) ──
+   눌렀는지 · 처리 중인지 · 화면이 넘어갔는지를 눈으로 알 수 있게 한다. 움직임을 줄이도록 설정한 기기에서는 진행 선만
+   멈춘 채로 남기고 나머지는 걸지 않는다 */
+
+/* 진행 선: 서버와 주고받는 동안 화면 맨 위(가운데 기둥 폭)에 흐른다. 금방 끝나는 요청에는 안 보이게 0.12초 늦게 나타난다 */
+.activity-line { display: none; }
+html[data-motion="on"] .activity-line {
+  display: block; position: fixed; top: 0; left: 50%; z-index: 30; width: min(100%, 28rem); height: 3px;
+  translate: -50% 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 0.25s ease-out;
+}
+html[data-motion="on"] .activity-line.is-busy { opacity: 1; transition: opacity 0.15s ease-out 0.12s; }
+.activity-line span { display: block; width: 100%; height: 100%; background: var(--color-bar-accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .activity-line span { width: 38%; border-radius: 2px; animation: activity-run 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+
+  /* 누름: 버튼 · 누를 수 있는 카드 · 링크. :where 로 우선순위를 0 으로 둬서, 자기 transition · active 색을 가진 부품(Button 등)의 것이 이긴다 */
+  :where(html[data-motion="on"]) :where(button, [role="button"], a[href]) { transition: scale 0.12s ease-out, filter 0.12s ease-out; }
+  :where(html[data-motion="on"]) :where(button, [role="button"]):where(:active:not(:disabled)) { filter: brightness(0.94); }
+  html[data-motion="on"] :is(button, [role="button"]):not(:disabled):active { scale: 0.97; }
+  html[data-motion="on"] a[href]:active { scale: 0.98; }
+  /* 카드처럼 큰 면은 덜 줄인다 — 많이 줄면 화면이 출렁여 보인다 */
+  html[data-motion="on"] :is([role="button"], a[href], button).rounded-2xl:not(:disabled):active { scale: 0.985; }
+  /* 하단 메뉴는 그림이 한 번 더 눌린다 */
+  html[data-motion="on"] nav a[href] svg { transition: scale 0.14s ease-out; }
+  html[data-motion="on"] nav a[href]:active svg { scale: 0.86; }
+
+  /* 화면 전환: 새 화면의 내용(Content)이 앞으로 갈 때는 오른쪽에서, 뒤로 갈 때는 왼쪽에서 들어온다.
+     끝난 뒤에는 변형이 남지 않게 backwards 만 쓴다 — 변형이 남으면 그 안의 fixed 시트가 화면이 아니라 내용 칸을 기준으로 놓인다 */
+  html[data-motion="on"] .screen-enter { animation: enter-same 0.18s ease-out backwards; }
+  html[data-motion="on"][data-nav="forward"] .screen-enter { animation: enter-forward 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  html[data-motion="on"][data-nav="back"] .screen-enter { animation: enter-back 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+
+  /* 열림: 시트는 아래에서 올라오고, 토스트는 떠오르고, 탭을 바꾸면 내용이 살짝 올라오며 바뀐다 */
+  html[data-motion="on"] .sheet-backdrop { animation: enter-same 0.18s ease-out backwards; }
+  html[data-motion="on"] .sheet-panel { animation: sheet-up 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  html[data-motion="on"] .toast-in { animation: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  html[data-motion="on"] .tab-swap { animation: tab-swap 0.2s ease-out backwards; }
+
+  /* 고름: 참석 · 불참처럼 고른 쪽이 통 튀고 체크가 그려진다. 바뀐 숫자는 한 번 솟고, 묶음을 옮긴 사람의 줄은 잠깐 밝아진다 */
+  html[data-motion="on"] .rsvp-pop { animation: rsvp-pop 0.34s cubic-bezier(0.3, 1.4, 0.5, 1); }
+  html[data-motion="on"] .check-draw path { stroke-dasharray: 1; animation: check-draw 0.26s ease-out 0.08s backwards; }
+  html[data-motion="on"] .count-tick { animation: count-tick 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  html[data-motion="on"] .row-flash { animation: row-flash 1.4s ease-out; }
+}
+@keyframes rsvp-pop { 0% { scale: 0.95 } 55% { scale: 1.035 } }
+@keyframes check-draw { from { stroke-dashoffset: 1 } }
+@keyframes count-tick { from { opacity: 0; translate: 0 0.35em } }
+@keyframes row-flash { 0%, 30% { background-color: var(--color-brand-soft) } }
+@keyframes activity-run { from { translate: -110% 0 } to { translate: 290% 0 } }
+@keyframes enter-same { from { opacity: 0 } }
+@keyframes enter-forward { from { opacity: 0; translate: 22px 0 } }
+@keyframes enter-back { from { opacity: 0; translate: -22px 0 } }
+@keyframes sheet-up { from { translate: 0 28px; opacity: 0.6 } }
+@keyframes toast-in { from { opacity: 0; translate: 0 10px; scale: 0.96 } }
+@keyframes tab-swap { from { opacity: 0; translate: 0 6px } }
+
 html, body, #root {
   height: 100%;
 }

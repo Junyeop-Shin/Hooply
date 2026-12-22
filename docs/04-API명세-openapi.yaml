@@ -87,6 +87,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/kakao/callback:
     get:
       summary: 카카오 콜백 (가입/로그인)
@@ -123,6 +129,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /auth/kakao/link:
     post:
       summary: 기존 계정에 카카오 연결
@@ -149,6 +161,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: IDENTITY_ALREADY_LINKED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: RATE_LIMITED
           content:
             application/json:
               schema:
@@ -329,6 +347,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
           description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: RATE_LIMITED
           content:
             application/json:
               schema:
