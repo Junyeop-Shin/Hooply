@@ -10,7 +10,7 @@ import { errorMessage as errMsg } from '../api/client'
 import { eventsApi } from '../api/events'
 import { announceShare, shareText } from '../lib/kakao'
 import { POSITIONS, type AttendanceList, type AttendanceView, type EventView } from '../api/types'
-import { moveAttendance } from '../lib/attendance'
+import { byPressed, moveAttendance } from '../lib/attendance'
 import { invalidateAssignment, invalidateEvent } from '../lib/invalidate'
 import { confirm, toast } from '../store/feedback'
 import { CLOSE_RSVP_DONE } from '../lib/copy'
@@ -39,6 +39,8 @@ export function EventDetailPage() {
   const [msg, setMsg] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ ABSENT: true })
   const [showAtt, setShowAtt] = useState(false)
+  // 매니저의 참석자 정렬 — 이름순(서버가 준 순서) 또는 참석을 누른 순. 누른 시각은 서버가 매니저에게만 준다
+  const [order, setOrder] = useState<'name' | 'pressed'>('name')
   // 화면 반응 (docs/11 규칙 11) — 방금 내가 누른 응답(그쪽 버튼이 튄다)과, 방금 매니저가 참석을 바꾼 사람(그 줄이 잠깐 밝아진다)
   const [picked, setPicked] = useState<'ATTEND' | 'ABSENT' | null>(null)
   const [flash, setFlash] = useState<number | null>(null)
@@ -134,6 +136,10 @@ export function EventDetailPage() {
   const s = att.data?.summary
   const groups = { ATTEND: [] as AttendanceView[], WAITLIST: [] as AttendanceView[], PENDING: [] as AttendanceView[], ABSENT: [] as AttendanceView[] }
   att.data?.items.forEach((i) => groups[i.status].push(i))
+  // 누른 순은 가겠다고 누른 두 묶음(참석 · 대기)에만 — 미응답은 누른 적이 없고, 불참은 순서를 따질 일이 없다
+  const pressedOrder = isManager && order === 'pressed'
+  if (pressedOrder) { groups.ATTEND = byPressed(groups.ATTEND); groups.WAITLIST = byPressed(groups.WAITLIST) }
+  const canOrder = isManager && groups.ATTEND.length + groups.WAITLIST.length > 0
   const surveyBlock = isManager && e.survey_open && e.status !== 'CANCELED' && <SurveyProgressCard eventId={id} responded={e.survey_responded} total={e.survey_total} onMsg={setMsg} />
   const attend = s?.attend ?? e.attend_count
   // 종료 시각이 지나도 경기 기록 전이면 팀을 나눌 수 있다 — 종이로 나누고 다음 날 기록하는 경우 (서버도 허용, docs/09 2-5)
@@ -271,6 +277,17 @@ export function EventDetailPage() {
           <button onClick={toQuarters} className="min-h-11 w-full text-sm font-semibold text-ink-2 underline underline-offset-2">팀 배정 없이 경기 기록하기</button>
         )}
 
+        {canOrder && (
+          // 보이는 칩은 작게, 누르는 칸은 44px (팀원 관리의 정렬 칩과 같은 모양). 아래 묶음 제목과 붙어 보이게 간격을 당긴다
+          <div role="group" aria-label="참석자 정렬" className="-mb-3 flex justify-end">
+            {([['name', '이름순'], ['pressed', '누른 순']] as const).map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setOrder(k)} aria-pressed={order === k} className="flex min-h-11 items-center px-0.5">
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${order === k ? 'bg-inverse text-on-inverse' : 'bg-sunken text-muted'}`}>{l}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {att.isLoading ? <Spinner /> : (
           (['ATTEND', 'WAITLIST', 'PENDING', 'ABSENT'] as const).map((st) => groups[st].length > 0 && (
             <section key={st}>
@@ -290,10 +307,11 @@ export function EventDetailPage() {
               </div>
               {/* 묶음마다 카드 하나에 사람을 줄로 담는다 — 한 사람이 카드 하나(64px + 사이 8px)일 때는 16명이면 두 화면이 넘었다 (U-E) */}
               <ul className={`divide-y divide-line rounded-2xl border border-line bg-surface ${collapsed[st] ? 'hidden' : ''}`}>
-                {groups[st].map((a) => (
+                {groups[st].map((a, i) => (
                   <AttendeeRow
                     key={a.player.id}
                     a={a}
+                    pressedNo={pressedOrder && (st === 'ATTEND' || st === 'WAITLIST') ? i + 1 : undefined}
                     isMe={a.player.id === att.data?.my_player_id}
                     onEdit={() => setSheet(a)}
                     // 응답 마감 · 확정 뒤 게스트 참석 취소는 매니저만 (서버도 422 로 막는다) — 확정한 팀이 매니저 모르게 바뀌지 않게

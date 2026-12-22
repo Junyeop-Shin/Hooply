@@ -7,6 +7,7 @@ import { scoreTone } from '../lib/quarter-draft'
 import { announceShare, shareText } from '../lib/kakao'
 import type { AttendanceView, EventView } from '../api/types'
 import { eventShareUrl, resultShareText } from '../lib/event-share'
+import { fmtDeadline } from '../lib/format'
 import { Avatar, Badge, Button, Card, GradeDot, LoadError, Spinner } from './ui'
 
 /** 경기 결과 카드 — 합계 점수(3팀이면 팀별 승패 · 득실). 누르면 경기 기록 화면, 매니저는 결과를 카카오톡으로 보낸다 */
@@ -71,16 +72,24 @@ export function SurveyProgressCard({ eventId, responded, total, onMsg }: { event
  * 참석자 한 줄 — 묶음(참석 · 대기 · 미응답 · 불참) 카드 안의 줄 (U-E). 아바타를 한 단계 줄이고 위아래를 좁혀 줄 높이 52px,
  * 오른쪽 버튼의 누르는 칸은 그대로 44px. 팀원 탭 · 팀원 관리의 줄(components/player-row)은 사람마다 카드 그대로다
  */
-export function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade, flash, onFlashEnd }: {
+export function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade, flash, onFlashEnd, pressedNo }: {
   a: AttendanceView; isMe: boolean; onEdit: () => void; onRemove?: () => void; onSetStatus?: (s: 'ATTEND' | 'ABSENT') => void; showGrade: boolean
   /** 방금 참석이 바뀌어 이 묶음으로 옮겨 온 줄 — 잠깐 밝아져 어디로 갔는지 보인다 (docs/11 규칙 11) */
   flash?: boolean; onFlashEnd?: () => void
+  /** 매니저의 "누른 순" — 이 묶음에서 몇 번째로 눌렀는지. 주면 순번과 누른 시각을 같이 보여 준다 */
+  pressedNo?: number
 }) {
   const p = a.player
   const guest = p.kind === 'GUEST'
   return (
     // 안쪽 요소의 움직임이 끝난 것과 헷갈리지 않게, 이 줄 자신의 움직임이 끝났을 때만 알린다
     <li onAnimationEnd={(ev) => { if (ev.target === ev.currentTarget) onFlashEnd?.() }} className={`flex min-h-[52px] items-center gap-3 px-4 py-2${flash ? ' row-flash' : ''}`}>
+      {pressedNo !== undefined && (
+        <span className="-mr-1 w-5 shrink-0 text-center font-display text-lg font-bold leading-none text-muted">
+          <span aria-hidden>{pressedNo}</span>
+          <span className="sr-only">{pressedNo}번째로 누름</span>
+        </span>
+      )}
       <Avatar name={p.display_name} src={p.profile_image_url} size="sm" />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 truncate text-[15px] font-semibold leading-5 text-ink">
@@ -90,6 +99,7 @@ export function AttendeeRow({ a, isMe, onEdit, onRemove, onSetStatus, showGrade,
           {guest && p.skill_confidence !== null && Number(p.skill_confidence) === 0 && <Badge tone="warn">?</Badge>}
         </p>
         <p className="truncate text-xs text-muted">
+          {pressedNo !== undefined && a.responded_at && <><span className="text-ink-2">{fmtDeadline(a.responded_at)}</span> · </>}
           {p.primary_position ?? (p.playable_positions[0] ?? '포지션 미입력')}
           {guest && a.registered_by_name && <span> · {a.registered_by_name} 초대</span>}
           {a.team_lock_request_player_name && <span className="text-brand-ink"> · 같은 팀 희망</span>}

@@ -34,7 +34,8 @@ export function errorMessageWithDetails(e: unknown, fallback: string): string {
 async function parseError(res: Response): Promise<ApiError> {
   let body: ErrorResponse = { code: 'UNKNOWN', message: res.status >= 500 ? '문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.' : '처리하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.', details: [] }
   try {
-    body = (await res.json()) as ErrorResponse
+    const parsed = (await res.json()) as ErrorResponse | null
+    if (parsed && typeof parsed === 'object') body = parsed
   } catch {
     /* 본문이 JSON 이 아니면 기본 메시지 유지 */
   }
@@ -116,7 +117,13 @@ export async function api<T>(
 
   let res = await doFetch()
   // access 만료(401) 이면 refresh 후 한 번만 재시도
-  if (res.status === 401 && auth && (await tryRefresh())) res = await doFetch()
+  if (res.status === 401 && auth) {
+    // 비밀번호가 틀린 401(INVALID_CREDENTIALS)은 토큰 문제가 아니다 — 다시 보내면 서버가 틀린 횟수를 두 번 세어
+    // 세 번째 시도에 벌써 잠겼다 (비밀번호 변경 · 계정 삭제의 현재 비밀번호 확인)
+    const err = await parseError(res)
+    if (err.code === 'INVALID_CREDENTIALS' || !(await tryRefresh())) throw err
+    res = await doFetch()
+  }
 
   if (!res.ok) throw await parseError(res)
   if (res.status === 204) return undefined as T

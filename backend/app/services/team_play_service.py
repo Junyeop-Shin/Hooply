@@ -227,7 +227,7 @@ def _describe(play: Play, roles: list[Role], hints: list[str]) -> dict[str, Any]
     }
 
 
-def ai_roles(db: Session, body: TeamPlayIn, user: User) -> RoleSuggestion:
+def ai_roles(db: Session, body: TeamPlayIn, user: User, *, team_id: int | None = None) -> RoleSuggestion:
     """자리마다 왜 그 역할인지 AI 가 한 문장씩 쓴다. 역할은 보낸 값(매니저가 고친 역할) 또는 규칙 추출 그대로다.
     재생할 수 없는 전술이면 422 (먼저 고치게). AI 를 못 쓰면 규칙이 뽑은 이유, 매니저가 바꾼 자리는 역할 설명 한 줄."""
     if not body.steps:
@@ -256,7 +256,7 @@ def ai_roles(db: Session, body: TeamPlayIn, user: User) -> RoleSuggestion:
         usable=lambda o: len(o.get("slots", [])) == 5,
         max_chars=60, post=ordered,
     )
-    out = llm_guard.run(db, call, user_id=user.id)
+    out = llm_guard.run(db, call, user_id=user.id, team_id=team_id)  # 팀의 하루 AI 상한에 같이 센다
     return RoleSuggestion(
         roles=roles, reasons=[s["reason"] for s in out.output["slots"]],
         source="RULE" if out.fallback else "AI", fallback=out.fallback, cached=out.cached, fail_reason=out.fail_reason,

@@ -33,13 +33,20 @@ export function useGoBack() {
  * 흐름이 끝나 상위 화면으로 돌아갈 때(확정 · 저장 · 지우기 뒤) — 거쳐 온 화면 depth 개를 히스토리에서 되감는다.
  * 그 화면으로 새로 이동(push · replace)하면 거쳐 온 화면이 히스토리에 남아, 뒤로가 조건 설정 · 수정 화면으로 되돌아가거나
  * 같은 화면이 두 번 나온다. 되감을 히스토리가 없으면(새로고침 · 딥링크) 경로로 바꿔치기한다.
+ * 히스토리가 모자라면(공유 링크로 일정에 바로 들어와 수정 → 삭제) 있는 데까지 되감은 뒤 그 자리를 바꿔치기한다 —
+ * 지금 자리만 바꾸면 뒤로 갔을 때 방금 지운 일정 화면이 나왔다.
  */
 export function useFinish() {
   const nav = useNavigate()
   return (fallback: string, depth: number) => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
     if (idx >= depth) nav(-depth)
-    else nav(fallback, { replace: true })
+    else if (idx > 0) {
+      // 되감기는 곧바로 끝나지 않는다 — 끝난 것(popstate)을 보고 그 자리를 바꾼다. 라우터가 되감긴 자리를 먼저 그리기 때문에
+      // 그 화면의 불러오는 모습이 0.1초쯤 스친 뒤 상위 화면이 나온다 (히스토리에서 항목을 지울 방법이 없어 한 번은 거쳐야 한다)
+      window.addEventListener('popstate', () => nav(fallback, { replace: true }), { once: true })
+      nav(-idx)
+    } else nav(fallback, { replace: true })
   }
 }
 

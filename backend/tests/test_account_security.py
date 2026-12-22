@@ -5,12 +5,18 @@ from jose import jwt
 
 from app.core import ratelimit
 from app.core.config import get_settings
+from tests.test_security_review import _limits_on
 
 API = "/api/v1"
 
 
 def _login(client, email, password="password123"):
     return client.post(f"{API}/auth/login", json={"email": email, "password": password})
+
+
+def _delete_me(client, headers, password=None):
+    """계정 삭제 요청. 비밀번호를 주면 본문에 실어 보낸다 (DELETE 는 client.delete 로 본문을 못 싣는다)."""
+    return client.request("DELETE", f"{API}/me", json=None if password is None else {"password": password}, headers=headers)
 
 
 # 검증: 이메일은 대소문자를 구분하지 않는다 — 다른 표기로 두 계정이 생기지 않고, 어느 표기로도 로그인된다
@@ -97,7 +103,7 @@ def test_delete_account(client, signup):
     assert client.post(f"{API}/teams/join", json={"team_code": code}, headers=member).status_code == 200
     pair = _login(client, "gone@example.com").json()
 
-    assert client.delete(f"{API}/me", headers=member).status_code == 204
+    assert _delete_me(client, member, "password123").status_code == 204
     assert client.get(f"{API}/me", headers=member).status_code == 401
     assert client.post(f"{API}/auth/refresh", json={"refresh_token": pair["refresh_token"]}).status_code == 401
     assert _login(client, "gone@example.com").status_code == 401
@@ -110,8 +116,34 @@ def test_delete_account(client, signup):
     # 다른 팀원이 있는 팀의 유일한 매니저는 삭제 전에 권한을 넘겨야 한다
     stay = signup("stay@example.com", name="남는사람")
     assert client.post(f"{API}/teams/join", json={"team_code": code}, headers=stay).status_code == 200
-    r = client.delete(f"{API}/me", headers=owner)
+    r = _delete_me(client, owner, "password123")
     assert r.status_code == 422 and r.json()["code"] == "CANNOT_DEMOTE_LAST_MANAGER"
+
+
+# 검증: 비밀번호가 있는 계정은 현재 비밀번호를 다시 넣어야 지울 수 있다 — 잠금이 풀린 휴대폰을 잡은 사람이 지우지 못하게.
+# 안 넣거나 틀리면 계정은 그대로다
+def test_delete_account_asks_for_the_current_password(client, signup):
+    h = signup("keep@example.com")
+    r = _delete_me(client, h)
+    assert r.status_code == 401 and r.json()["code"] == "INVALID_CREDENTIALS"
+    r = _delete_me(client, h, "wrong-pass-1")
+    assert r.status_code == 401 and r.json()["code"] == "INVALID_CREDENTIALS"
+    assert client.get(f"{API}/me", headers=h).json()["email"] == "keep@example.com"
+    assert _delete_me(client, h, "password123").status_code == 204
+    assert client.get(f"{API}/me", headers=h).status_code == 401
+
+
+# 검증: 삭제 화면으로 비밀번호를 알아내지 못하게, 틀린 횟수는 비밀번호 변경과 같은 통에 센다 — 상한에 닿으면 맞는 비밀번호도 잠시 받지 않는다
+def test_delete_account_wrong_guesses_share_the_password_change_limit(client, signup):
+    h = signup("guess-del@example.com")
+    wrong_change = {"current_password": "wrong-pass-1", "new_password": "newpassword1"}
+    with _limits_on():
+        assert client.post(f"{API}/me/password", json=wrong_change, headers=h).status_code == 401
+        for _ in range(ratelimit.PASSWORD_CHANGE_FAIL.limit - 1):
+            assert _delete_me(client, h, "wrong-pass-1").status_code == 401
+        r = _delete_me(client, h, "password123")
+        assert r.status_code == 429 and r.json()["code"] == "RATE_LIMITED"
+    assert client.get(f"{API}/me", headers=h).status_code == 200
 
 
 # 검증: 팀 나가기 — 일반 팀원은 나갈 수 있고, 유일한 매니저는 다른 팀원이 있으면 못 나간다

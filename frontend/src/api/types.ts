@@ -244,6 +244,7 @@ export interface AttendanceView {
   player: PlayerCard
   status: AttendanceStatus
   note: string | null
+  /** 누른 시각 — 서버가 매니저에게만 준다 (팀원에게는, 그리고 미응답이면 null). 매니저의 "누른 순" 정렬에 쓴다 */
   responded_at: string | null
   registered_by: number | null
   registered_by_name: string | null

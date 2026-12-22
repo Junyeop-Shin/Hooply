@@ -118,7 +118,7 @@ def explain_candidate(db: Session, cand: AssignmentCandidate, user: User) -> AiE
         # 팀마다 활약 2명 · 부족한 역할 1개까지 (3팀이면 6 · 3), 조합은 팀 수만큼
         post=lambda o: {**o, "key_players": o["key_players"][:2 * len(roster)], "chemistry": o["chemistry"][:max(3, len(roster))], "gaps": o["gaps"][:len(roster)]},
     )
-    out = llm_guard.run(db, call, user_id=user.id)
+    out = llm_guard.run(db, call, user_id=user.id, team_id=event.team_id)
     o = out.output
     return AiExplanation(
         summary=o.get("summary", ""), key_players=o.get("key_players", []), chemistry=o.get("chemistry", []),
@@ -169,7 +169,7 @@ def member_message(db: Session, event: Event, me: Player, user: User) -> AiMessa
         usable=lambda o: any(m.get("role") for m in o.get("messages", [])),
         max_chars=90, post=to_ids,
     )
-    out = llm_guard.run(db, call, user_id=user.id)
+    out = llm_guard.run(db, call, user_id=user.id, team_id=event.team_id)
     mine_msg = out.output.get("by_player", {}).get(str(me.id))
     if not mine_msg:
         return AiMessage(fallback=True, text=fallback_text, cached=out.cached, fail_reason=out.fail_reason or "missing_player")
@@ -266,7 +266,7 @@ def explain_tactics(db: Session, event: Event, me: Player, user: User, *, squad_
         usable=lambda o: any(it.get("reason") for it in o.get("items", [])),
         max_chars=90, post=in_order,
     )
-    out = llm_guard.run(db, call, user_id=user.id)
+    out = llm_guard.run(db, call, user_id=user.id, team_id=event.team_id)
     o = out.output
     return AiTactics(
         squad_no=squad_no, one_liner=o.get("one_liner", ""), fallback=out.fallback, cached=out.cached, fail_reason=out.fail_reason,

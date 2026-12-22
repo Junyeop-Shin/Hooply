@@ -1,4 +1,16 @@
-import type { AttendanceList, AttendanceStatus } from '../api/types'
+import type { AttendanceList, AttendanceStatus, AttendanceView } from '../api/types'
+
+/**
+ * 누른 순 — 참석을 먼저 누른 사람부터 (매니저만 본다: 누른 시각은 서버가 매니저에게만 준다).
+ * 누른 시각이 없는 줄은 받은 순서대로 맨 뒤에 둔다. 받은 배열은 건드리지 않는다.
+ */
+export function byPressed(rows: AttendanceView[]): AttendanceView[] {
+  const at = (r: AttendanceView) => (r.responded_at ? Date.parse(r.responded_at) : Infinity)
+  return [...rows].sort((a, b) => {
+    const x = at(a), y = at(b)
+    return x === y ? 0 : x < y ? -1 : 1  // 둘 다 없으면(Infinity) 받은 순서 그대로
+  })
+}
 
 const COUNT_KEY = { ATTEND: 'attend', ABSENT: 'absent', PENDING: 'pending', WAITLIST: 'waitlist' } as const satisfies Record<AttendanceStatus, string>
 

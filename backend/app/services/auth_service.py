@@ -297,8 +297,11 @@ def logout_all(db: Session, user: User) -> TokenPair:
     return issue_tokens(user)
 
 
-def delete_account(db: Session, user: User) -> None:
+def delete_account(db: Session, user: User, password: str | None = None) -> None:
     """계정 삭제 (soft delete + 개인정보 비식별화).
+
+    이메일 비밀번호가 있는 계정은 `password`(현재 비밀번호)가 맞아야 한다 — 되돌릴 수 없는 일이라, 로그인된 기기를 잠깐
+    잡은 사람이 지우지 못하게. 카카오로만 로그인하는 계정은 확인할 비밀번호가 없어 그대로 지운다.
 
     행은 남긴다 — 경기 기록·배정·투표가 players 를 참조하기 때문. 대신 이메일·비밀번호·이름·사진·키·로그인 수단을
     지우고 이름을 '탈퇴한 회원' 으로 바꾼다. 이름 · 키는 이 사람의 모든 players 행(이미 나갔거나 제외된 팀 포함)과
@@ -311,6 +314,11 @@ def delete_account(db: Session, user: User) -> None:
     """
     from app.services import team_service
 
+    if user.password_hash is not None:
+        if password is None:
+            raise errors.InvalidCredentials("계정을 삭제하려면 현재 비밀번호를 입력해 주세요.")
+        if not verify_password(password, user.password_hash):
+            raise errors.InvalidCredentials("현재 비밀번호가 맞지 않아요.")
     players = db.scalars(select(Player).where(Player.user_id == user.id, Player.status == PlayerStatus.ACTIVE)).all()
     for p in players:
         if p.role != TeamRole.MANAGER:

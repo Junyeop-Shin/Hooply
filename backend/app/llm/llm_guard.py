@@ -342,8 +342,15 @@ def _invoke(runner: Any, messages: Any, deadline_box: list[float], timeout: floa
     return runner.invoke(messages)
 
 
-def run(db: Session, call: ChainCall, *, user_id: int | None) -> GuardOutcome:
+DAY_SECONDS = 24 * 3600
+
+
+def run(db: Session, call: ChainCall, *, user_id: int | None, team_id: int | None = None) -> GuardOutcome:
     """체인 하나를 캐시 → single-flight → 모델 호출 → 가드레일 → 저장 순으로 돌린다.
+
+    실제로 모델을 부르기 전에 두 가지를 센다 (저장해 둔 답은 세지 않는다): 사용자마다 분당 횟수(넘으면 429)와, `team_id` 를
+    주면 팀마다 하루 횟수(`llm_daily_per_team`). 하루 상한을 넘으면 오류 대신 규칙 문장을 돌려주고(`fail_reason="daily_limit"`)
+    저장하지 않는다 — 다음 날 같은 내용을 열면 AI 가 다시 쓴다.
 
     **계약: 부를 때 세션에 미완료 변경(new · dirty · deleted)이 없어야 한다.** 모델을 기다리는 동안 DB 연결을 붙잡지 않으려고
     중간에 `db.commit()` 을 하는데, 호출자가 저장할지 말지 정하지 않은 변경이 세션에 남아 있으면 그게 의도와 상관없이
@@ -373,6 +380,10 @@ def run(db: Session, call: ChainCall, *, user_id: int | None) -> GuardOutcome:
             db.commit()
             return hit
         ratelimit.check(f"llm:user:{user_id}", get_settings().llm_rate_per_minute, 60)  # 넘으면 429 RATE_LIMITED
+        if team_id is not None and not ratelimit.allow(f"llm:team:{team_id}:day", get_settings().llm_daily_per_team, DAY_SECONDS):
+            db.commit()
+            log.info("llm chain=%s team=%s daily limit reached", call.chain, team_id)
+            return GuardOutcome(output=call.fallback, fallback=True, fail_reason="daily_limit")
         db.commit()
         maybe_cleanup(db)
         return _call_model(db, call, key, runner, timeout)

@@ -383,6 +383,9 @@ def set_attendance(
     return row
 
 
+_GOING = {AttendanceStatus.ATTEND, AttendanceStatus.WAITLIST}  # 가겠다고 누른 쪽 — 이 둘 사이를 오가는 것은 누른 시각을 바꾸지 않는다
+
+
 def _apply_status(db: Session, event: Event, row: EventAttendance, status: AttendanceStatus, *, over_capacity: bool) -> None:
     """응답 상태를 바꾼다 — 정원이 찼으면 참석 대신 대기, 참석에서 빠지면 확정 팀에서 빼고 대기 1번을 올린다. flush 까지."""
     was = row.status
@@ -391,8 +394,11 @@ def _apply_status(db: Session, event: Event, row: EventAttendance, status: Atten
             return  # 이미 대기 중 — 다시 눌러도 순번을 잃지 않는다
         if was != AttendanceStatus.ATTEND and _is_full(db, event):
             status = AttendanceStatus.WAITLIST
+    # 누른 시각은 가겠다 · 안 가겠다가 실제로 바뀔 때만 새로 찍는다 (S-11 "누른 순"). 같은 응답을 다시 보내거나 메모만
+    # 고쳐도 순서를 잃지 않고, 대기에서 참석으로 올라와도 처음 누른 시각이 남는다
+    if row.responded_at is None or (status != was and not {status, was} <= _GOING):
+        row.responded_at = datetime.now(UTC)
     row.status = status
-    row.responded_at = datetime.now(UTC)
     db.add(row)
     db.flush()
     if was == AttendanceStatus.ATTEND and status != AttendanceStatus.ATTEND:
@@ -512,7 +518,8 @@ def attendance_view(
         player=to_card(player, include_grade=viewer_is_manager),
         status=row.status if row else AttendanceStatus.PENDING,
         note=row.note if row else None,
-        responded_at=row.responded_at if row else None,
+        # 누른 시각은 매니저에게만 — 팀원 화면은 쓰지 않으므로 응답에서 뺀다
+        responded_at=row.responded_at if row and viewer_is_manager else None,
         registered_by=row.registered_by if row else None,
         registered_by_name=reg_name,
         team_lock_request_player_id=row.team_lock_request_player_id if row else None,
@@ -547,6 +554,8 @@ def attendance_list(db: Session, event: Event, me: Player, viewer: User, status_
     # 이름 두 종류(대리 등록자·묶기 대상)를 미리 한 번에 읽는다. 사람마다 조회하면 참석자 수만큼 쿼리가 늘어난다
     names = _collect_names(db, [row for row, _ in entries if row is not None])
     views = [attendance_view(db, row, p, viewer, viewer_is_manager, names) for row, p in entries]
+    # 대기 순서는 행의 누른 시각으로 정한다 — 팀원에게 가는 응답에는 그 시각이 없다
+    pressed = {p.id: row.responded_at for row, p in entries if row is not None}
 
     attend = [(row, p) for row, p in entries if row and row.status == AttendanceStatus.ATTEND]
     # 포지션 분포는 사람당 하나 — 가장 선호하는 포지션(preference_rank 1)만 센다 (중복 집계 방지)
@@ -578,7 +587,7 @@ def attendance_list(db: Session, event: Event, me: Player, viewer: User, status_
     order = {AttendanceStatus.ATTEND: 0, AttendanceStatus.WAITLIST: 1, AttendanceStatus.PENDING: 2, AttendanceStatus.ABSENT: 3}
     # 대기는 순번(먼저 누른 순)대로, 나머지는 회원 먼저 이름순
     views.sort(key=lambda v: (
-        order[v.status], (v.responded_at, v.player.id) if v.status == AttendanceStatus.WAITLIST else (),
+        order[v.status], (pressed[v.player.id], v.player.id) if v.status == AttendanceStatus.WAITLIST else (),
         v.player.kind == "GUEST", v.player.display_name,
     ))
     return AttendanceList(items=views, summary=summary, my_player_id=me.id or None)

@@ -34,6 +34,7 @@ from app.core import ratelimit
 from app.models import Player, Team
 from app.models.enums import PlayerKind, PlayerStatus
 from app.schemas.auth import (
+    AccountDeleteRequest,
     AvatarIn,
     ChangePasswordRequest,
     ForgotPasswordRequest,
@@ -366,15 +367,29 @@ def change_password(request: Request, db: DB, user: CurrentUser, body: ChangePas
     return pair
 
 
-@router.delete("/me", status_code=204, responses=errors(_422="CANNOT_DEMOTE_LAST_MANAGER"), summary="계정 삭제")
-def delete_me(db: DB, user: CurrentUser):
+@router.delete(
+    "/me", status_code=204,
+    responses=errors(_401="INVALID_CREDENTIALS", _422="CANNOT_DEMOTE_LAST_MANAGER", _429="RATE_LIMITED"), summary="계정 삭제",
+)
+def delete_me(request: Request, db: DB, user: CurrentUser, body: AccountDeleteRequest | None = None):
     """계정을 삭제한다. 행은 남기되 이메일·비밀번호·이름·사진·로그인 수단을 지우고, 소속 팀에서 나간다.
 
+    - **요청:** 이메일 비밀번호가 있는 계정은 본문 `{"password": "현재 비밀번호"}` 를 꼭 보낸다 — 되돌릴 수 없는 일이라
+      로그인된 기기를 잠깐 잡은 사람이 지우지 못하게 다시 확인한다. 카카오로만 로그인하는 계정은 본문 없이 보낸다.
     - **처리:** 경기 기록은 '탈퇴한 회원' 이름으로 남는다. 같은 이메일로 다시 가입할 수 있다.
-    - **오류:** `422 CANNOT_DEMOTE_LAST_MANAGER` — 다른 팀원이 있는 팀의 유일한 매니저.
+    - **오류:** `401 INVALID_CREDENTIALS` — 현재 비밀번호를 안 넣었거나 틀림 (계정은 그대로).
+      `429 RATE_LIMITED` — 같은 IP 에서 이 계정의 현재 비밀번호를 10분에 5회 틀림 (비밀번호 변경과 같은 통에 센다).
+      `422 CANNOT_DEMOTE_LAST_MANAGER` — 다른 팀원이 있는 팀의 유일한 매니저.
     - **상태:** `구현됨`.
     """
-    auth_service.delete_account(db, user)
+    who = f"user:{user.id}"
+    ratelimit.PASSWORD_CHANGE_FAIL.guard(request, who)
+    try:
+        auth_service.delete_account(db, user, body.password.get_secret_value() if body and body.password else None)
+    except E.InvalidCredentials:
+        ratelimit.PASSWORD_CHANGE_FAIL.failed(request, who)
+        raise
+    ratelimit.PASSWORD_CHANGE_FAIL.succeeded(request, who)
     return Response(status_code=204)
 
 

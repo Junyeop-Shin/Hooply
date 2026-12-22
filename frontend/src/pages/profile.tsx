@@ -267,11 +267,28 @@ export function AccountSection({ user, onLoggedOut }: { user: UserDetail; onLogg
     onSuccess: (pair) => { setTokens(pair); setMsg({ kind: 'info', text: '다른 기기의 로그인을 모두 끊었어요.' }) },
     onError: (e) => setMsg({ kind: 'error', text: errorMessage(e, '다른 기기의 로그인을 끊지 못했어요.') }),
   })
+  // 계정 삭제 — 되돌릴 수 없어서 안내를 읽은 뒤 본인인지 한 번 더 확인한다. 비밀번호가 있으면 현재 비밀번호를(서버가 확인),
+  // 카카오로만 쓰는 계정은 비밀번호가 없어 "삭제" 를 직접 입력받는다 (잠금이 풀린 휴대폰을 잡은 사람 · 잘못 누름 방지)
+  const [deleting, setDeleting] = useState(false)
+  const [proof, setProof] = useState('')
+  const [proofError, setProofError] = useState<string | null>(null)
+  const closeDelete = () => { setDeleting(false); setProof(''); setProofError(null) }
   const remove = useMutation({
-    mutationFn: authApi.deleteMe,
+    mutationFn: () => authApi.deleteMe(hasPassword ? proof : undefined),
     onSuccess: () => { toast('계정을 삭제했어요. 그동안 고마웠어요.'); onLoggedOut() },
-    onError: (e) => setMsg({ kind: 'error', text: errorMessage(e, '계정을 삭제하지 못했어요.') }),
+    onError: (e) => {
+      // 비밀번호가 틀린 것은 그 칸에, 그 밖의 까닭(유일한 매니저 등)은 위 알림에 보여 준다
+      if (e instanceof ApiError && e.code === 'INVALID_CREDENTIALS') setProofError(e.message)
+      else { closeDelete(); setMsg({ kind: 'error', text: errorMessage(e, '계정을 삭제하지 못했어요.') }) }
+    },
   })
+  const submitDelete = () => {
+    // 버튼을 꺼 두지 않고, 눌렀을 때 빠진 칸을 표시한다 (docs/11 규칙 10)
+    if (hasPassword && proof.length === 0) return setProofError('비밀번호를 입력해 주세요.')
+    if (!hasPassword && proof.trim() !== '삭제') return setProofError('"삭제"라고 정확히 입력해 주세요.')
+    setProofError(null)
+    remove.mutate()
+  }
   return (
     <section className="space-y-2">
       <SectionTitle>계정</SectionTitle>
@@ -310,17 +327,40 @@ export function AccountSection({ user, onLoggedOut }: { user: UserDetail; onLogg
         >끊기</Button>
       </Card>
       <Button variant="ghost" full className="border border-line" onClick={onLoggedOut}>로그아웃</Button>
-      <button
-        className="min-h-11 w-full text-center text-xs text-faint underline underline-offset-2"
-        disabled={remove.isPending}
-        onClick={async () => {
-          // 두 번 묻는다 — 되돌릴 수 없다
-          if (!(await confirm({ title: '계정을 삭제할까요?', body: '이메일 · 이름 · 사진이 삭제되고 팀에서 나가요. 경기 기록은 "탈퇴한 회원"으로 남아요.', confirmLabel: '다음', danger: true }))) return
-          if (await confirm({ title: '정말 삭제할까요?', body: '되돌릴 수 없어요.', confirmLabel: '계정 삭제', danger: true })) remove.mutate()
-        }}
-      >
-        계정 삭제
-      </button>
+      {deleting ? (
+        <Card>
+          <form className="space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); submitDelete() }}>
+            <p className="text-sm font-semibold text-danger-ink">계정을 삭제하면 되돌릴 수 없어요.</p>
+            {hasPassword ? (
+              <Field
+                label="비밀번호 다시 입력" type="password" autoComplete="current-password" autoFocus
+                value={proof} onChange={(e) => { setProof(e.target.value); setProofError(null) }}
+                hint="본인 확인을 위해 지금 쓰는 비밀번호를 입력해 주세요." error={proofError ?? undefined}
+              />
+            ) : (
+              <Field
+                label="확인 문구" autoComplete="off" autoFocus
+                value={proof} onChange={(e) => { setProof(e.target.value); setProofError(null) }}
+                hint={'계정을 삭제하려면 "삭제"라고 입력해 주세요.'} error={proofError ?? undefined}
+              />
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant="secondary" onClick={closeDelete} disabled={remove.isPending}>지우지 않기</Button>
+              <Button type="submit" variant="danger" loading={remove.isPending}>영구 삭제</Button>
+            </div>
+          </form>
+        </Card>
+      ) : (
+        <button
+          className="min-h-11 w-full text-center text-xs text-faint underline underline-offset-2"
+          onClick={async () => {
+            // 먼저 무엇이 지워지는지 알리고, 이어서 본인 확인 칸을 연다
+            if (await confirm({ title: '계정을 삭제할까요?', body: '이메일 · 이름 · 사진이 삭제되고 팀에서 나가요. 경기 기록은 "탈퇴한 회원"으로 남아요.', confirmLabel: '다음', danger: true })) setDeleting(true)
+          }}
+        >
+          계정 삭제
+        </button>
+      )}
     </section>
   )
 }

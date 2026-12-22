@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AttendanceList, AttendanceStatus, AttendanceView, PlayerCard } from '../api/types'
-import { moveAttendance } from './attendance'
+import { byPressed, moveAttendance } from './attendance'
 
-const row = (id: number, status: AttendanceStatus): AttendanceView => ({
+const row = (id: number, status: AttendanceStatus, responded_at: string | null = null): AttendanceView => ({
   player: { id, kind: 'MEMBER', display_name: `선수${id}` } as PlayerCard,
-  status, note: null, responded_at: null, registered_by: null, registered_by_name: null,
+  status, note: null, responded_at, registered_by: null, registered_by_name: null,
   team_lock_request_player_id: null, team_lock_request_player_name: null, can_edit: false,
 })
 const list = (): AttendanceList => ({
@@ -38,5 +38,25 @@ describe('moveAttendance — 매니저가 바꾼 참석 상태를 서버 답 전
     const before = list()
     expect(moveAttendance(before, 99, 'ABSENT')).toBe(before)
     expect(moveAttendance(before, 1, 'ATTEND')).toBe(before)
+  })
+})
+
+describe('byPressed — 참석을 먼저 누른 사람부터 (매니저의 "누른 순")', () => {
+  const ids = (rows: AttendanceView[]) => rows.map((r) => r.player.id)
+
+  it('받은 순서와 상관없이 누른 시각이 이른 사람이 앞에 온다', () => {
+    const rows = [row(1, 'ATTEND', '2026-12-22T10:05:00Z'), row(2, 'ATTEND', '2026-12-22T10:01:00.250000Z'), row(3, 'ATTEND', '2026-12-22T10:01:00Z')]
+    expect(ids(byPressed(rows))).toEqual([3, 2, 1])
+  })
+
+  it('누른 시각이 없는 사람은 받은 순서대로 맨 뒤에 둔다', () => {
+    const rows = [row(4, 'ATTEND'), row(1, 'ATTEND', '2026-12-22T10:05:00Z'), row(5, 'ATTEND'), row(2, 'ATTEND', '2026-12-22T10:01:00Z')]
+    expect(ids(byPressed(rows))).toEqual([2, 1, 4, 5])
+  })
+
+  it('받은 배열은 건드리지 않는다', () => {
+    const rows = [row(1, 'ATTEND', '2026-12-22T10:05:00Z'), row(2, 'ATTEND', '2026-12-22T10:01:00Z')]
+    byPressed(rows)
+    expect(ids(rows)).toEqual([1, 2])
   })
 })

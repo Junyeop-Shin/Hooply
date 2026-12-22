@@ -16,6 +16,7 @@ vi.mock('../api/auth', async (orig) => ({
 }))
 
 import { authApi } from '../api/auth'
+import { ApiError } from '../api/client'
 import { ConfirmHost } from '../components/confirm-sheet'
 import { useAuthStore } from '../store/auth'
 import { AccountCard, AccountSection } from './profile'
@@ -27,14 +28,14 @@ const user = (providers: ('LOCAL' | 'KAKAO')[]): UserDetail => ({
 })
 const NEW_PAIR = { access_token: 'new-access', refresh_token: 'new-refresh', token_type: 'bearer' }
 
-function renderAccount(u: UserDetail) {
+function renderAccount(u: UserDetail, onLoggedOut: () => void = () => {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const invalidate = vi.spyOn(qc, 'invalidateQueries')
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <AccountCard user={u} />
-        <AccountSection user={u} onLoggedOut={() => {}} />
+        <AccountSection user={u} onLoggedOut={onLoggedOut} />
         <ConfirmHost />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -91,5 +92,71 @@ describe('다른 기기 로그아웃', () => {
     await userEvent.click(await screen.findByRole('button', { name: '취소' }))
     expect(authApi.logoutAll).not.toHaveBeenCalled()
     expect(useAuthStore.getState().accessToken).toBe('old-access')
+  })
+})
+
+describe('계정 삭제 — 되돌릴 수 없어서 본인인지 한 번 더 확인한다', () => {
+  /** "계정 삭제" → 안내를 읽고 "다음" 까지 */
+  const openDelete = async () => {
+    await userEvent.click(screen.getByRole('button', { name: '계정 삭제' }))
+    await userEvent.click(await screen.findByRole('button', { name: '다음' }))
+  }
+
+  it('비밀번호가 있는 계정은 현재 비밀번호를 넣어야 지워진다 — 비워 두고 누르면 그 칸을 표시한다', async () => {
+    vi.mocked(authApi.deleteMe).mockResolvedValue(undefined)
+    renderAccount(user(['LOCAL']))
+    await openDelete()
+    const field = await screen.findByLabelText('비밀번호 다시 입력')
+    expect(authApi.deleteMe).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: '영구 삭제' }))
+    expect(authApi.deleteMe).not.toHaveBeenCalled()
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('비밀번호를 입력해 주세요.')).toBeInTheDocument()
+
+    await userEvent.type(field, 'password123')
+    await userEvent.click(screen.getByRole('button', { name: '영구 삭제' }))
+    await waitFor(() => expect(authApi.deleteMe).toHaveBeenCalledWith('password123'))
+  })
+
+  it('비밀번호가 틀렸다고 서버가 답하면 그 칸에 까닭을 보여 주고 계정은 그대로다', async () => {
+    vi.mocked(authApi.deleteMe).mockRejectedValue(new ApiError(401, { code: 'INVALID_CREDENTIALS', message: '현재 비밀번호가 맞지 않아요.', details: [] }))
+    const onLoggedOut = vi.fn()
+    renderAccount(user(['LOCAL']), onLoggedOut)
+    await openDelete()
+    const field = await screen.findByLabelText('비밀번호 다시 입력')
+    await userEvent.type(field, 'wrong-pass-1')
+    await userEvent.click(screen.getByRole('button', { name: '영구 삭제' }))
+    expect(await screen.findByText('현재 비밀번호가 맞지 않아요.')).toBeInTheDocument()
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(onLoggedOut).not.toHaveBeenCalled()
+  })
+
+  it('카카오로만 쓰는 계정은 "삭제"라고 직접 입력해야 지워진다', async () => {
+    vi.mocked(authApi.deleteMe).mockResolvedValue(undefined)
+    const onLoggedOut = vi.fn()
+    renderAccount(user(['KAKAO']), onLoggedOut)
+    await openDelete()
+    const field = await screen.findByLabelText('확인 문구')
+
+    await userEvent.type(field, '지워')
+    await userEvent.click(screen.getByRole('button', { name: '영구 삭제' }))
+    expect(authApi.deleteMe).not.toHaveBeenCalled()
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+
+    await userEvent.clear(field)
+    await userEvent.type(field, '삭제')
+    await userEvent.click(screen.getByRole('button', { name: '영구 삭제' }))
+    await waitFor(() => expect(authApi.deleteMe).toHaveBeenCalledWith(undefined))
+    await waitFor(() => expect(onLoggedOut).toHaveBeenCalled())
+  })
+
+  it('지우지 않기를 누르면 확인 칸이 닫히고 아무것도 지우지 않는다', async () => {
+    renderAccount(user(['LOCAL']))
+    await openDelete()
+    await userEvent.type(await screen.findByLabelText('비밀번호 다시 입력'), 'password123')
+    await userEvent.click(screen.getByRole('button', { name: '지우지 않기' }))
+    expect(screen.queryByLabelText('비밀번호 다시 입력')).toBeNull()
+    expect(authApi.deleteMe).not.toHaveBeenCalled()
   })
 })

@@ -110,6 +110,15 @@ class ChangePasswordRequest(BaseModel):
     new_password: SecretStr = Field(min_length=8, max_length=72, description="새 비밀번호. 제약은 SignupRequest.password와 동일")
 
 
+class AccountDeleteRequest(BaseModel):
+    """계정 삭제 — `DELETE /me` 의 본문. 이메일 비밀번호가 있는 계정은 현재 비밀번호를 다시 확인한다.
+
+    카카오로만 로그인하는 계정은 비밀번호가 없어 본문 없이 보낸다 (화면이 "삭제" 를 직접 입력받아 실수를 막는다).
+    """
+
+    password: SecretStr | None = Field(default=None, description="현재 비밀번호. 이메일 비밀번호가 있는 계정은 꼭 넣는다")
+
+
 class RefreshRequest(BaseModel):
     """`POST /auth/refresh` 요청. 만료·위조·type 불일치면 401 TOKEN_EXPIRED."""
 

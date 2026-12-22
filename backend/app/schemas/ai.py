@@ -14,7 +14,7 @@ class AiExplanation(BaseModel):
     fallback: bool
     text: str | None = Field(default=None, description="폴백일 때 보여 줄 규칙 설명")
     cached: bool = False
-    fail_reason: str | None = Field(default=None, description="폴백 사유 코드 (timeout · leak · schema · error:… · disabled)")
+    fail_reason: str | None = Field(default=None, description="폴백 사유 코드 (timeout · leak · schema · error:… · disabled · daily_limit — 팀의 하루 AI 상한을 넘김)")
 
 
 class AiMessage(BaseModel):

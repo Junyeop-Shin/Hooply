@@ -25,7 +25,8 @@ export const authApi = {
   /** 비밀번호 변경. 서버가 다른 기기 로그인을 끊고 이 기기용 새 토큰(TokenPair)을 준다 — 바뀌는 동안은 204(본문 없음)도 받는다 */
   changePassword: (current_password: string, new_password: string) =>
     api<TokenPair | undefined>('/me/password', { method: 'POST', body: { current_password, new_password } }),
-  deleteMe: () => api<void>('/me', { method: 'DELETE' }),
+  /** 계정 삭제. 이메일 비밀번호가 있는 계정은 현재 비밀번호를 같이 보낸다 (카카오로만 쓰는 계정은 없이) */
+  deleteMe: (password?: string) => api<void>('/me', { method: 'DELETE', body: password === undefined ? undefined : { password } }),
   me: () => api<UserDetail>('/me'),
   setAvatar: (data_url: string) => api<UserDetail>('/me/avatar', { method: 'POST', body: { data_url } }),
   deleteAvatar: () => api<UserDetail>('/me/avatar', { method: 'DELETE' }),

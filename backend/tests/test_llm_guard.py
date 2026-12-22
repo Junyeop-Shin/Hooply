@@ -244,6 +244,31 @@ def test_rate_limit_per_user(db, fake_model, monkeypatch):
         ratelimit.reset()
 
 
+# 팀마다 하루 상한 — 내용을 조금씩 바꿔 가며 종일 부르는 것을 막는다. 넘으면 오류가 아니라 규칙 문장이 나온다 (화면은 그대로 동작)
+def test_team_daily_cap_falls_back_to_rule_sentence(db, fake_model, monkeypatch):
+    monkeypatch.setattr(get_settings(), "rate_limit_enabled", True)
+    monkeypatch.setattr(get_settings(), "llm_daily_per_team", 2)
+    ratelimit.reset()
+    fake_model["reply"] = Explain(summary="P1 좋아요.", reasons=["x"])
+    try:
+        # 사람을 바꿔 가며 불러도 팀으로 센다
+        assert g.run(db, _call(key_parts={"n": 1}), user_id=1, team_id=5).fallback is False
+        assert g.run(db, _call(key_parts={"n": 2}), user_id=2, team_id=5).fallback is False
+        assert g.run(db, _call(key_parts={"n": 1}), user_id=3, team_id=5).cached is True  # 저장해 둔 답은 세지 않는다
+        over = g.run(db, _call(key_parts={"n": 3}), user_id=3, team_id=5)
+        assert over.fallback is True and over.fail_reason == "daily_limit"
+        assert over.output == {"summary": "규칙 문장", "reasons": []}
+        assert fake_model["calls"] == 2  # 모델은 부르지 않았다
+        assert g.run(db, _call(key_parts={"n": 4}), user_id=1, team_id=6).fallback is False  # 다른 팀은 괜찮다
+
+        # 상한 때문에 낸 규칙 문장은 저장하지 않는다 — 다음 날에는 같은 내용도 AI 가 다시 쓴다
+        ratelimit.reset()
+        again = g.run(db, _call(key_parts={"n": 3}), user_id=3, team_id=5)
+        assert again.fallback is False and again.cached is False
+    finally:
+        ratelimit.reset()
+
+
 def test_cache_key_is_order_independent():
     assert g.cache_key("A", {"a": 1, "b": 2}) == g.cache_key("A", {"b": 2, "a": 1})
     assert g.cache_key("A", {"a": 1}) != g.cache_key("B", {"a": 1})

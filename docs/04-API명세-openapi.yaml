@@ -295,11 +295,30 @@ paths:
       summary: 계정 삭제
       tags:
       - 인증 · 프로필
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountDeleteRequest'
+              nullable: true
       responses:
         '204':
           description: 성공
+        '401':
+          description: INVALID_CREDENTIALS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: CANNOT_DEMOTE_LAST_MANAGER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: RATE_LIMITED
           content:
             application/json:
               schema:
@@ -3359,6 +3378,14 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    AccountDeleteRequest:
+      properties:
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          nullable: true
+      type: object
     Action:
       properties:
         type:

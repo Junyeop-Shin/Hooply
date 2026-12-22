@@ -115,7 +115,11 @@ class AttendanceView(BaseModel):
     player: PlayerCard
     status: AttendanceStatus
     note: str | None = None
-    responded_at: datetime | None = Field(default=None, description="마지막으로 응답을 바꾼 시각. 미응답이면 None")
+    responded_at: datetime | None = Field(
+        default=None,
+        description="누른 시각 — 가겠다 · 안 가겠다가 마지막으로 바뀐 때(같은 응답을 다시 보내거나 대기에서 참석으로 올라와도 그대로). "
+        "매니저에게만 준다(S-11 '누른 순' 정렬). 팀원에게는, 그리고 미응답이면 None",
+    )
     registered_by: int | None = Field(
         default=None, description="대신 등록한 사람의 users.id (게스트 등록자 / 대리 응답 매니저). 본인 응답이면 None"
     )

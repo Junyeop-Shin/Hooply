@@ -460,7 +460,7 @@ def test_delete_account_anonymizes_all_rows(client, club, signup):
     t2 = client.post(f"{API}/teams", json={"name": "옆팀"}, headers=other).json()
     assert client.post(f"{API}/teams/join", json={"team_code": t2["team_code"]}, headers=h).status_code == 200
     assert client.post(f"{API}/teams/{t2['id']}:leave", headers=h).status_code == 204
-    assert client.delete(f"{API}/me", headers=h).status_code == 204
+    assert client.request("DELETE", f"{API}/me", json={"password": "password123"}, headers=h).status_code == 204
     with SessionLocal() as db:
         uid = db.get(Player, my_pid).user_id
         rows = db.scalars(select(Player).where((Player.user_id == uid) | (Player.id == gid))).all()
@@ -797,7 +797,7 @@ def test_audit_log_pii_purged_after_30_days(client, signup):
         db.add(AuditLog(actor_user_id=None, action="ADMIN_RATING_ADJUST", target_type="player", target_id=1, before={"name": "선수"}, after=None))
         db.commit()
     for h in (old, recent):
-        assert client.delete(f"{API}/me", headers=h).status_code == 204
+        assert client.request("DELETE", f"{API}/me", json={"password": "password123"}, headers=h).status_code == 204
     with SessionLocal() as db:
         db.execute(text("UPDATE users SET deleted_at = :t WHERE id = :i"), {"t": datetime.now(UTC) - timedelta(days=31), "i": ids["old"]})
         db.commit()

@@ -28,7 +28,7 @@ def ai_explanation(db: DB, user: CurrentUser, cand: CandidateManager):
     - **권한:** 그 일정 팀의 매니저 · ADMIN.
     - **처리:** 선수·팀은 가명(P1…, A·B)으로 보내고 결과를 실명으로 되돌린다. 입력에 없는 사람·숫자는 걸러낸다.
       같은 배정이면 저장해 둔 결과를 다시 쓴다(LLM 호출 없음). 키가 없거나 실패하면 `fallback=true` 와 기존 설명 `text`.
-    - **오류:** `429 RATE_LIMITED` — 사용자당 분당 5번 넘게 새로 부름.
+    - **오류:** `429 RATE_LIMITED` — 사용자당 분당 10번 넘게 새로 부름. 팀이 하루 100번을 넘기면 오류가 아니라 규칙 문장(`fail_reason="daily_limit"`).
     - **상태:** `구현됨`.
     """
     return ai_service.explain_candidate(db, cand, user)

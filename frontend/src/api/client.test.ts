@@ -40,6 +40,19 @@ describe('api()', () => {
     expect(useAuthStore.getState().accessToken).toBe('a3')
   })
 
+  it('비밀번호가 틀린 401 은 토큰 문제가 아니다 — refresh 하지도 다시 보내지도 않는다 (서버가 틀린 횟수를 두 번 세지 않게)', async () => {
+    const fetchMock = vi.fn(async (url: string) => (url.endsWith('/auth/refresh')
+      ? res(200, { access_token: 'a3', refresh_token: 'r3', token_type: 'bearer' })
+      : res(401, { code: 'INVALID_CREDENTIALS', message: '현재 비밀번호가 맞지 않아요.', details: [] })))
+    vi.stubGlobal('fetch', fetchMock)
+    const err = await api('/me', { method: 'DELETE', body: { password: 'wrong' } }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect((err as ApiError).code).toBe('INVALID_CREDENTIALS')
+    expect((err as ApiError).message).toBe('현재 비밀번호가 맞지 않아요.')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(useAuthStore.getState().refreshToken).toBe('r1')
+  })
+
   it('응답이 너무 늦으면 끊고 한국어 오류를 낸다', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => new Promise((_, reject) => {

@@ -15,6 +15,7 @@ vi.mock('../api/events', () => ({ eventsApi: { get: vi.fn(), attendances: vi.fn(
 import { authApi } from '../api/auth'
 import { ApiError } from '../api/client'
 import { eventsApi } from '../api/events'
+import { fmtDeadline } from '../lib/format'
 import { useFeedback } from '../store/feedback'
 import { EventDetailPage } from './events'
 
@@ -25,12 +26,12 @@ const event = (over: Partial<EventView> = {}): EventView => ({
   survey_open: false, my_survey_submitted: false, survey_responded: 0, survey_total: 0,
   capacity: null, waitlist_count: 0, my_waitlist_no: null, ...over,
 })
-const row = (id: number, status: AttendanceStatus): AttendanceView => ({
+const row = (id: number, status: AttendanceStatus, responded_at: string | null = null): AttendanceView => ({
   player: {
     id, user_id: id, kind: 'MEMBER', display_name: `선수${id}`, role: 'PLAYER', profile_image_url: null,
     height_cm: null, skill_grade: null, primary_position: 'SF', playable_positions: ['SF'], attendance_rate: null, skill_confidence: null,
   } as PlayerCard,
-  status, note: null, responded_at: null, registered_by: null, registered_by_name: null,
+  status, note: null, responded_at, registered_by: null, registered_by_name: null,
   team_lock_request_player_id: null, team_lock_request_player_name: null, can_edit: false,
 })
 const list = (second: AttendanceStatus = 'ATTEND'): AttendanceList => {
@@ -142,5 +143,50 @@ describe('EventDetailPage — 참석 · 불참의 화면 반응', () => {
     expect(screen.getByText('참석 3')).toBeInTheDocument()
     expect(screen.queryByText('불참 1')).toBeNull()
     expect(rowOf('선수2')).not.toHaveClass('row-flash')
+  })
+})
+
+describe('EventDetailPage — 매니저의 "누른 순" 정렬', () => {
+  // 서버가 주는 순서는 이름순 — 누른 순서는 선수2(10:01) → 선수3(10:03) → 선수1(10:05)
+  const at = { 1: '2026-12-22T10:05:00Z', 2: '2026-12-22T10:01:00Z', 3: '2026-12-22T10:03:00Z' }
+  const pressedList = (): AttendanceList => ({
+    ...list(),
+    items: [row(1, 'ATTEND', at[1]), row(2, 'ATTEND', at[2]), row(3, 'ATTEND', at[3]), row(4, 'PENDING')],
+  })
+  const names = () => screen.getAllByText(/^선수\d$/).map((n) => n.firstChild!.textContent)
+
+  beforeEach(() => {
+    useFeedback.setState({ pending: null, toasts: [] })
+    vi.mocked(authApi.me).mockResolvedValue({ id: 1, name: '허재', onboarding_completed: true } as UserDetail)
+    vi.mocked(eventsApi.get).mockReset().mockResolvedValue(event())
+    vi.mocked(eventsApi.attendances).mockReset().mockResolvedValue(pressedList())
+  })
+
+  it('처음에는 이름순이고, 누른 순을 고르면 참석 묶음이 먼저 누른 사람부터 순번 · 시각과 함께 보인다', async () => {
+    renderPage()
+    await screen.findByText('참석 3')
+    expect(screen.getByRole('button', { name: '이름순' })).toHaveAttribute('aria-pressed', 'true')
+    expect(names()).toEqual(['선수1', '선수2', '선수3', '선수4'])
+    expect(screen.queryByText(fmtDeadline(at[2]))).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: '누른 순' }))
+    expect(screen.getByRole('button', { name: '누른 순' })).toHaveAttribute('aria-pressed', 'true')
+    expect(names()).toEqual(['선수2', '선수3', '선수1', '선수4'])
+    expect(within(rowOf('선수2')).getByText('1번째로 누름')).toBeInTheDocument()
+    expect(within(rowOf('선수2')).getByText(fmtDeadline(at[2]))).toBeInTheDocument()
+    expect(within(rowOf('선수1')).getByText('3번째로 누름')).toBeInTheDocument()
+    expect(within(rowOf('선수4')).queryByText(/번째로 누름/)).toBeNull()  // 미응답은 누른 적이 없다
+
+    await userEvent.click(screen.getByRole('button', { name: '이름순' }))
+    expect(names()).toEqual(['선수1', '선수2', '선수3', '선수4'])
+    expect(screen.queryByText('1번째로 누름')).toBeNull()
+  })
+
+  it('팀원에게는 정렬 고르기가 없다', async () => {
+    vi.mocked(eventsApi.get).mockResolvedValue(event({ my_role: 'PLAYER' }))
+    renderPage()
+    await screen.findByText('참석 3')
+    expect(screen.queryByRole('button', { name: '누른 순' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '이름순' })).toBeNull()
   })
 })

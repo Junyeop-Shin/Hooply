@@ -174,7 +174,8 @@ def respond_attendance(db: DB, me: EventMember, user: CurrentUser, event: Annota
     """일정에 참석/불참을 응답한다. 마감 전까지는 몇 번이든 바꿀 수 있다.
 
     - **권한:** 일정이 속한 팀의 팀원 (본인 응답만).
-    - **처리:** 일정이 `OPEN`이고 `rsvp_deadline` 전이어야 한다. 내 행을 upsert 하고 `responded_at`을 기록.
+    - **처리:** 일정이 `OPEN`이고 `rsvp_deadline` 전이어야 한다. 내 행을 upsert 하고, 가겠다 · 안 가겠다가
+      실제로 바뀌었을 때만 누른 시각(`responded_at`)을 새로 기록한다 — 같은 응답을 다시 보내거나 메모만 고치면 그대로.
     - **오류:** `422 RSVP_CLOSED`, `404 NOT_FOUND`, `403 NOT_A_MEMBER`.
     - **상태:** `구현됨`.
     - **설계서:** 7.3절, FR-09, 5.4절 RSVP 마감 후 응답, S-10.
