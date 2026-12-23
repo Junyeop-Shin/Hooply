@@ -15,8 +15,19 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     if: ${{ vars.KEEP_AWAKE_ENABLED != 'false' }}
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
-      - name: /health 부르기
-        # 잠들어 있었으면 깨는 데 1분쯤 걸린다 — 기다려 준다. 실패해도 다음 부름이 다시 깨우므로 작업은 실패로 두지 않는다
-        run: curl -fsS --max-time 120 https://hooply-backend.onrender.com/health || echo "응답 없음 — 다음 예약에서 다시 시도"
+      - name: /health 부르기 (깰 때까지)
+        # 2026-12 부터 Render 앞단이 가끔 몇 분 동안 요청을 429 차단 화면으로 바로 돌려보낸다 (겪은 것은 서버가 잠들어 있을 때 —
+        # 매번은 아니다). 막힌 요청이 서버를 깨우는지는 확실하지 않으므로, 한 번 부르고 끝내지 않고 200 이 올 때까지 10초마다
+        # 다시 부른다 (최대 6분쯤). 응답 코드를 줄마다 찍어 얼마나 자주 · 오래 막히는지 기록으로 남기고, 끝내 200 을 못 받으면
+        # 경고를 남긴다 (전에는 429 를 받아도 조용히 성공으로 끝났다). 작업을 실패로 두지는 않는다 — 다음 예약이 다시 깨운다
+        run: |
+          code=000
+          for i in $(seq 1 36); do
+            code=$(curl -s -o /dev/null --max-time 30 -w '%{http_code}' https://hooply-backend.onrender.com/health || true)
+            echo "$(date -u +%H:%M:%S) UTC -> ${code}"
+            if [ "$code" = "200" ]; then echo "서버가 깨어 있어요 (${i}번째 부름)"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::6분 동안 200 을 받지 못했어요 (마지막 응답 ${code}) - Render 앞단이 이 주소를 막고 있거나 서버에 문제가 있어요"

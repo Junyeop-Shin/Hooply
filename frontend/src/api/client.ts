@@ -2,6 +2,7 @@
  * fetch 래퍼. Bearer 토큰 자동 첨부, 7.4절 오류 본문을 ApiError 로 변환, 401 시 refresh 1회 시도.
  */
 import { useAuthStore } from '../store/auth'
+import { setWaking } from '../store/loading'
 import type { ErrorResponse, TokenPair } from './types'
 
 import { API_ORIGIN } from '../lib/env'
@@ -60,6 +61,64 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms = REQUEST_TIM
   }
 }
 
+/**
+ * 서버에 닿을 때까지 기다리기. Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 첫 요청을 붙잡고 있다가(30~60초) 응답한다.
+ * 그런데 2026-12 부터 앞단(Cloudflare)이 가끔 몇 분 동안 요청을 429 차단 화면으로 바로 돌려보낸다 — 출처가 다른 브라우저에는
+ * CORS 실패(TypeError)로만 보여서 로그인 · "카카오로 시작하기"가 누르자마자 실패했다. 겪은 것은 모두 서버가 잠들어 있을
+ * 때였지만 매번은 아니다 (2026-12-23 에 두 번 재 보니 한 번은 약 2분 30초 막힌 뒤 40초쯤 걸려 깼고, 한 번은 막힘 없이
+ * 40초 만에 깼다). 까닭은 Render 쪽에 있어 알 수 없다. 그래서 /health 가 응답할 때까지 기다린다:
+ *  - 읽기(GET)는 보냈다가 닿지 못하면 기다린 뒤 다시 보낸다.
+ *  - 쓰기는 한 번만 보낸다 — 닿았는지 모르는 채로 다시 보내면 두 번 저장될 수 있다. 대신 한동안 서버 응답을 받은 적이 없으면
+ *    (서버가 잠들었을 수 있으면) 보내기 **전에** 먼저 확인하고 기다린다.
+ * 화면과 API 의 주소가 다른 배포(VITE_API_URL 을 준 운영: Vercel + Render)에서만 한다 — 같은 주소로 받는 로컬 개발 · 프록시
+ * 배포에서는 서버가 꺼져 있으면 전처럼 바로 실패한다.
+ */
+export const WAKE_TIMEOUT_MS = 4 * 60_000
+export const WAKE_POLL_MS = 5_000
+export const WAKE_TIMEOUT_MESSAGE = '서버가 아직 깨어나지 않았어요. 잠시 뒤 다시 시도해 주세요.'
+const HEALTH_TIMEOUT_MS = 20_000
+/** 이보다 오래 서버 응답을 받은 적이 없으면 쓰기 전에 서버부터 확인한다. 서버가 잠드는 15분보다 짧게 */
+const REACHED_FRESH_MS = 10 * 60_000
+
+/** 서버에게서 마지막으로 응답을 받은 시각 (어떤 응답이든 — 서버에 닿았다는 뜻). 0 = 이 화면을 연 뒤로 아직 없다 */
+let lastReachedAt = 0
+
+const healthOk = async (): Promise<boolean> => {
+  try {
+    const ok = (await fetchWithTimeout(`${API_ORIGIN}/health`, {}, HEALTH_TIMEOUT_MS)).ok
+    if (ok) lastReachedAt = Date.now()
+    return ok
+  } catch { return false }
+}
+
+/** awake = 바로 응답했다(서버는 깨어 있었다) · woke = 기다린 끝에 깼다 · timeout = 끝내 응답이 없다 */
+type ServerState = 'awake' | 'woke' | 'timeout'
+let waking: Promise<ServerState> | null = null  // 여러 요청이 한꺼번에 막혀도 확인은 한 줄로
+
+/** 테스트용 — reached 가 true 면 방금 응답을 받은 상태로, 아니면 받은 적 없는 상태로. 앞 테스트가 남긴 기다림도 버린다 */
+export function resetServerReachForTest(reached = false) {
+  lastReachedAt = reached ? Date.now() : 0
+  waking = null
+}
+
+function waitForServer(): Promise<ServerState> {
+  waking ??= (async (): Promise<ServerState> => {
+    if (await healthOk()) return 'awake'
+    setWaking(true)  // 화면에 "서버를 깨우는 중" 안내 (components/loading)
+    try {
+      const until = Date.now() + WAKE_TIMEOUT_MS
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, WAKE_POLL_MS))
+        if (await healthOk()) return 'woke'
+      }
+      return 'timeout'
+    } finally {
+      setWaking(false)
+    }
+  })().finally(() => { waking = null })
+  return waking
+}
+
 let refreshing: Promise<boolean> | null = null  // 동시에 여러 요청이 401 을 받아도 refresh 는 한 번만
 
 /** 저장소(localStorage)에 다른 탭이 남긴 토큰이 있으면 그것으로 바꾼다. 바뀌었으면 true */
@@ -112,10 +171,25 @@ export async function api<T>(
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    }).then((r) => { lastReachedAt = Date.now(); return r })
   }
+  // 서버를 기다려 볼 만한가 — API 가 다른 주소에 있고 기기가 오프라인이 아닐 때만 (위 waitForServer 설명)
+  const canWait = !!API_ORIGIN && !(typeof navigator !== 'undefined' && navigator.onLine === false)
+  const wakeTimeout = () => new ApiError(0, { code: 'WAKE_TIMEOUT', message: WAKE_TIMEOUT_MESSAGE, details: [] })
+  const isWrite = method !== 'GET'
+  // 쓰기는 한 번만 보내므로, 서버가 잠들었을 수 있으면 보내기 전에 먼저 깨운다
+  if (isWrite && canWait && Date.now() - lastReachedAt > REACHED_FRESH_MS && (await waitForServer()) === 'timeout') throw wakeTimeout()
 
-  let res = await doFetch()
+  let res: Response
+  try {
+    res = await doFetch()
+  } catch (e) {
+    // 시간 초과(ApiError)와 쓰기 요청은 그대로 실패시킨다 (쓰기는 닿았을 수도 있어 다시 보내지 않는다).
+    // 읽기가 서버에 닿지 못한 것은 잠든 서버 · 앞단의 차단일 수 있다 — 서버가 응답할 때까지 기다렸다가 다시 보낸다
+    if (e instanceof ApiError || isWrite || !canWait) throw e
+    if ((await waitForServer()) === 'timeout') throw wakeTimeout()
+    res = await doFetch()
+  }
   // access 만료(401) 이면 refresh 후 한 번만 재시도
   if (res.status === 401 && auth) {
     // 비밀번호가 틀린 401(INVALID_CREDENTIALS)은 토큰 문제가 아니다 — 다시 보내면 서버가 틀린 횟수를 두 번 세어

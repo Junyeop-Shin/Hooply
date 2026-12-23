@@ -4,6 +4,8 @@
  *   section : <Spinner />       화면 일부(섹션)만 불러오는 중. 그 자리에 작은 링을 그리고 화면은 가리지 않는다
  * 어느 층이든 SLOW_AFTER_MS(5초)를 넘게 이어지면 서버가 깨는 중일 수 있으니 기다림 문구(`waitMessage`)가 켜지고 ROTATE_MS 마다
  * 바뀐다. 그때는 LoadingHost 가 전체 덮개와 문구로 넘겨받고 섹션 링은 숨는다 — 로딩 표시와 문구가 화면에 하나만 남게.
+ * waking : 잠든 서버가 깨기를 기다리는 중 (api/client 가 켜고 끈다). 스피너가 없는 화면(로그인 버튼을 누른 뒤)에서도
+ *          덮개와 "깨우는 중" 안내를 바로 띄운다.
  */
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { pickWaitMessage, ROTATE_MS, SLOW_AFTER_MS } from '../lib/wait-messages'
@@ -14,9 +16,11 @@ export interface LoadingSnapshot {
   section: number
   /** 로딩이 5초를 넘게 이어지는 중이면 기다림 문구, 아니면 null */
   waitMessage: string | null
+  /** 잠든 서버가 깨기를 기다리는 중 */
+  waking: boolean
 }
 
-let snapshot: LoadingSnapshot = { page: 0, section: 0, waitMessage: null }
+let snapshot: LoadingSnapshot = { page: 0, section: 0, waitMessage: null, waking: false }
 let slowTimer: number | undefined
 let rotateTimer: number | undefined
 const listeners = new Set<() => void>()
@@ -51,14 +55,20 @@ export function useLoadingMark(tier: LoadingTier) {
   useLayoutEffect(() => { change(tier, 1); return () => change(tier, -1) }, [tier])
 }
 
-export const useLoadingState = () => useSyncExternalStore(subscribe, () => snapshot)
+/** 잠든 서버를 깨우는 중인지 켜고 끈다 (api/client) */
+export function setWaking(on: boolean) {
+  if (snapshot.waking !== on) set({ waking: on })
+}
 
-/** 전체 덮개(LoadingHost)가 떠 있어야 하는가 — 화면 전체 로딩이거나, 어느 로딩이든 5초를 넘겼을 때 */
-export const isOverlayActive = (s: LoadingSnapshot) => s.page > 0 || s.waitMessage !== null
+export const getLoadingSnapshot = () => snapshot
+export const useLoadingState = () => useSyncExternalStore(subscribe, getLoadingSnapshot)
+
+/** 전체 덮개(LoadingHost)가 떠 있어야 하는가 — 화면 전체 로딩이거나, 어느 로딩이든 5초를 넘겼거나, 서버를 깨우는 중일 때 */
+export const isOverlayActive = (s: LoadingSnapshot) => s.page > 0 || s.waitMessage !== null || s.waking
 export const useOverlayActive = () => useSyncExternalStore(subscribe, () => isOverlayActive(snapshot))
 
 /** 시험용 — 상태를 처음으로 */
 export function resetLoadingForTest() {
   stopTimers()
-  set({ page: 0, section: 0, waitMessage: null })
+  set({ page: 0, section: 0, waitMessage: null, waking: false })
 }
