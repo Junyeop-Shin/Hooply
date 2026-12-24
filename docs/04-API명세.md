@@ -52,8 +52,9 @@
 | TacticRecommendation, SquadRecommendation, EventPlayView, PresetList, Play, TeamPlayIn, TeamPlayView, TeamPlayList, PlayCheck, RoleSuggestion, TacticStars, TacticCommentIn, TacticCommentView, TacticCommentList | 전술 · 팀 전술 · 댓글 · 별표 (docs/07) |
 | AiExplanation, AiMessage, AiTactics | AI 설명 (체인 A · B · C, 체인 D 는 RoleSuggestion) |
 | BadgeView, MonthlyMarginView, MonthlyMarginEntry, TutorialView, TutorialStep, TutorialUpdate | 기록 탭 배지 · 월간 코트 마진 · 시작 안내 |
+| RecapView, RecapTeam, RecapMe, RecapSquad, RecapCount, RecapDuo, RecapPartner, RecapBestQuarter, RecapBestDay, RecapColor | 연말 리캡 — 팀의 한 해(`RecapTeam`)와 내 기록(`RecapMe`). 이름 · 쿼터 수 · 득점 · 승패뿐, 실력 수치는 없다 |
 
-## 4. 엔드포인트 요약 (122개, `/health` 포함)
+## 4. 엔드포인트 요약 (123개, `/health` 포함)
 
 응답 코드 열의 `200/201/204` 는 성공, 나머지는 위 에러 코드 표의 HTTP 상태다. Path 파라미터는 `{…}`, Query 는 각 엔드포인트의 `parameters`(yaml 참조).
 
@@ -194,6 +195,7 @@
 | GET | `/teams/{team_id}/stats/leaderboard` | 팀 리더보드 | 200 · 403 |
 | GET | `/teams/{team_id}/stats/periods` | 리더보드 · 월간 랭킹에서 고를 수 있는 달 | 200 · 403 |
 | GET | `/teams/{team_id}/stats/monthly-margin` | 이달의 점수 차 순위(월간 코트 마진) (기록 탭, `?period=YYYY-MM`) | 200 · 400 · 403 |
+| GET | `/teams/{team_id}/recap` | 연말 리캡 — `RecapView {year, opens_at, is_open, show_banner, team, me}`. 쿼리 파라미터 없음(해 · 열리는 시각은 설정 `RECAP_YEAR` · `RECAP_OPEN_AT`). 부를 때마다 그 해 1월 1일 ~ 오늘의 취소하지 않은 일정과 쿼터 기록에서 다시 센다(합친 게스트는 그 회원으로, 3팀인 날은 쿼터마다 선 두 팀으로). 열리기 전에는 매니저만 미리 보고 팀원에게는 `team` · `me` 가 `null`, 소속이 아닌 전역 ADMIN 에게는 `me` 가 `null`. `show_banner` 는 열린 뒤 이듬해 1월 31일 23:59:59 까지이고 기록한 쿼터가 있는 팀만 `true`. 팀은 번호로만(1 블랙 · 2 화이트 · 3 레드), 실력 수치 · 등급 · 마진은 없다. 기록이 없는 팀은 0 · 빈 목록 · `null` | 200 · 403 · 404 |
 | GET | `/me/badges` | 내 배지 — 획득·진행도 (기록 탭) | 200 |
 | GET | `/me/tutorial` | 시작 안내 상태 + 체크리스트 단계 (서버가 실제 데이터로 판정) | 200 |
 | PUT | `/me/tutorial` | 시작 안내 상태·경로 변경, 닫은 첫 안내 기록 | 200 · 400 |
@@ -250,6 +252,7 @@
 | S-28 전술 탭 · S-29 전술판 · S-14 이 팀에 맞는 전술 | GET /tactics/presets, GET /teams/{id}/plays, GET /teams/{id}/tactics/stars, PUT/DELETE /teams/{id}/tactics/{play_key}/star, GET /events/{id}/tactics/recommend(S-14만), POST /events/{id}/tactics/ai-recommend, GET/PUT /events/{id}/tactics/{play_key}[/slots], GET /teams/{id}/plays/{play_id}, GET/POST /teams/{id}/tactics/{play_key}/comments, DELETE /teams/{id}/tactic-comments/{id} |
 | S-30 전술 편집기 | POST /teams/{id}/plays:check, POST /teams/{id}/plays:ai-roles, POST /teams/{id}/plays, GET/PUT/DELETE /teams/{id}/plays/{play_id} |
 | S-25 기록 탭 | GET /players/{id}/stats, GET /teams/{id}/stats/periods, GET /teams/{id}/stats/monthly-margin, GET /me/badges |
+| 연말 리캡 (홈 띠 · 리캡 화면) | GET /teams/{id}/recap |
 | S-17 프로필 사진 | POST /me/avatar, DELETE /me/avatar, GET /users/{id}/avatar |
 | S-04/S-07 게스트 기록 확인 | GET /me/guest-claims, POST /players/{id}:claim |
 | S-05/06/07 팀 | POST /teams, POST /teams/join, GET /teams/{id}, GET /teams/{id}/players, GET /teams/{id}/events, GET /events/{id}/assignment/adopted |

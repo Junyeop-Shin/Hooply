@@ -103,6 +103,18 @@
   --color-team-red-ink: #ffffff;
   --color-team-red-sub: #ffe1e1;
 
+  /* 연말 리캡 화면 전용 — 눈 내리는 밤 코트에 전구빛. 기기의 어두운 화면 모드와 무관하게 값이 고정이다 (docs/11) */
+  --color-recap-night: #0d1a33;     /* 바탕 */
+  --color-recap-night-2: #14274d;   /* 바탕 아래쪽 */
+  --color-recap-panel: #1e2f52;     /* 바탕 위의 칸 */
+  --color-recap-ink: #ffffff;
+  --color-recap-sub: #c9d3e4;       /* 남색 위 11.5:1 */
+  --color-recap-gold: #ecd08f;      /* 전구빛 — 작은 제목 · 순위 숫자. 남색 위 11.5:1 */
+  --color-recap-wine: #c04a55;      /* 장식 */
+  --color-recap-pine: #2f8f6b;      /* 트리 */
+  --color-recap-snow: #eef3fb;      /* 눈밭 */
+  --color-recap-snow-ink: #44536e;  /* 눈밭 위 글자 5.7:1 이상 */
+
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   /* 주인공 숫자(D-day · 날짜 · 점수)와 짧은 영문 라벨 — 좁고 굵은 숫자체. 한글은 뒤의 기기 글꼴로 넘어간다 (docs/11 규칙 2) */
   --font-display: "Barlow Condensed", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;

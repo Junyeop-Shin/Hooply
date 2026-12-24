@@ -2431,6 +2431,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /teams/{team_id}/recap:
+    get:
+      summary: 연말 리캡 (팀의 한 해 · 내 기록)
+      tags:
+      - 경기 후 설문 · 통계
+      parameters:
+      - name: team_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecapView'
   /me/tutorial:
     get:
       summary: 시작 안내 상태와 체크리스트
@@ -5699,6 +5717,244 @@ components:
       - DEFENSE_HELP
       - TEMPO
       - OTHER
+    RecapBestDay:
+      properties:
+        date:
+          type: string
+          format: date
+        quarters:
+          type: integer
+        wins:
+          type: integer
+      type: object
+      required:
+      - date
+      - quarters
+      - wins
+    RecapBestQuarter:
+      properties:
+        date:
+          type: string
+          format: date
+        quarter_no:
+          type: integer
+        our_score:
+          type: integer
+        their_score:
+          type: integer
+      type: object
+      required:
+      - date
+      - quarter_no
+      - our_score
+      - their_score
+    RecapColor:
+      properties:
+        squad_no:
+          type: integer
+        quarters:
+          type: integer
+      type: object
+      required:
+      - squad_no
+      - quarters
+    RecapCount:
+      properties:
+        name:
+          type: string
+        quarters:
+          type: integer
+      type: object
+      required:
+      - name
+      - quarters
+    RecapDuo:
+      properties:
+        names:
+          items:
+            type: string
+          type: array
+          maxItems: 2
+          minItems: 2
+        together:
+          type: integer
+        wins:
+          type: integer
+        losses:
+          type: integer
+      type: object
+      required:
+      - names
+      - together
+      - wins
+      - losses
+    RecapMe:
+      properties:
+        name:
+          type: string
+        attended:
+          type: integer
+        attendance:
+          items:
+            type: boolean
+          type: array
+        quarters:
+          type: integer
+        minutes:
+          type: integer
+        points_for:
+          type: integer
+        quarter_wins:
+          type: integer
+        quarter_draws:
+          type: integer
+        quarter_losses:
+          type: integer
+        teammates:
+          items:
+            $ref: '#/components/schemas/RecapCount'
+          type: array
+        best_partner:
+          $ref: '#/components/schemas/RecapPartner'
+          nullable: true
+        most_faced:
+          $ref: '#/components/schemas/RecapCount'
+          nullable: true
+        best_quarter:
+          $ref: '#/components/schemas/RecapBestQuarter'
+          nullable: true
+        best_day:
+          $ref: '#/components/schemas/RecapBestDay'
+          nullable: true
+        colors:
+          items:
+            $ref: '#/components/schemas/RecapColor'
+          type: array
+      type: object
+      required:
+      - name
+      - attended
+      - attendance
+      - quarters
+      - minutes
+      - points_for
+      - quarter_wins
+      - quarter_draws
+      - quarter_losses
+      - teammates
+      - best_partner
+      - most_faced
+      - best_quarter
+      - best_day
+      - colors
+    RecapPartner:
+      properties:
+        name:
+          type: string
+        together:
+          type: integer
+        wins:
+          type: integer
+        losses:
+          type: integer
+      type: object
+      required:
+      - name
+      - together
+      - wins
+      - losses
+    RecapSquad:
+      properties:
+        squad_no:
+          type: integer
+        points:
+          type: integer
+        quarter_wins:
+          type: integer
+      type: object
+      required:
+      - squad_no
+      - points
+      - quarter_wins
+    RecapTeam:
+      properties:
+        team_name:
+          type: string
+        first_date:
+          type: string
+          format: date
+          nullable: true
+        last_date:
+          type: string
+          format: date
+          nullable: true
+        events_total:
+          type: integer
+        recorded_days:
+          type: integer
+        quarters_total:
+          type: integer
+        squads:
+          items:
+            $ref: '#/components/schemas/RecapSquad'
+          type: array
+        quarter_draws:
+          type: integer
+        players_total:
+          type: integer
+        guests_total:
+          type: integer
+        perfect_attendance:
+          items:
+            type: string
+          type: array
+        most_quarters:
+          items:
+            $ref: '#/components/schemas/RecapCount'
+          type: array
+        best_duo:
+          $ref: '#/components/schemas/RecapDuo'
+          nullable: true
+      type: object
+      required:
+      - team_name
+      - first_date
+      - last_date
+      - events_total
+      - recorded_days
+      - quarters_total
+      - squads
+      - quarter_draws
+      - players_total
+      - guests_total
+      - perfect_attendance
+      - most_quarters
+      - best_duo
+    RecapView:
+      properties:
+        year:
+          type: integer
+        opens_at:
+          type: string
+          format: date-time
+        is_open:
+          type: boolean
+        show_banner:
+          type: boolean
+        team:
+          $ref: '#/components/schemas/RecapTeam'
+          nullable: true
+        me:
+          $ref: '#/components/schemas/RecapMe'
+          nullable: true
+      type: object
+      required:
+      - year
+      - opens_at
+      - is_open
+      - show_banner
+      - team
+      - me
     RefreshRequest:
       properties:
         refresh_token:

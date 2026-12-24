@@ -829,3 +829,51 @@ export interface AiMessage {
 /** 체인 C — 한 팀의 추천 전술 설명. fallback 이면 reason 이 규칙 문장 */
 export interface AiTacticItem { play_key: string; reason: string; key_roles: string[]; caution: string }
 export interface AiTactics { squad_no: number; one_liner: string; items: AiTacticItem[]; fallback: boolean; cached: boolean }
+
+// --- 연말 리캡 (GET /teams/{teamId}/recap) ---
+
+/** 팀의 한 해 — 모두 같은 내용을 본다. 이름이 실리는 항목은 참석 · 출전처럼 팀원이 지금도 볼 수 있는 것뿐 */
+export interface RecapTeam {
+  team_name: string
+  first_date: string | null // 'YYYY-MM-DD'
+  last_date: string | null
+  events_total: number
+  recorded_days: number
+  quarters_total: number
+  squads: { squad_no: number; points: number; quarter_wins: number }[]
+  quarter_draws: number
+  players_total: number
+  guests_total: number
+  perfect_attendance: string[]
+  most_quarters: { name: string; quarters: number }[]
+  best_duo: { names: [string, string]; together: number; wins: number; losses: number } | null
+}
+
+/** 내 한 해. 파트너 · 콤비는 등급이나 점수가 아니라 같이 뛴 쿼터의 승패로만 보여 준다 */
+export interface RecapMe {
+  name: string
+  attended: number
+  attendance: boolean[] // 팀 일정마다 하나, 날짜순 (true = 참석)
+  quarters: number
+  minutes: number
+  points_for: number
+  quarter_wins: number
+  quarter_draws: number
+  quarter_losses: number
+  teammates: { name: string; quarters: number }[]
+  best_partner: { name: string; together: number; wins: number; losses: number } | null
+  most_faced: { name: string; quarters: number } | null
+  best_quarter: { date: string; quarter_no: number; our_score: number; their_score: number } | null
+  best_day: { date: string; quarters: number; wins: number } | null
+  colors: { squad_no: number; quarters: number }[]
+}
+
+/** team · me 는 여는 시각 전의 팀원에게 null. me 는 팀에 속하지 않은 전역 관리자에게도 null */
+export interface RecapView {
+  year: number
+  opens_at: string
+  is_open: boolean
+  show_banner: boolean
+  team: RecapTeam | null
+  me: RecapMe | null
+}

@@ -1,0 +1,150 @@
+/*
+  연말 리캡의 장면 — 눈 내리는 밤 코트에 전구빛 (components/recap · recap-banner 가 쓴다).
+  유틸리티 클래스로 적기 어려운 것만 여기에 둔다: 겹친 그라데이션, 움직임, 화면 높이에 맞춘 크기.
+  색은 index.css 의 recap-* 토큰과 같은 값이다(토큰이 있으면 토큰을 쓰고, 없을 때를 대비해 같은 값을 뒤에 적는다).
+  리캡은 기기의 어두운 화면 모드와 무관하게 늘 밤이다.
+*/
+
+/* 밤하늘: 위에서 전구빛이 번지고 아래로 갈수록 조금 밝아진다 */
+.recap-night {
+  color-scheme: dark;
+  /* 홈 화면에 추가한 앱(상태 표시줄 아래까지 그린다)에서는 전구 줄이 상태 표시줄에 가리지 않게 */
+  padding-top: env(safe-area-inset-top, 0px);
+  background:
+    radial-gradient(120% 46% at 50% -6%, rgb(236 208 143 / 0.17), transparent 62%),
+    linear-gradient(180deg, #0a1530 0%, var(--color-recap-night, #0d1a33) 46%, var(--color-recap-night-2, #14274d) 100%);
+}
+
+/* 큰 숫자는 아래쪽에 전구빛이 살짝 비친 것처럼 */
+.recap-gilt {
+  display: inline-block;
+  color: var(--color-recap-ink, #ffffff);
+  background: linear-gradient(180deg, #ffffff 38%, #f3dfae 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+/* 색을 강제로 바꾸는 모드(고대비)에서는 그라데이션 글자가 사라지지 않게 보통 글자로 */
+@media (forced-colors: active) {
+  .recap-gilt { background: none; -webkit-text-fill-color: currentColor; }
+}
+
+/* 밤 바탕 위의 칸 (파트너 · 최고의 날 …) */
+.recap-panel {
+  background: linear-gradient(180deg, #223561 0%, #1b2b4e 100%);
+  border: 1px solid rgb(255 255 255 / 0.09);
+}
+
+/* ── 눈 ─────────────────────────────────────────────────────────────────────────────────────────── */
+.recap-flake {
+  position: absolute;
+  border-radius: 9999px;
+  background: #ffffff;
+}
+
+/* ── 눈밭과 그 위의 안내 글자 ─────────────────────────────────────────────────────────────────────── */
+.recap-ground {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: block;
+  width: 100%;
+  height: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+/* 눈밭 뒤의 풍경(나무 · 농구 골대) — 밑동이 눈밭에 묻히는 높이에 둔다. 장의 내용이 여기까지 내려오면 숨긴다(data-hidden) */
+.recap-scenery {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(2.375rem + env(safe-area-inset-bottom, 0px));
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.recap-scenery[data-hidden] { opacity: 0; }
+.recap-hint {
+  position: absolute;
+  inset-inline: 0;
+  bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+
+/* ── 화면 높이에 맞춘 크기 — 낮은 화면(주소창 · 도구 막대가 보이는 브라우저)에서도 한 화면에 들어오게 ───── */
+/* 참석 트리: 숫자 · 문장 · 안내가 차지하는 높이를 뺀 나머지에 맞춘다 (그림 비율 160:178) */
+.recap-tree {
+  width: clamp(9.5rem, calc((100svh - 26.5rem) * 0.9), 16.25rem);
+  margin-inline: auto;
+}
+.recap-tree-small {
+  width: clamp(8rem, calc((100svh - 31rem) * 0.9), 13rem);
+  margin-inline: auto;
+}
+/* 공유 장의 이미지 미리보기 (4:5) — 이 장의 주인공이라 화면이 허락하는 만큼 크게, 손에 든 카드처럼 살짝 기울인다.
+   --recap-preview-rest = 미리보기 말고 다른 것들이 차지하는 높이 */
+.recap-preview {
+  width: clamp(7.5rem, calc((100svh - var(--recap-preview-rest, 22.5rem)) * 0.8), 16.5rem);
+  aspect-ratio: 4 / 5;
+  margin-inline: auto;
+  rotate: -2deg;
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.5);
+}
+
+/* ── 홈 배너 ────────────────────────────────────────────────────────────────────────────────────── */
+.recap-banner {
+  color-scheme: dark;
+  background:
+    radial-gradient(70% 130% at 86% 0%, rgb(236 208 143 / 0.2), transparent 62%),
+    linear-gradient(135deg, #0a1530, #152a52);
+}
+.recap-banner-ornament {
+  filter: drop-shadow(0 5px 10px rgb(255 131 64 / 0.22));
+}
+
+/* ── 움직임: 눈이 내리고 켜진 전구 · 별이 천천히 반짝인다. 움직임을 줄이도록 설정한 기기에서는 모두 멈춘 채로 둔다 ── */
+@media (prefers-reduced-motion: no-preference) {
+  .recap-flake-fall {
+    top: -12px;
+    animation: recap-fall linear infinite;
+    will-change: transform;
+  }
+  .recap-twinkle {
+    animation: recap-twinkle 3s ease-in-out infinite;
+  }
+  .recap-scenery { transition: opacity 0.25s ease-out; }
+
+  /* 장을 넘기면 그 장의 줄들이 위에서부터 차례로 들어온다 — 앞으로 넘기면 오른쪽에서, 뒤로 넘기면 왼쪽에서.
+     끝난 뒤에는 아무것도 남기지 않는다(backwards). 움직이는 중에도 화면을 누르면 바로 다음 장이다 */
+  .recap-card > * { animation: recap-in-next 0.44s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .recap-card[data-dir="prev"] > * { animation-name: recap-in-prev; }
+  .recap-card > :nth-child(2) { animation-delay: 0.07s; }
+  .recap-card > :nth-child(3) { animation-delay: 0.14s; }
+  .recap-card > :nth-child(4) { animation-delay: 0.21s; }
+  .recap-card > :nth-child(5) { animation-delay: 0.28s; }
+  .recap-card > :nth-child(n + 6) { animation-delay: 0.35s; }
+
+  /* 참석 트리의 전구는 날짜순으로 하나씩 켜지고(언제 켜질지는 전구마다 style 로), 별은 마지막 전구 다음에 붙는다.
+     위쪽 전구 줄은 앞으로 넘길 때 새 전구가 켜진다 */
+  .recap-bulb-on, .recap-garland-pop, .recap-star-pop { transform-box: fill-box; transform-origin: center; }
+  .recap-bulb-on { animation: recap-light 0.42s ease-out backwards; }
+  .recap-garland-pop { animation: recap-light 0.5s ease-out 0.1s backwards; }
+  .recap-star-pop { animation: recap-star 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+
+  /* 승 · 무 · 승 막대는 왼쪽부터 펼쳐지고, 공유 장의 이미지는 만들어지면 떠오른다 */
+  .recap-wipe { animation: recap-wipe 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s backwards; }
+  .recap-develop { animation: recap-develop 0.5s ease-out backwards; }
+}
+@keyframes recap-fall {
+  to { transform: translate(var(--recap-dx, 0px), calc(100vh + 24px)); }
+}
+@keyframes recap-twinkle {
+  50% { opacity: 0.42; }
+}
+@keyframes recap-in-next { from { opacity: 0; translate: 18px 0; } }
+@keyframes recap-in-prev { from { opacity: 0; translate: -18px 0; } }
+@keyframes recap-light {
+  from { opacity: 0; transform: scale(0.3); }
+  60% { opacity: 1; transform: scale(1.25); }
+}
+@keyframes recap-star { from { opacity: 0; transform: scale(0.2) rotate(-40deg); } }
+@keyframes recap-wipe { from { clip-path: inset(0 100% 0 0 round 10px); } to { clip-path: inset(0 0 0 0 round 10px); } }
+@keyframes recap-develop { from { opacity: 0; scale: 0.94; } }

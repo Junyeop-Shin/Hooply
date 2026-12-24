@@ -12,6 +12,7 @@ from app.api.v1 import (
     peer,
     quarters,
     rankings,
+    recap,
     surveys,
     tactics,
     team_plays,
@@ -29,6 +30,7 @@ api_router.include_router(events.router)
 api_router.include_router(assignments.router)
 api_router.include_router(quarters.router)
 api_router.include_router(peer.router)
+api_router.include_router(recap.router)
 api_router.include_router(tutorial.router)
 api_router.include_router(tactics.router)
 api_router.include_router(team_plays.router)

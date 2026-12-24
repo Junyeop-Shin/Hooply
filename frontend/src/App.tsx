@@ -50,6 +50,7 @@ const HelpPage = page(() => import('./pages/help'), 'HelpPage')
 const ProfilePage = page(() => import('./pages/profile'), 'ProfilePage')
 const TacticBoardPage = page(() => import('./pages/tactics'), 'TacticBoardPage')
 const PlayEditorPage = page(() => import('./pages/play-editor'), 'PlayEditorPage')
+const RecapPage = page(() => import('./pages/recap'), 'RecapPage')
 
 function RequireAuth() {
   const loggedIn = useIsLoggedIn()
@@ -102,6 +103,7 @@ export default function App() {
         <Route path="/teams/:teamId/players/:playerId" element={<ManagerOnly title={L('실력 자세히 보기', 'Skill details')}><PlayerDetailPage /></ManagerOnly>} /> {/* S-08 → 실력 지표 */}
         <Route path="/teams/:teamId/records/new" element={<ManagerOnly title={L('지난 기록 추가', 'Add past record')}><PastRecordPage /></ManagerOnly>} />       {/* 지난 기록 추가 */}
         <Route path="/teams/:teamId/leaderboard" element={<LeaderboardPage />} />     {/* 팀 리더보드 */}
+        <Route path="/teams/:teamId/recap" element={<RecapPage />} />                 {/* 연말 리캡 */}
         <Route path="/teams/:teamId/self-rank" element={<SelfRankPage />} /> {/* 구 E3 — 팀 가입 직후 */}
         <Route path="/teams/:teamId/events/new" element={<ManagerOnly title={L('일정 만들기', 'Create event')}><EventCreatePage /></ManagerOnly>} /> {/* S-09 */}
         <Route path="/events/:eventId" element={<EventDetailPage />} />       {/* S-10 · S-11 */}

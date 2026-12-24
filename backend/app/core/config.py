@@ -16,13 +16,19 @@
 import hashlib
 import hmac
 import os
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 기본 서명 키. 로컬 · 테스트에서만 쓸 수 있다 (운영 같은 환경이면 시작을 거부한다 — Settings._refuse_default_secret)
 DEFAULT_JWT_SECRET = "change-me"
+
+# 연말 리캡이 팀원에게 열리는 기본 시각 — 2026-12-27 19:00 (Asia/Seoul). 한국은 서머타임이 없어 UTC+9 고정 오프셋으로 적는다
+# (시간대 DB 를 읽지 않으므로 이 모듈을 불러오는 것만으로는 실패할 일이 없다)
+DEFAULT_RECAP_OPEN_AT = datetime(2026, 12, 27, 19, 0, tzinfo=timezone(timedelta(hours=9)))
 
 
 class Settings(BaseSettings):
@@ -122,6 +128,14 @@ class Settings(BaseSettings):
     # 절대 횟수 대신 비율로 두어 한 달에 2회 모인 달과 5회 모인 달의 기준이 자동으로 달라진다.
     margin_rank_min_share: float = 0.30
 
+    # --- 연말 리캡 (GET /teams/{id}/recap, services/recap_service.py) ---
+    # 집계하는 해. 그 해 1월 1일부터 오늘(늦어도 12월 31일)까지의 일정 · 쿼터를 부를 때마다 다시 센다 — 저장해 두는 집계가 없다
+    recap_year: int = 2026
+    # 팀원에게 열리는 시각. 그 전에는 매니저만 미리 본다. 환경 변수로 줄 때는 시간대를 붙인 ISO 형식으로
+    # (RECAP_OPEN_AT=2026-12-27T19:00:00+09:00). 시간대 없이 적으면 위 `timezone`(Asia/Seoul)의 벽시계로 읽는다 (_recap_open_at_aware).
+    # 홈 띠는 열린 뒤 이듬해(recap_year + 1) 1월 31일 23:59:59 까지 보인다 — 따로 설정하지 않고 계산한다 (recap_service.banner_end)
+    recap_open_at: datetime = DEFAULT_RECAP_OPEN_AT
+
     @property
     def is_production_like(self) -> bool:
         """운영처럼 다뤄야 하는 환경인가. Render 는 모든 서비스에 RENDER=true 를 넣는다. 로컬 · CI 는 기본값이라 False."""
@@ -147,6 +161,13 @@ class Settings(BaseSettings):
         # 기본 키로 서명하면 누구나 토큰을 위조할 수 있다. 운영에서 JWT_SECRET_KEY 를 빠뜨리면 조용히 뜨지 않고 여기서 멈춘다
         if self.is_production_like and self.jwt_secret_key.strip() in ("", DEFAULT_JWT_SECRET):
             raise ValueError("운영 환경에서는 JWT_SECRET_KEY 를 기본값(change-me)이 아닌 길고 무작위한 값으로 설정해야 합니다.")  # i18n-ok — 운영자가 보는 시작 오류
+        return self
+
+    @model_validator(mode="after")
+    def _recap_open_at_aware(self) -> "Settings":
+        # 시간대 없는 값("2026-12-27T19:00:00")은 서비스 시간대의 벽시계로 읽는다. naive 로 두면 지금(UTC)과 비교할 때 500 이 난다
+        if self.recap_open_at.tzinfo is None:
+            self.recap_open_at = self.recap_open_at.replace(tzinfo=ZoneInfo(self.timezone))
         return self
 
 

@@ -12,6 +12,7 @@ import { confirm, toast } from '../store/feedback'
 import { TutorialCard, TutorialPrompt } from '../components/tutorial'
 import { CourtLines } from '../components/court-lines'
 import { PickedCheck, Tick } from '../components/motion'
+import { RecapBanner } from '../components/recap-banner'
 import { Content, Screen, TabBar } from '../components/layout'
 import { dateParts, fmtDay, fmtEvent, fmtTime } from '../lib/format'
 import { invalidateEvent } from '../lib/invalidate'
@@ -146,6 +147,8 @@ export function HomePage() {
         </div>
       </header>
       <Content>
+        {/* 연말 리캡 — 열려 있는 동안만 팀마다 배너 하나. 열리기 전에는 매니저에게만 미리 보기 한 줄 (components/recap-banner) */}
+        {teamList.map((t) => <RecapBanner key={t.team_id} teamId={t.team_id} />)}
         {me.data && <TutorialCard me={me.data} />}
         {me.data && <TutorialPrompt me={me.data} />}
 

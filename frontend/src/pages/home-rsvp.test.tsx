@@ -12,6 +12,8 @@ import { localISODate, type AttendanceView, type EventView, type Page, type Team
 vi.mock('../api/auth', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/auth')>()), authApi: { me: vi.fn(), myTeams: vi.fn(), updateMe: vi.fn() } }))
 vi.mock('../api/events', () => ({ eventsApi: { list: vi.fn(), respond: vi.fn() } }))
 vi.mock('../api/teams', () => ({ teamsApi: { myGuestClaims: vi.fn() } }))
+// 홈 맨 위의 리캡 배너는 이 테스트의 관심사가 아니다 — 열리지 않은 것으로 둔다 (배너는 components/recap-banner.test 가 본다)
+vi.mock('../api/recap', () => ({ recapKey: (id: number) => ['team', id, 'recap'], recapApi: { get: vi.fn().mockResolvedValue({ year: 2026, opens_at: '2026-12-27T19:00:00+09:00', is_open: false, show_banner: false, team: null, me: null }) } }))
 
 import { authApi } from '../api/auth'
 import { eventsApi } from '../api/events'
