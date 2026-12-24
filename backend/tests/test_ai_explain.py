@@ -311,3 +311,25 @@ def test_english_request_uses_english_prompt_and_separate_cache(client, club, mo
     assert not re.match(r"P\d", msg["why_position"])
     assert state["system"][2].startswith("You are") and not _HANGUL.search(state["system"][2])
     assert not _HANGUL.search(state["human"][2]), state["human"][2]
+
+
+# 검증: 포지션 이유는 팀원용 한마디(체인 B)에만 들어가고, 그 글은 선수에게 직접 말한다("P3, you …").
+#       영어 이유를 their/they 로 적으면 모델이 그대로 옮겨 "you are at PF because it is their most preferred position" 처럼 섞인다 — you/your 로 적는다
+def test_english_position_reasons_speak_to_the_player():
+    from types import SimpleNamespace
+
+    from app.core.i18n import use_lang
+    from app.models.enums import Position
+    from app.services import ai_insight
+
+    def player(rank, can_play):
+        return SimpleNamespace(positions=[SimpleNamespace(position=Position.PF, preference_rank=rank, can_play=can_play)])
+
+    cases = {"first choice": player(1, True), "later choice": player(2, True), "can play": player(None, True), "filled in": player(None, False)}
+    with use_lang("en"):
+        whys = {name: ai_insight._position_why(p, "PF", []) for name, p in cases.items()}
+    for name, reasons in whys.items():
+        assert reasons and not _HANGUL.search(" ".join(reasons)), (name, reasons)
+        assert not any(re.search(r"\b(they|their|them)\b", r) for r in reasons), (name, reasons)
+    for name in ("first choice", "later choice", "can play"):
+        assert re.search(r"\byou(r)?\b", whys[name][0]), (name, whys[name])

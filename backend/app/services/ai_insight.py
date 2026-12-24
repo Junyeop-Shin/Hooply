@@ -96,17 +96,19 @@ def _skill(p: Player) -> float | None:
 
 
 def _position_why(p: Player, pos: str | None, team: list[Player]) -> list[str]:
+    """배정 포지션의 이유. 팀원용 한마디(체인 B)에만 들어가고 그 글은 선수에게 직접 말하므로, 영어는 you/your 로 적는다
+    (their/they 로 적으면 모델이 그대로 옮겨 "you are at PF because it is their …" 처럼 섞인다)."""
     if pos is None:
         return []
     rows = {pp.position.value: pp for pp in p.positions}
     row = rows.get(pos)
     out = []
     if row is not None and row.preference_rank == 1:
-        out.append(L("가장 선호하는 포지션", "their most preferred position"))
+        out.append(L("가장 선호하는 포지션", "your most preferred position"))
     elif row is not None and row.preference_rank:
-        out.append(L("두 번째 이후로 선호하는 포지션", "a position they prefer second or later"))
+        out.append(L("두 번째 이후로 선호하는 포지션", "a position you prefer second or later"))
     elif row is not None and row.can_play:
-        out.append(L("할 수 있다고 한 포지션", "a position they said they can play"))
+        out.append(L("할 수 있다고 한 포지션", "a position you said you can play"))
     else:
         out.append(L("팀 구성상 맡은 포지션", "assigned to round out the squad"))
 
