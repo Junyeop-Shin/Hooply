@@ -11,6 +11,7 @@ from html import escape
 import httpx
 
 from app.core.config import get_settings
+from app.core.i18n import L, use_lang
 
 RESEND_URL = "https://api.resend.com/emails"
 
@@ -39,14 +40,39 @@ def send(to: str, subject: str, text: str, html: str | None = None) -> bool:
 
 
 def send_password_reset(to: str, link: str) -> bool:
-    text = (
-        "HOOPLY 비밀번호 재설정 링크예요. 30분 안에 아래 링크를 열어 새 비밀번호를 정해 주세요.\n\n"
-        f"{link}\n\n"
-        "본인이 요청하지 않았다면 이 메일은 무시해도 돼요. 비밀번호는 바뀌지 않아요."
+    """재설정 메일 본문을 지금 언어로 만들어 보낸다. 받는 사람의 언어로 보내려면 `send_password_reset_for` 로 부른다."""
+    text = L(
+        (
+            "HOOPLY 비밀번호 재설정 링크예요. 30분 안에 아래 링크를 열어 새 비밀번호를 정해 주세요.\n\n"
+            f"{link}\n\n"
+            "본인이 요청하지 않았다면 이 메일은 무시해도 돼요. 비밀번호는 바뀌지 않아요."
+        ),
+        (
+            "Here is your HOOPLY password reset link. Open the link below within 30 minutes to set a new password.\n\n"
+            f"{link}\n\n"
+            "If you didn't request this, you can ignore this email. Your password won't change."
+        ),
     )
-    html = (
-        "<p>HOOPLY 비밀번호 재설정 링크예요. <b>30분 안에</b> 아래 버튼을 눌러 새 비밀번호를 정해 주세요.</p>"
-        f'<p><a href="{link}" style="display:inline-block;padding:12px 20px;background:#f26b1d;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">비밀번호 재설정</a></p>'
-        f'<p style="color:#666;font-size:12px">버튼이 안 눌리면 이 주소를 여세요: {link}<br>본인이 요청하지 않았다면 무시해도 돼요.</p>'
+    html = L(
+        (
+            "<p>HOOPLY 비밀번호 재설정 링크예요. <b>30분 안에</b> 아래 버튼을 눌러 새 비밀번호를 정해 주세요.</p>"
+            f'<p><a href="{link}" style="display:inline-block;padding:12px 20px;background:#f26b1d;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">비밀번호 재설정</a></p>'
+            f'<p style="color:#666;font-size:12px">버튼이 안 눌리면 이 주소를 여세요: {link}<br>본인이 요청하지 않았다면 무시해도 돼요.</p>'
+        ),
+        (
+            "<p>Here is your HOOPLY password reset link. Tap the button below <b>within 30 minutes</b> to set a new password.</p>"
+            f'<p><a href="{link}" style="display:inline-block;padding:12px 20px;background:#f26b1d;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">Reset password</a></p>'
+            f'<p style="color:#666;font-size:12px">If the button doesn\'t work, open this address: {link}<br>If you didn\'t request this, you can ignore this email.</p>'
+        ),
     )
-    return send(to, "[HOOPLY] 비밀번호 재설정", text, html)
+    return send(to, L("[HOOPLY] 비밀번호 재설정", "[HOOPLY] Reset password"), text, html)
+
+
+def send_password_reset_for(to: str, link: str, locale: str | None) -> bool:
+    """받는 사람의 언어(`users.locale`)로 재설정 메일을 보낸다 — 요청을 보낸 화면의 언어가 아니다.
+
+    비밀번호 찾기는 로그인 전에 누르므로 그 기기의 화면 언어가 계정의 언어와 다를 수 있다 (남이 대신 누를 수도 있다).
+    라우터가 응답을 보낸 뒤 BackgroundTasks 로 부른다. 본문은 `send_password_reset` 이 만든다.
+    """
+    with use_lang(locale):
+        return send_password_reset(to, link)

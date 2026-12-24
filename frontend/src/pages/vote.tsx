@@ -4,7 +4,8 @@
  * 0명이어도 낼 수 있다. 한 번 내면 못 고치므로 내기 전에 고른 사람을 확인받는다. 이유 칩은 선택한 사람 아래에 인라인.
  */
 import { useState } from 'react'
-import { squadName, squadStyle } from '../lib/squads'
+import { shownSquadName, squadName, squadStyle } from '../lib/squads'
+import { L, count } from '../lib/i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, errorMessage } from '../api/client'
@@ -40,14 +41,14 @@ export function VotePage() {
     // 내면 온 곳(일정 · 홈)으로 되돌아간다 — 완료 화면에 남겨 두면 뒤로 가기를 한 번 더 눌러야 했다
     onSuccess: () => {
       invalidateEvent(qc, id, ev.data?.team_id); qc.invalidateQueries({ queryKey: ['stats'] }); qc.invalidateQueries({ queryKey: ['me', 'badges'] })
-      toast('투표했어요. 다음 팀을 나눌 때 반영돼요.')
+      toast(L('투표했어요. 다음 팀을 나눌 때 반영돼요.', 'Vote submitted. It counts the next time squads are split.'))
       finish(`/events/${id}`, 1)
     },
-    onError: (e) => setMsg(errorMessage(e, '투표하지 못했어요. 다시 시도해 주세요.')),
+    onError: (e) => setMsg(errorMessage(e, L('투표하지 못했어요. 다시 시도해 주세요.', "Couldn't submit your vote. Try again."))),
   })
 
   const back = `/events/${id}`
-  if (ev.isLoading || t.isLoading) return <Screen><TopBar title="경기 후 투표" back={back} /><Spinner page /></Screen>
+  if (ev.isLoading || t.isLoading) return <Screen><TopBar title={L('경기 후 투표', 'Post-game vote')} back={back} /><Spinner page /></Screen>
 
   // 종료 전 / 비참석자 — 폼을 노출하지 않고 안내만 (스펙 6절)
   if (t.isError) {
@@ -55,16 +56,16 @@ export function VotePage() {
     const notOpen = err instanceof ApiError && err.code === 'SURVEY_NOT_OPEN'
     return (
       <Screen>
-        <TopBar title="경기 후 투표" back={back} />
+        <TopBar title={L('경기 후 투표', 'Post-game vote')} back={back} />
         <Content>
           {notOpen ? (
             <EmptyState
-              title="일정이 끝나면 투표할 수 있어요"
-              desc={ev.data ? `${fmtEvent(ev.data)} 일정이 끝나거나, 매니저가 경기 기록을 저장하면 열려요.` : undefined}
-              action={<Button variant="ghost" onClick={() => nav(back, { replace: true })}>일정으로 돌아가기</Button>}
+              title={L('일정이 끝나면 투표할 수 있어요', 'You can vote once the event ends')}
+              desc={ev.data ? L(`${fmtEvent(ev.data)} 일정이 끝나거나, 매니저가 경기 기록을 저장하면 열려요.`, `Voting opens when this event (${fmtEvent(ev.data)}) ends, or when a manager saves the game record.`) : undefined}
+              action={<Button variant="ghost" onClick={() => nav(back, { replace: true })}>{L('일정으로 돌아가기', 'Back to event')}</Button>}
             />
           ) : (
-            <LoadError message={errorMessage(err, '투표 명단을 불러오지 못했어요.')} onRetry={() => t.refetch()} retrying={t.isFetching} />
+            <LoadError message={errorMessage(err, L('투표 명단을 불러오지 못했어요.', "Couldn't load the vote list."))} onRetry={() => t.refetch()} retrying={t.isFetching} />
           )}
         </Content>
       </Screen>
@@ -75,11 +76,11 @@ export function VotePage() {
   const hasTeams = data.candidates.some((c) => c.is_same_team !== null)
   const groups: { key: string; title: string; items: VoteCandidate[] }[] = hasTeams
     ? [
-        { key: 'same', title: '우리 팀에서', items: data.candidates.filter((c) => c.is_same_team) },
-        { key: 'opp', title: '상대 팀에서', items: data.candidates.filter((c) => c.is_same_team === false) },
-        ...(data.candidates.some((c) => c.is_same_team === null) ? [{ key: 'etc', title: '팀 배정 없이 온 사람', items: data.candidates.filter((c) => c.is_same_team === null) }] : []),
+        { key: 'same', title: L('우리 팀에서', 'From my squad'), items: data.candidates.filter((c) => c.is_same_team) },
+        { key: 'opp', title: L('상대 팀에서', 'From the opponents'), items: data.candidates.filter((c) => c.is_same_team === false) },
+        ...(data.candidates.some((c) => c.is_same_team === null) ? [{ key: 'etc', title: L('팀 배정 없이 온 사람', 'Came without a squad'), items: data.candidates.filter((c) => c.is_same_team === null) }] : []),
       ]
-    : [{ key: 'all', title: '그날 참석한 사람', items: data.candidates }]
+    : [{ key: 'all', title: L('그날 참석한 사람', 'Who attended that day'), items: data.candidates }]
   const limitOf = (key: string) => (key === 'all' || key === 'etc' ? MAX_PER_SIDE * 2 : MAX_PER_SIDE)
   const countIn = (g: { items: VoteCandidate[] }) => g.items.filter((c) => picked.includes(c.player.id)).length
 
@@ -87,15 +88,15 @@ export function VotePage() {
   if (data.already_submitted) {
     return (
       <Screen>
-        <TopBar title="경기 후 투표" back={back} />
+        <TopBar title={L('경기 후 투표', 'Post-game vote')} back={back} />
         <Content>
           <Card className="text-center">
-            <p className="font-bold text-ink">투표를 마쳤어요</p>
-            <p className="text-xs text-muted">투표는 일정마다 한 번만 할 수 있어요.</p>
+            <p className="font-bold text-ink">{L('투표를 마쳤어요', "You've voted")}</p>
+            <p className="text-xs text-muted">{L('투표는 일정마다 한 번만 할 수 있어요.', 'You can vote only once per event.')}</p>
           </Card>
           <section>
-            <p className="mb-2 px-1 text-sm font-bold tracking-wide text-muted">다음에 같이 뛰고 싶은 사람</p>
-            {data.my_votes.length === 0 ? <p className="px-1 text-sm text-faint">아무도 뽑지 않았어요.</p> : (
+            <p className="mb-2 px-1 text-sm font-bold tracking-wide text-muted">{L('다음에 같이 뛰고 싶은 사람', "Who you'd like to play with next time")}</p>
+            {data.my_votes.length === 0 ? <p className="px-1 text-sm text-faint">{L('아무도 뽑지 않았어요.', "You didn't pick anyone.")}</p> : (
               <div className="space-y-2">
                 {data.my_votes.map((v) => {
                   const c = byId.get(v.target_player_id)
@@ -103,7 +104,7 @@ export function VotePage() {
                     <Card key={v.target_player_id} className="flex items-center gap-3 py-3">
                       <Avatar name={c?.player.display_name ?? '?'} src={c?.player.profile_image_url} />
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-ink">{c?.player.display_name ?? '참석자'}</p>
+                        <p className="font-semibold text-ink">{c?.player.display_name ?? L('참석자', 'Attendee')}</p>
                         {v.reason_tag && <p className="text-xs text-brand-ink">{reasonLabel(v.reason_tag, c?.is_same_team ?? null)}</p>}
                       </div>
                       {c && <SquadBadge c={c} />}
@@ -114,7 +115,7 @@ export function VotePage() {
             )}
           </section>
         </Content>
-        <BottomAction><Button variant="secondary" full onClick={() => nav(back, { replace: true })}>일정으로 돌아가기</Button></BottomAction>
+        <BottomAction><Button variant="secondary" full onClick={() => nav(back, { replace: true })}>{L('일정으로 돌아가기', 'Back to event')}</Button></BottomAction>
       </Screen>
     )
   }
@@ -137,12 +138,12 @@ export function VotePage() {
 
   return (
     <Screen>
-      <TopBar title="경기 후 투표" back={back} />
+      <TopBar title={L('경기 후 투표', 'Post-game vote')} back={back} />
       <Content>
         <FirstTimeTip id="vote" />
         <div className="px-1">
           {ev.data && <p className="text-xs font-semibold text-muted">{fmtEvent(ev.data)}</p>}
-          <p className="mt-2 text-sm leading-relaxed text-ink">다음에 또 같은 팀으로 뛰고 싶은 사람을 골라 주세요. {hasTeams ? '우리 팀 · 상대 팀에서 2명씩' : `최대 ${MAX_PER_SIDE * 2}명`} 고를 수 있고, 다음에 팀을 나눌 때 반영해요.</p>
+          <p className="mt-2 text-sm leading-relaxed text-ink">{L(`다음에 또 같은 팀으로 뛰고 싶은 사람을 골라 주세요. ${hasTeams ? '우리 팀 · 상대 팀에서 2명씩' : `최대 ${MAX_PER_SIDE * 2}명`} 고를 수 있고, 다음에 팀을 나눌 때 반영해요.`, `Pick the people you'd like to be on the same squad with again. You can pick ${hasTeams ? '2 each from your squad and the opponents' : `up to ${MAX_PER_SIDE * 2}`}, and it counts the next time squads are split.`)}</p>
         </div>
         {msg && <Alert>{msg}</Alert>}
 
@@ -151,8 +152,8 @@ export function VotePage() {
             <div className="mb-2 flex items-center justify-between px-1">
               <h3 className="text-sm font-bold tracking-wide text-muted">{g.title}</h3>
               <span className="flex items-center gap-2">
-                <span className={`text-xs font-semibold ${countIn(g) ? 'text-brand-ink' : 'text-faint'}`}>{countIn(g)}/{limitOf(g.key)}명 골랐어요</span>
-                {!collapsed[g.key] && countIn(g) > 0 && <button className="-my-3 -mr-1 flex min-h-11 items-center px-1 text-xs font-semibold text-ink-2" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: true }))}>접기</button>}
+                <span className={`text-xs font-semibold ${countIn(g) ? 'text-brand-ink' : 'text-faint'}`}>{L(`${countIn(g)}/${limitOf(g.key)}명 골랐어요`, `${countIn(g)}/${limitOf(g.key)} picked`)}</span>
+                {!collapsed[g.key] && countIn(g) > 0 && <button className="-my-3 -mr-1 flex min-h-11 items-center px-1 text-xs font-semibold text-ink-2" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: true }))}>{L('접기', 'Hide')}</button>}
               </span>
             </div>
             {collapsed[g.key] ? (
@@ -164,7 +165,7 @@ export function VotePage() {
                     </span>
                   ))}
                 </div>
-                <Button variant="link" className="shrink-0 whitespace-nowrap text-sm" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: false }))}>수정하기</Button>
+                <Button variant="link" className="shrink-0 whitespace-nowrap text-sm" onClick={() => setCollapsed((c) => ({ ...c, [g.key]: false }))}>{L('수정하기', 'Edit')}</Button>
               </Card>
             ) : (
             <div className="space-y-2">
@@ -198,17 +199,17 @@ export function VotePage() {
       <BottomAction>
         <Button full disabled={votes.length === 0} loading={submit.isPending} onClick={async () => {
           const names = picked.map((pid) => byId.get(pid)?.player.display_name).filter(Boolean).join(', ')
-          if (await confirm({ title: '이대로 투표를 마칠까요?', body: `${names}\n한 번 제출하면 수정할 수 없어요.`, confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate(votes)
+          if (await confirm({ title: L('이대로 투표를 마칠까요?', 'Submit your vote as it is?'), body: L(`${names}\n한 번 제출하면 수정할 수 없어요.`, `${names}\nOnce submitted, it can't be changed.`), confirmLabel: L('투표 마치기', 'Submit vote'), cancelLabel: L('다시 고르기', 'Pick again') })) submit.mutate(votes)
         }}>
-          {votes.length === 0 ? '같이 뛰고 싶은 사람을 골라 주세요' : `${votes.length}명 뽑고 투표 마치기`}
+          {votes.length === 0 ? L('같이 뛰고 싶은 사람을 골라 주세요', "Pick who you'd like to play with") : L(`${votes.length}명 뽑고 투표 마치기`, `Submit vote with ${count(votes.length, 'pick')}`)}
         </Button>
         {votes.length === 0 && (
           <button
             type="button" disabled={submit.isPending}
-            onClick={async () => { if (await confirm({ title: '아무도 뽑지 않고 투표를 마칠까요?', body: '한 번 제출하면 수정할 수 없어요.', confirmLabel: '투표 마치기', cancelLabel: '다시 고르기' })) submit.mutate([]) }}
+            onClick={async () => { if (await confirm({ title: L('아무도 뽑지 않고 투표를 마칠까요?', 'Submit your vote without picking anyone?'), body: L('한 번 제출하면 수정할 수 없어요.', "Once submitted, it can't be changed."), confirmLabel: L('투표 마치기', 'Submit vote'), cancelLabel: L('다시 고르기', 'Pick again') })) submit.mutate([]) }}
             className="mt-1 min-h-11 w-full text-sm font-semibold text-muted underline underline-offset-2"
           >
-            아무도 안 뽑고 마치기
+            {L('아무도 안 뽑고 마치기', 'Finish without picking anyone')}
           </button>
         )}
       </BottomAction>
@@ -217,10 +218,10 @@ export function VotePage() {
 }
 
 function SquadBadge({ c }: { c: VoteCandidate }) {
-  if (c.squad_no === null) return c.player.kind === 'GUEST' ? <Badge>게스트</Badge> : null
+  if (c.squad_no === null) return c.player.kind === 'GUEST' ? <Badge>{L('게스트', 'Guest')}</Badge> : null
   return (
     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${squadStyle(c.squad_no).card}`}>
-      {c.squad_name ?? squadName(c.squad_no)}
+      {shownSquadName(c.squad_name ?? squadName(c.squad_no))}
     </span>
   )
 }
@@ -231,8 +232,8 @@ function CandidateRow({ c, on, disabled, onClick }: { c: VoteCandidate; on: bool
     <button onClick={onClick} disabled={disabled} aria-pressed={on} className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 bg-surface px-3 py-2 text-left transition disabled:opacity-40 ${on ? 'border-court-500 bg-brand-soft' : 'border-line'}`}>
       <Avatar name={p.display_name} src={p.profile_image_url} />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold text-ink">{p.display_name}{p.kind === 'GUEST' && <span className="ml-1.5 text-[11px] text-muted">게스트</span>}</p>
-        <p className="truncate text-xs text-muted">{p.primary_position ?? p.playable_positions[0] ?? '포지션 미입력'}</p>
+        <p className="truncate font-semibold text-ink">{p.display_name}{p.kind === 'GUEST' && <span className="ml-1.5 text-[11px] text-muted">{L('게스트', 'Guest')}</span>}</p>
+        <p className="truncate text-xs text-muted">{p.primary_position ?? p.playable_positions[0] ?? L('포지션 미입력', 'No position set')}</p>
       </div>
       <SquadBadge c={c} />
       <span className={`flex size-6 items-center justify-center rounded-full text-xs font-bold ${on ? 'bg-brand text-on-brand' : 'border border-line-strong text-transparent'}`}>✓</span>

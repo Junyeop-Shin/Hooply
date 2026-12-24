@@ -4,6 +4,7 @@
 """
 
 import json
+import re
 
 import pytest
 from langchain_core.runnables import RunnableLambda
@@ -245,3 +246,68 @@ def test_tactics_explanation_permissions(client, club, signup, low_fit, monkeypa
     r = client.post(f"{API}/events/{eid}/tactics/ai-recommend", params={"squad_no": 1}, headers=outsider)
     assert r.status_code == 403 and r.json()["code"] == "NOT_ATTENDEE"
     assert client.post(f"{API}/events/{eid}/tactics/ai-recommend", params={"squad_no": 9}, headers=club["manager"]).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# 영어 (docs/12)
+# ---------------------------------------------------------------------------
+
+_HANGUL = re.compile("[가-힣]")
+
+
+# 검증: 영어 화면의 요청은 영어 프롬프트 · 영어 판단 재료로 부르고(실명은 여전히 없다), 팀 이름은 Black · White 로 되돌린다.
+#       한국어 결과와 캐시를 나눠 쓴다 — 같은 배정을 한국어로 열면 모델을 새로 부른다
+def test_english_request_uses_english_prompt_and_separate_cache(client, club, monkeypatch):
+    state = {"system": [], "human": []}
+
+    def structured(schema, **_kw):
+        def respond(messages):
+            d = dict(messages)
+            state["system"].append(d["system"])
+            state["human"].append(d["human"])
+            data = json.loads(d["human"])
+            if "teams" in data:  # 체인 A
+                teams = data["teams"]
+                return schema(
+                    summary=f"{teams[0]['team']} is strong inside, and {teams[1]['team']} shoots the 3-pointer.",
+                    key_players=[f"{t['team']} · {k['player']} — {k['role']}" for t in teams for k in t["key_players"]],
+                    chemistry=[f"{t['team']} · {p['players'][0]} and {p['players'][1]} — {p['why']}" for t in teams for p in t["pairs"]],
+                    gaps=[], watch_point="",
+                )
+            return schema(messages=[  # 체인 B
+                {"player": p["id"], "why_position": f"{p['id']}, this spot suits you.", "role": f"Play as the {p['role']}.", "partner": ""}
+                for p in data["players"]
+            ])
+        return RunnableLambda(respond)
+
+    monkeypatch.setattr(llm_model, "structured", structured)
+    m = club["manager"]
+    en = {"Accept-Language": "en"}
+    eid, _, cand = _adopt(client, club)
+    url = f"{API}/assignments/candidates/{cand['id']}/ai-explanation"
+
+    body = client.post(url, headers={**m, **en}).json()
+    assert body["fallback"] is False, body
+    assert body["summary"] == "Black is strong inside, and White shoots the 3-pointer."
+    assert body["key_players"] and all(k.startswith(("Black · ", "White · ")) for k in body["key_players"])
+    # 보낸 것: 영어 프롬프트, 영어 재료, 실명 없음
+    assert state["system"][0].startswith("You are") and not _HANGUL.search(state["system"][0])
+    assert not _HANGUL.search(state["human"][0]), state["human"][0]
+    assert not any(name in state["human"][0] for name in NAMES)
+    sent = json.loads(state["human"][0])
+    assert [t["team"] for t in sent["teams"]] == ["Alpha", "Bravo"]
+    # 같은 언어로 다시 열면 캐시, 한국어로 열면 새로 부른다 (한국어 프롬프트로)
+    assert client.post(url, headers={**m, **en}).json()["cached"] is True and len(state["system"]) == 1
+    client.post(url, headers=m)
+    assert len(state["system"]) == 2 and state["system"][1].startswith("당신은")
+    assert [t["team"] for t in json.loads(state["human"][1])["teams"]] == ["A", "B"]
+
+    # 팀원용(B)도 영어 프롬프트 · 영어 재료로, 가명은 실명으로 돌아온다
+    r = client.get(f"{API}/events/{eid}/assignment/adopted/ai-message", headers={**club["members"][3], **en})
+    assert r.status_code == 200, r.text
+    msg = r.json()
+    assert msg["fallback"] is False, msg
+    assert msg["role"].startswith("Play as the ") and msg["why_position"].endswith(", this spot suits you.")
+    assert not re.match(r"P\d", msg["why_position"])
+    assert state["system"][2].startswith("You are") and not _HANGUL.search(state["system"][2])
+    assert not _HANGUL.search(state["human"][2]), state["human"][2]

@@ -5,6 +5,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMe, useMyTeams } from '../lib/me'
+import { L } from '../lib/i18n'
 
 /**
  * 넓은 화면(PC · 태블릿, 30rem 부터)에서는 기둥 바깥이 한 단계 어두워지므로(index.css 의 body) 기둥에 바탕색을 직접 칠하고
@@ -83,7 +84,7 @@ export function TopBar({
             else nav(-1)
           }}
           className="-ml-0.5 flex size-11 shrink-0 items-center justify-center rounded-full text-xl active:bg-black/10"
-          aria-label="뒤로"
+          aria-label={L('뒤로', 'Back')}
         >
           ‹
         </button>
@@ -130,12 +131,12 @@ export function TabBar() {
   const { pathname } = useLocation()
   // 켜짐은 주소로 정한다 — "팀"은 기본 팀이 아닌 팀을 보고 있어도 켜져야 해서, 링크의 목적지와 견주는 NavLink 로는 안 된다
   const tabs = [
-    { to: '/', label: '홈', on: pathname === '/', icon: tabIcon.home },
-    { to: team ? `/teams/${team.team_id}` : '/teams/join', label: '팀', on: pathname.startsWith('/teams'), icon: tabIcon.team },
-    { to: '/me', label: '프로필', on: pathname === '/me', icon: tabIcon.me },
+    { to: '/', label: L('홈', 'Home'), on: pathname === '/', icon: tabIcon.home },
+    { to: team ? `/teams/${team.team_id}` : '/teams/join', label: L('팀', 'Team'), on: pathname.startsWith('/teams'), icon: tabIcon.team },
+    { to: '/me', label: L('프로필', 'Profile'), on: pathname === '/me', icon: tabIcon.me },
   ]
   return (
-    <nav aria-label="주 메뉴" className="safe-bottom sticky bottom-0 z-10 grid grid-cols-3 border-t border-white/10 bg-bar">
+    <nav aria-label={L('주 메뉴', 'Main menu')} className="safe-bottom sticky bottom-0 z-10 grid grid-cols-3 border-t border-white/10 bg-bar">
       {tabs.map((t) => (
         <Link
           key={t.label}

@@ -20,6 +20,10 @@ import { restoreSavedCache, startSavingCache } from './lib/saved-cache'
 import { useAuthStore } from './store/auth'
 import { reloadForNewVersion } from './lib/stale-chunk'
 import { API_ORIGIN } from './lib/env'
+import { applyHtmlLang } from './lib/i18n'
+import { LangSync } from './components/lang'
+
+applyHtmlLang()
 
 // 무료 서버는 잠들어 있으면 깨는 데 1분쯤 걸린다 — 로그인 화면을 보는 동안 미리 깨운다 (docs/10 C-10). 결과는 보지 않는다
 fetch(`${API_ORIGIN}/health`, { mode: 'no-cors' }).catch(() => {})
@@ -43,6 +47,7 @@ createRoot(document.getElementById('root')!).render(
           <LoadingHost />
           <SavedViewNotice />
           <MotionRoot />
+          <LangSync />
         </BrowserRouter>
       </QueryClientProvider>
     </ErrorBoundary>

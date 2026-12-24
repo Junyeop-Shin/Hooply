@@ -47,7 +47,7 @@ def get_onboarding_survey(db: DB):
     - **설계서:** 7.3절, 8.2절 척도, 8.3절 문항, 8.6절 버전 관리, 스펙 3~4절, S-03.
     """
     tpl = survey_service.get_active_template(db)
-    return SurveyTemplateView(template_id=tpl.id, version=tpl.version, name=tpl.name, questions=tpl.questions)
+    return survey_service.template_view(tpl)
 
 
 @router.post(

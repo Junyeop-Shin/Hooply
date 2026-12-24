@@ -32,8 +32,9 @@ import numpy as np
 
 from app.core import errors
 from app.core.errors import ErrorDetail
+from app.core.i18n import L
 from app.models import Player
-from app.models.enums import DEFAULT_SQUAD_NAMES, PlayerKind, Position, Strategy
+from app.models.enums import DEFAULT_SQUAD_NAMES, PlayerKind, Position, Strategy, squad_name_en
 from app.schemas.assignment import (
     AssignmentRunRequest,
     ConstraintViolation,
@@ -168,15 +169,15 @@ def prepare(roster: list[RosterPlayer], body: AssignmentRunRequest) -> Prepared:
     c = body.constraints
 
     if t not in (2, MAX_TEAMS):
-        v.append(ConstraintViolation(code="VALIDATION_ERROR", message="2팀 또는 3팀으로만 나눌 수 있어요."))
+        v.append(ConstraintViolation(code="VALIDATION_ERROR", message=L("2팀 또는 3팀으로만 나눌 수 있어요.", "You can only split into 2 or 3 squads.")))
     if n < t * 5:
-        v.append(ConstraintViolation(code="NOT_ENOUGH_PLAYERS", message=f"{t}팀을 만들려면 최소 {t * 5}명이 필요해요 (현재 {n}명)"))
+        v.append(ConstraintViolation(code="NOT_ENOUGH_PLAYERS", message=L(f"{t}팀을 만들려면 최소 {t * 5}명이 필요해요 (현재 {n}명)", f"You need at least {t * 5} people going to make {t} squads (now {n})")))
 
     # 알 수 없는 참가자
     referenced = {pid for g in c.lock_groups + c.separate_groups for pid in g} | {p.player_id for p in c.pins}
     unknown = sorted(pid for pid in referenced if pid not in rmap)
     if unknown:
-        v.append(ConstraintViolation(code="PLAYER_NOT_IN_TEAM", message="참석하지 않는 사람이 조건에 들어 있어요. 그 사람을 빼 주세요.", player_ids=unknown))
+        v.append(ConstraintViolation(code="PLAYER_NOT_IN_TEAM", message=L("참석하지 않는 사람이 조건에 들어 있어요. 그 사람을 빼 주세요.", "The rules include someone who isn't going. Remove that person."), player_ids=unknown))
 
     sizes = _squad_sizes(n, t) if t > 0 else []
     # 한 팀이 가질 수 있는 최대 인원 = 상대 팀에 5명을 남기는 선. 고르게 못 나누면 인원을 벌려서라도 묶음을 지킨다
@@ -203,7 +204,7 @@ def prepare(roster: list[RosterPlayer], body: AssignmentRunRequest) -> Prepared:
 
     for i, ids in enumerate(supernodes):
         if len(ids) > capacity > 0:
-            v.append(ConstraintViolation(code="LOCK_GROUP_TOO_LARGE", message=f"묶음이 {len(ids)}명이라 상대 팀에 {MIN_SQUAD}명이 남지 않아요 (한 팀 최대 {capacity}명).", player_ids=ids, group_no=i))
+            v.append(ConstraintViolation(code="LOCK_GROUP_TOO_LARGE", message=L(f"묶음이 {len(ids)}명이라 상대 팀에 {MIN_SQUAD}명이 남지 않아요 (한 팀 최대 {capacity}명).", f"A Keep together group has {len(ids)} people, which leaves fewer than {MIN_SQUAD} for the other squad (max {capacity} per squad)."), player_ids=ids, group_no=i))
 
     # SEPARATE: 슈퍼노드 쌍으로 변환. 같은 슈퍼노드 안에 있으면 충돌
     sep_pairs: set[tuple[int, int]] = set()
@@ -212,7 +213,7 @@ def prepare(roster: list[RosterPlayer], body: AssignmentRunRequest) -> Prepared:
         for a, b in itertools.combinations(ids, 2):
             na, nb = node_of[a], node_of[b]
             if na == nb:
-                v.append(ConstraintViolation(code="CONSTRAINT_CONFLICT", message="같은 팀으로 묶은 사람을 갈라놓을 수는 없어요.", player_ids=[a, b], group_no=gi))
+                v.append(ConstraintViolation(code="CONSTRAINT_CONFLICT", message=L("같은 팀으로 묶은 사람을 갈라놓을 수는 없어요.", "You can't keep apart people you've kept together."), player_ids=[a, b], group_no=gi))
             else:
                 sep_pairs.add((min(na, nb), max(na, nb)))
 
@@ -222,39 +223,42 @@ def prepare(roster: list[RosterPlayer], body: AssignmentRunRequest) -> Prepared:
         if p.player_id not in rmap:
             continue
         if not (1 <= p.squad_no <= t):
-            v.append(ConstraintViolation(code="VALIDATION_ERROR", message=f"팀 번호는 1~{t} 사이여야 해요.", player_ids=[p.player_id]))
+            v.append(ConstraintViolation(code="VALIDATION_ERROR", message=L(f"팀 번호는 1~{t} 사이여야 해요.", f"The squad number must be between 1 and {t}."), player_ids=[p.player_id]))
             continue
         node = node_of[p.player_id]
         sq = p.squad_no - 1
         if node in pins and pins[node] != sq:
-            v.append(ConstraintViolation(code="CONSTRAINT_CONFLICT", message="같이 묶은 사람을 서로 다른 팀에 미리 배치했어요.", player_ids=supernodes[node]))
+            v.append(ConstraintViolation(code="CONSTRAINT_CONFLICT", message=L("같이 묶은 사람을 서로 다른 팀에 미리 배치했어요.", "People kept together are pre-assigned to different squads."), player_ids=supernodes[node]))
         pins[node] = sq
     pinned_count = [0] * t
     for node, sq in pins.items():
         pinned_count[sq] += len(supernodes[node])
     for sq, cnt in enumerate(pinned_count):
         if sizes and cnt > capacity:
-            v.append(ConstraintViolation(code="SQUAD_OVERFLOW", message=f"{SQUAD_NAMES[sq]} 팀에 {cnt}명을 미리 배치하면 상대 팀에 {MIN_SQUAD}명이 남지 않아요 (한 팀 최대 {capacity}명)."))
+            v.append(ConstraintViolation(code="SQUAD_OVERFLOW", message=L(f"{SQUAD_NAMES[sq]} 팀에 {cnt}명을 미리 배치하면 상대 팀에 {MIN_SQUAD}명이 남지 않아요 (한 팀 최대 {capacity}명).", f"Pre-assigning {cnt} people to the {squad_name_en(SQUAD_NAMES[sq])} squad leaves fewer than {MIN_SQUAD} for the other squad (max {capacity} per squad).")))
     # SEPARATE 인데 같은 팀에 PIN
     for a, b in sep_pairs:
         if a in pins and b in pins and pins[a] == pins[b]:
-            v.append(ConstraintViolation(code="SEPARATE_INFEASIBLE", message="갈라놓은 두 사람을 같은 팀에 미리 배치했어요.", player_ids=supernodes[a] + supernodes[b]))
+            v.append(ConstraintViolation(code="SEPARATE_INFEASIBLE", message=L("갈라놓은 두 사람을 같은 팀에 미리 배치했어요.", "Two people kept apart are pre-assigned to the same squad."), player_ids=supernodes[a] + supernodes[b]))
 
 
     # 경고 (차단 아님)
     handlers = sum(1 for r in roster if r.can_handle)
     bigs = sum(1 for r in roster if r.can_big)
     if roster and handlers < t:
-        warnings.append(f"볼 운반(1번)을 맡을 사람이 {handlers}명뿐이라 팀마다 1명씩 두기 어려워요")
+        warnings.append(L(f"볼 운반(1번)을 맡을 사람이 {handlers}명뿐이라 팀마다 1명씩 두기 어려워요", f"Only {handlers} can bring the ball up (PG), so it's hard to put one on every squad"))
     if roster and bigs < t:
-        warnings.append(f"골밑(4·5번)을 맡을 사람이 {bigs}명뿐이라 팀마다 1명씩 두기 어려워요")
+        warnings.append(L(f"골밑(4·5번)을 맡을 사람이 {bigs}명뿐이라 팀마다 1명씩 두기 어려워요", f"Only {bigs} can play inside (PF · C), so it's hard to put one on every squad"))
     unknown_guests = [r for r in roster if r.is_guest and not r.known]
     if unknown_guests:
-        warnings.append(f"게스트 {len(unknown_guests)}명은 실력 정보가 없어 팀 평균으로 계산해요")
+        warnings.append(L(f"게스트 {len(unknown_guests)}명은 실력 정보가 없어 팀 평균으로 계산해요", f"{len(unknown_guests)} guest{'' if len(unknown_guests) == 1 else 's'} with no skill info will be counted at the team average"))
     # 설문도 실력 정렬도 없는 팀원 — 초대 링크로 막 온 새 팀원은 설문 전에 가입 · 응답할 수 있다 (docs/10 F-3)
     unknown_members = [r for r in roster if not r.is_guest and not r.known]
     if unknown_members:
-        warnings.append(f"팀원 {len(unknown_members)}명은 설문 · 실력 정렬이 없어 팀 평균으로 계산해요 (실력 정렬에서 칸에 넣으면 그 칸을 써요)")
+        warnings.append(L(
+            f"팀원 {len(unknown_members)}명은 설문 · 실력 정렬이 없어 팀 평균으로 계산해요 (실력 정렬에서 칸에 넣으면 그 칸을 써요)",
+            f"{len(unknown_members)} member{'' if len(unknown_members) == 1 else 's'} with no survey or skill ranking will be counted at the team average (put them in a tier in Skill ranking to use that tier)",
+        ))
 
     return Prepared(
         roster=rmap, team_count=t, sizes=sizes, supernodes=supernodes, node_of=node_of, pins=pins,
@@ -338,7 +342,7 @@ class Scored:
     def squads(self) -> list[list[RosterPlayer]]:
         if self._squads is None:
             if self._prep is None:
-                raise RuntimeError("Scored 에 명단도 준비 정보도 없어요")
+                raise RuntimeError("Scored 에 명단도 준비 정보도 없어요")  # i18n-ok — 코드 오류(개발자용). 사람에게는 500 기본 문구가 나간다
             self._squads = _squads_of(self._prep, self.partition)
         return self._squads
 
@@ -790,7 +794,7 @@ def _validate_prepared(prep: Prepared) -> ValidateResult:
     ideal = list(prep.sizes)
     if first_partition(prep) is None:
         code = "SEPARATE_INFEASIBLE" if prep.separate_pairs else "LOCK_PARTITION_INFEASIBLE"
-        msg = "갈라놓기를 모두 지키는 팀 구성이 없어요." if prep.separate_pairs else _partition_msg(prep)
+        msg = L("갈라놓기를 모두 지키는 팀 구성이 없어요.", "There's no way to split the squads that honors every Keep apart.") if prep.separate_pairs else _partition_msg(prep)
         return ValidateResult(feasible=False, violations=[ConstraintViolation(code=code, message=msg)], warnings=prep.warnings)
     if prep.team_count == 2 and len(prep.supernodes) <= MAX_SUPERNODES:  # 지역 탐색은 초기해 인원이라 실제 결과와 다를 수 있다 → run() 이 고른 안으로
         _warn_uneven(prep, ideal)
@@ -799,7 +803,7 @@ def _validate_prepared(prep: Prepared) -> ValidateResult:
 
 def _ro(n: int) -> str:
     """숫자 뒤 조사 '로/으로' — 끝자리를 읽는 소리 기준 (0 영·3 삼·6 육 은 받침이 있어 '으로')."""
-    return "으로" if n % 10 in (0, 3, 6) else "로"
+    return "으로" if n % 10 in (0, 3, 6) else "로"  # i18n-ok — 한국어 조사 (한국어 문장에만 쓴다)
 
 
 def _warn_uneven(prep: Prepared, ideal: list[int]) -> None:
@@ -807,17 +811,23 @@ def _warn_uneven(prep: Prepared, ideal: list[int]) -> None:
     if sorted(prep.sizes) != sorted(ideal):
         ordered = sorted(prep.sizes, reverse=True)
         small = ordered[-1]
-        note = f"묶음을 지키려고 {_TEAMS_WORD.get(len(ordered), '팀')} 인원을 {':'.join(map(str, ordered))}{_ro(small)} 나눴어요"
+        note = L(
+            f"묶음을 지키려고 {_TEAMS_WORD.get(len(ordered), '팀')} 인원을 {':'.join(map(str, ordered))}{_ro(small)} 나눴어요",
+            f"Split the squads {':'.join(map(str, ordered))} to keep the Keep together groups",
+        )
         if note not in prep.warnings:
             prep.warnings.append(note)
 
 
-_TEAMS_WORD = {2: "두 팀", 3: "세 팀"}
+_TEAMS_WORD = {2: "두 팀", 3: "세 팀"}  # i18n-ok — 한국어 문장에만 끼우는 낱말. 영어 문장은 쓰는 자리에서 따로 적는다
 
 
 def _partition_msg(prep: Prepared) -> str:
     sizes = sorted((len(ids) for ids in prep.supernodes if len(ids) > 1), reverse=True)
-    return f"{'명 그룹과 '.join(str(x) for x in sizes)}명 그룹으로는 {_TEAMS_WORD.get(prep.team_count, '팀')}을 각각 {MIN_SQUAD}명 이상으로 나눌 수 없어요."
+    return L(
+        f"{'명 그룹과 '.join(str(x) for x in sizes)}명 그룹으로는 {_TEAMS_WORD.get(prep.team_count, '팀')}을 각각 {MIN_SQUAD}명 이상으로 나눌 수 없어요.",
+        f"With Keep together groups of {' and '.join(str(x) for x in sizes)}, the squads can't each have at least {MIN_SQUAD} people.",
+    )
 
 
 def _raise_violations(vr: ValidateResult) -> None:

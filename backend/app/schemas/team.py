@@ -16,6 +16,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.core.i18n import L
 from app.models.enums import Position, TeamRole
 from app.schemas.common import ORMModel, PlayerCard, UserSummary
 
@@ -199,9 +200,9 @@ class RankingCreate(BaseModel):
     def _tiers_match(self) -> "RankingCreate":
         if self.tiers is not None:
             if len(self.tiers) != len(self.player_ids):
-                raise ValueError("tiers 는 player_ids 와 길이가 같아야 해요")
+                raise ValueError(L("tiers 는 player_ids 와 길이가 같아야 해요", "tiers must be the same length as player_ids"))
             if len(set(self.tiers)) < 2:
-                raise ValueError("두 칸 이상에 나눠 주세요. 모두 한 칸이면 실력 차이를 알 수 없어요")
+                raise ValueError(L("두 칸 이상에 나눠 주세요. 모두 한 칸이면 실력 차이를 알 수 없어요", "Use two or more tiers. With everyone in one tier, skill differences can't be told apart"))
         return self
 
 

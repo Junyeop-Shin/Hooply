@@ -29,7 +29,9 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.core import errors
 from app.core.config import get_settings
 from app.core.errors import ErrorDetail
+from app.core.i18n import L, T, is_en
 from app.db.session import lock_team_stats
+from app.db.survey_seed import SEED_EN
 from app.models import (
     Player,
     PlayerPosition,
@@ -51,7 +53,13 @@ from app.models.enums import (
     RatingSource,
     SelfRankLevel,
 )
-from app.schemas.survey import MyProfile, SurveyAnswerIn, SurveyResponseIn, TeamProfileSummary
+from app.schemas.survey import (
+    MyProfile,
+    SurveyAnswerIn,
+    SurveyResponseIn,
+    SurveyTemplateView,
+    TeamProfileSummary,
+)
 from app.services.player_service import grade_of
 
 PRIOR_SCALE = 2.0  # z 1.0 = 쿼터당 2점 (9.3절: 개인 실력 표준편차 2점)
@@ -111,8 +119,29 @@ def get_active_template(db: Session) -> SurveyTemplate:
         .order_by(SurveyTemplate.version.desc())
     )
     if tpl is None:
-        raise errors.NotFound("설문을 준비하지 못했어요. 잠시 뒤 다시 시도해 주세요.")
+        raise errors.NotFound(L("설문을 준비하지 못했어요. 잠시 뒤 다시 시도해 주세요.", "The survey isn't ready. Try again in a moment."))
     return tpl
+
+
+def template_view(tpl: SurveyTemplate) -> SurveyTemplateView:
+    """설문 템플릿 → 응답. 영어 요청이면 시드에 영어 짝이 있는 문구(survey_seed.SEED_EN)를 영어로 바꿔 싣는다.
+
+    DB 의 문구는 한국어 그대로다 — 바꾸는 것은 응답으로 만든 사본뿐이고 `tpl` 은 건드리지 않는다.
+    표에 없는 문구(운영에서 고친 문구)는 한국어로 나간다.
+    """
+    view = SurveyTemplateView(template_id=tpl.id, version=tpl.version, name=tpl.name, questions=tpl.questions)
+    if not is_en():
+        return view
+    view.name = SEED_EN.get(view.name, view.name)
+    for q in view.questions:
+        q.question_text = SEED_EN.get(q.question_text, q.question_text)
+        if q.help_text is not None:
+            q.help_text = SEED_EN.get(q.help_text, q.help_text)
+        if q.group_label is not None:
+            q.group_label = SEED_EN.get(q.group_label, q.group_label)
+        for o in q.options:
+            o.label = SEED_EN.get(o.label, o.label)
+    return view
 
 
 # ---------------------------------------------------------------------------
@@ -128,34 +157,38 @@ def _validate_answers(tpl: SurveyTemplate, answers: list[SurveyAnswerIn]) -> dic
     for a in answers:
         q = q_by_id.get(a.question_id)
         if q is None:
-            details.append(ErrorDetail(field=f"question_id={a.question_id}", reason="이 설문에 없는 질문이에요."))
+            details.append(ErrorDetail(field=f"question_id={a.question_id}", reason=L("이 설문에 없는 질문이에요.", "This question isn't in this survey.")))
             continue
         if a.question_id in seen:
-            details.append(ErrorDetail(field=q.code, reason="같은 질문에 두 번 답했어요."))
+            details.append(ErrorDetail(field=q.code, reason=L("같은 질문에 두 번 답했어요.", "The same question was answered twice.")))
             continue
         if q.answer_type == AnswerType.STEPPER:
             if a.numeric_value is None or a.selected_option_ids:
-                details.append(ErrorDetail(field=q.code, reason="숫자로 답하는 질문이에요."))
+                details.append(ErrorDetail(field=q.code, reason=L("숫자로 답하는 질문이에요.", "This question takes a number.")))
             elif not (120 <= a.numeric_value <= 250):
-                details.append(ErrorDetail(field=q.code, reason="키는 120~250cm 사이로 적어 주세요."))
+                details.append(ErrorDetail(field=q.code, reason=L("키는 120~250cm 사이로 적어 주세요.", "Enter a height between 120 and 250 cm.")))
         else:
             valid_ids = {o.id for o in q.options}
             if a.numeric_value is not None or not a.selected_option_ids:
-                details.append(ErrorDetail(field=q.code, reason="선택지를 하나 이상 골라 주세요."))
+                details.append(ErrorDetail(field=q.code, reason=L("선택지를 하나 이상 골라 주세요.", "Pick at least one choice.")))
             elif not set(a.selected_option_ids) <= valid_ids:
-                details.append(ErrorDetail(field=q.code, reason="이 질문에 없는 선택지예요."))
+                details.append(ErrorDetail(field=q.code, reason=L("이 질문에 없는 선택지예요.", "That choice isn't part of this question.")))
             elif q.answer_type != AnswerType.MULTI_CHIP and len(a.selected_option_ids) != 1:
-                details.append(ErrorDetail(field=q.code, reason="하나만 골라 주세요."))
+                details.append(ErrorDetail(field=q.code, reason=L("하나만 골라 주세요.", "Pick only one.")))
         seen[a.question_id] = a
     missing = [q.code for q in tpl.questions if q.id not in seen]
     if missing:
-        details.append(ErrorDetail(field=",".join(missing), reason="아직 답하지 않은 질문이 있어요."))
+        details.append(ErrorDetail(field=",".join(missing), reason=L("아직 답하지 않은 질문이 있어요.", "Some questions haven't been answered yet.")))
     if details:
-        raise errors.ValidationError("설문 답변을 다시 확인해 주세요.", details=details)
+        raise errors.ValidationError(L("설문 답변을 다시 확인해 주세요.", "Please check your survey answers."), details=details)
     return seen
 
 
-_ALREADY = "이미 설문을 했어요. 실력이 달라졌다면 내 프로필에서 다시 할 수 있어요."
+# 모듈을 불러올 때 만드는 값이라 T — 오류 문구로 던지면 오류 처리기가 요청 언어로 고른다
+_ALREADY = T(
+    "이미 설문을 했어요. 실력이 달라졌다면 내 프로필에서 다시 할 수 있어요.",
+    "You've already done the survey. If your skill has changed, you can retake it in My profile.",
+)
 
 
 def retake_at(resp: SurveyResponse) -> datetime:
@@ -167,7 +200,7 @@ def retake_at(resp: SurveyResponse) -> datetime:
 def _tpl_checked(db: Session, body: SurveyResponseIn) -> tuple[SurveyTemplate, dict[int, SurveyAnswerIn]]:
     tpl = get_active_template(db)
     if body.template_id is not None and body.template_id != tpl.id:
-        raise errors.ValidationError("설문이 새로 바뀌었어요. 화면을 새로고침해 주세요.")
+        raise errors.ValidationError(L("설문이 새로 바뀌었어요. 화면을 새로고침해 주세요.", "The survey has been updated. Refresh the page."))
     return tpl, _validate_answers(tpl, body.answers)
 
 
@@ -222,7 +255,7 @@ def my_response(db: Session, user: User) -> SurveyResponse:
         select(SurveyResponse).where(SurveyResponse.user_id == user.id).options(selectinload(SurveyResponse.answers))
     )
     if resp is None:
-        raise errors.NotFound("아직 설문을 한 적이 없어요.")
+        raise errors.NotFound(L("아직 설문을 한 적이 없어요.", "You haven't done the survey yet."))
     return resp
 
 
@@ -235,10 +268,10 @@ def retake(db: Session, user: User, body: SurveyResponseIn) -> SurveyResponse:
     """
     resp = db.scalar(select(SurveyResponse).where(SurveyResponse.user_id == user.id).with_for_update())
     if resp is None:
-        raise errors.NotFound("아직 설문을 한 적이 없어요. 먼저 설문을 해 주세요.")
+        raise errors.NotFound(L("아직 설문을 한 적이 없어요. 먼저 설문을 해 주세요.", "You haven't done the survey yet. Do the survey first."))
     if _now() < retake_at(resp):
         d = retake_at(resp).astimezone(ZoneInfo(get_settings().timezone))
-        raise errors.AlreadySubmitted(f"설문은 {d.month}월 {d.day}일부터 다시 할 수 있어요.")
+        raise errors.AlreadySubmitted(L(f"설문은 {d.month}월 {d.day}일부터 다시 할 수 있어요.", f"You can retake the survey from {d:%b} {d.day}."))
     tpl, by_q = _tpl_checked(db, body)
 
     for old in list(resp.answers):
@@ -534,7 +567,11 @@ def recompute_team_priors(db: Session, team_id: int) -> int:
             continue
         z = (0.5 * sz + 0.5 * rz) if (sz is not None and rz is not None) else (sz if sz is not None else rz)
         source = PriorSource.SURVEY if sz is not None else PriorSource.MANAGER
-        reason = "설문과 매니저가 나눈 칸을 합쳐 계산" if (sz is not None and rz is not None) else ("설문 결과로 다시 계산" if sz is not None else "매니저가 나눈 칸 반영")
+        # 이력에 저장하는 사유 — 계산을 일으킨 요청의 언어로 남는다 (core/i18n.py)
+        reason = (
+            L("설문과 매니저가 나눈 칸을 합쳐 계산", "Combined the survey and the manager's tiers") if (sz is not None and rz is not None)
+            else (L("설문 결과로 다시 계산", "Recalculated from the survey") if sz is not None else L("매니저가 나눈 칸 반영", "Applied the manager's tiers"))
+        )
         prof = p.profile or PlayerProfile(player_id=p.id)
         if p.profile is None:
             p.profile = prof
@@ -559,7 +596,7 @@ def recompute_team_priors(db: Session, team_id: int) -> int:
                 SkillRatingHistory(
                     player_id=p.id, source=RatingSource.MANAGER_SORT if sz is None else RatingSource.SURVEY,
                     before_value=before, after_value=after, delta=(after - (before or Decimal(0))),
-                    ref_type="team_recompute", ref_id=team_id, reason=f"{reason} (응답자 {n}명)",
+                    ref_type="team_recompute", ref_id=team_id, reason=L(f"{reason} (응답자 {n}명)", f"{reason} ({n} respondent{'' if n == 1 else 's'})"),
                 )
             )
     _reset_unranked(db, team_id, set(players))
@@ -612,7 +649,10 @@ def _reset_unranked(db: Session, team_id: int, done: set[int]) -> None:
             SkillRatingHistory(
                 player_id=p.id, source=RatingSource.MANAGER_SORT, before_value=before, after_value=after,
                 delta=None if after is None else after - (before or Decimal(0)), ref_type="team_recompute", ref_id=team_id,
-                reason="매니저 정렬에서 빠짐" + (" — 게스트 등급으로" if p.kind == PlayerKind.GUEST else " — 설문 · 정렬 없음"),
+                reason=L(
+                    "매니저 정렬에서 빠짐" + (" — 게스트 등급으로" if p.kind == PlayerKind.GUEST else " — 설문 · 정렬 없음"),
+                    "Left out of the manager's ranking" + (" — using the guest grade" if p.kind == PlayerKind.GUEST else " — no survey or ranking"),
+                ),
             )
         )
 
@@ -647,7 +687,7 @@ def check_unique_positions(positions) -> None:
     seen = set()
     for p in positions:
         if p.position in seen:
-            raise errors.ValidationError(f"{p.position} 포지션을 두 번 골랐어요.")
+            raise errors.ValidationError(L(f"{p.position} 포지션을 두 번 골랐어요.", f"The {p.position} position was picked twice."))
         seen.add(p.position)
 
 

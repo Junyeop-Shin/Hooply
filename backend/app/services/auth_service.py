@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import errors
+from app.core.i18n import L
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -37,7 +38,7 @@ from app.models import AuditLog, AuthIdentity, Player, RevokedToken, User, UserA
 from app.models.enums import AuthProvider, PlayerKind, PlayerStatus, TeamRole
 from app.schemas.auth import LoginRequest, SignupRequest, TokenPair
 
-ANON_NAME = "탈퇴한 회원"
+ANON_NAME = "탈퇴한 회원"  # i18n-ok — 탈퇴한 사람의 이름으로 저장하는 값(데이터). 남은 팀원이 보는 이름이라 탈퇴하는 사람의 언어로 고르지 않는다
 
 
 def normalize_email(email: str) -> str:
@@ -254,7 +255,7 @@ def maybe_cleanup_tokens(db: Session) -> None:
         purge_deleted_user_pii(db)
     except Exception:
         db.rollback()
-        logging.getLogger("hooply").exception("만료 토큰 · 감사 로그 개인정보 청소 실패")
+        logging.getLogger("hooply").exception("만료 토큰 · 감사 로그 개인정보 청소 실패")  # i18n-ok — 로그
 
 
 def logout(db: Session, refresh_token: str) -> None:
@@ -276,9 +277,9 @@ def change_password(db: Session, user: User, current: str, new: str) -> TokenPai
     토큰 세대(`users.token_version`)를 올려 다른 기기의 로그인을 모두 끊고, 지금 기기가 계속 쓸 새 토큰 쌍을 돌려준다.
     """
     if user.password_hash is None:
-        raise errors.ValidationError("이메일 비밀번호가 없는 계정이에요. 로그인 화면의 '비밀번호 찾기'로 먼저 만들어 주세요.")
+        raise errors.ValidationError(L("이메일 비밀번호가 없는 계정이에요. 로그인 화면의 '비밀번호 찾기'로 먼저 만들어 주세요.", "This account has no email password. Create one first with 'Forgot password' on the login screen."))
     if not verify_password(current, user.password_hash):
-        raise errors.InvalidCredentials("현재 비밀번호가 맞지 않아요.")
+        raise errors.InvalidCredentials(L("현재 비밀번호가 맞지 않아요.", "The current password is incorrect."))
     user.password_hash = hash_password(new)
     user.token_version = (user.token_version or 0) + 1
     expire_reset_tokens(db, user.id)  # 바꾸기 전에 받아 둔 재설정 링크로 다시 바꿀 수 없게
@@ -316,9 +317,9 @@ def delete_account(db: Session, user: User, password: str | None = None) -> None
 
     if user.password_hash is not None:
         if password is None:
-            raise errors.InvalidCredentials("계정을 삭제하려면 현재 비밀번호를 입력해 주세요.")
+            raise errors.InvalidCredentials(L("계정을 삭제하려면 현재 비밀번호를 입력해 주세요.", "Enter your current password to delete your account."))
         if not verify_password(password, user.password_hash):
-            raise errors.InvalidCredentials("현재 비밀번호가 맞지 않아요.")
+            raise errors.InvalidCredentials(L("현재 비밀번호가 맞지 않아요.", "The current password is incorrect."))
     players = db.scalars(select(Player).where(Player.user_id == user.id, Player.status == PlayerStatus.ACTIVE)).all()
     for p in players:
         if p.role != TeamRole.MANAGER:
@@ -330,7 +331,7 @@ def delete_account(db: Session, user: User, password: str | None = None) -> None
             select(Player.id).where(Player.team_id == p.team_id, Player.status == PlayerStatus.ACTIVE, Player.role == TeamRole.MANAGER, Player.id != p.id).limit(1)
         )
         if others is not None and other_mgr is None:
-            raise errors.CannotDemoteLastManager(f"'{p.team.name}' 팀의 유일한 매니저예요. 다른 팀원에게 매니저를 넘긴 뒤 탈퇴해 주세요.")
+            raise errors.CannotDemoteLastManager(L(f"'{p.team.name}' 팀의 유일한 매니저예요. 다른 팀원에게 매니저를 넘긴 뒤 탈퇴해 주세요.", f"You're the only manager of '{p.team.name}'. Make another member a manager, then delete your account."))
     now = datetime.now(UTC)
     from app.services import event_service
 
@@ -372,8 +373,8 @@ def delete_account(db: Session, user: User, password: str | None = None) -> None
 # ---------------------------------------------------------------------------
 
 
-def forgot_password(db: Session, email: str) -> tuple[str, str] | None:
-    """계정이 있으면 30분짜리 토큰(해시만 저장)을 만들고 (받는 주소, 링크)를 돌려준다. 없으면 None.
+def forgot_password(db: Session, email: str) -> tuple[str, str, str] | None:
+    """계정이 있으면 30분짜리 토큰(해시만 저장)을 만들고 (받는 주소, 링크, 계정 언어)를 돌려준다. 없으면 None.
 
     메일은 호출부(라우터)가 응답을 보낸 뒤 BackgroundTasks 로 보낸다 — 메일 발송 시간이 응답 시간에 섞이면 계정
     존재 여부가 드러난다. 응답은 호출부가 항상 202 로 고정한다. 카카오로만 가입해 비밀번호가 없는 계정도 이 경로로
@@ -394,7 +395,7 @@ def forgot_password(db: Session, email: str) -> tuple[str, str] | None:
     db.add(PasswordResetToken(user_id=user.id, token_hash=digest, expires_at=datetime.now(UTC) + timedelta(minutes=s.password_reset_minutes)))
     db.commit()
     link = f"{s.frontend_base_url.rstrip('/')}/password/reset?token={raw}"
-    return user.email, link
+    return user.email, link, user.locale  # 메일은 받는 사람의 언어로 보낸다 (mail_service.send_password_reset_for)
 
 
 def expire_reset_tokens(db: Session, user_id: int) -> None:

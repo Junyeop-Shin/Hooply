@@ -14,7 +14,9 @@ from fastapi.middleware.gzip import GZipMiddleware
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
+from app.core.i18n import LocaleMiddleware
 
+# i18n-off — API 문서(OpenAPI)의 설명 · 태그 표. 사람에게 응답으로 나가는 문구가 아니다
 APP_DESCRIPTION = """\
 농구 동호회 팀 매칭 서비스 백엔드 — 설계서 v0.3 **7장 API 명세**의 구현입니다.
 
@@ -140,6 +142,7 @@ OPENAPI_TAGS = [
         "description": "헬스 체크 등 서비스 상태 확인용 엔드포인트. 인증 불필요, `/api/v1` 접두사 없음.",
     },
 ]
+# i18n-on
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -173,9 +176,9 @@ def migrate_if_behind() -> bool:
     # DB 가 이 코드보다 앞선 리비전이면(새 배포를 되돌림) alembic 이 실패해 서버가 안 뜬다 — 경고만 남기고 띄운다.
     # 마이그레이션은 더한 것만 있어서(컬럼 · 표 · CHECK) 옛 코드가 새 스키마에서도 돈다
     if current is not None and current not in {r.revision for r in script.walk_revisions()}:
-        logging.getLogger("hooply").warning("DB 스키마 %s 가 이 코드(%s)보다 앞서요 — 마이그레이션하지 않고 그대로 띄워요", current, head)
+        logging.getLogger("hooply").warning("DB 스키마 %s 가 이 코드(%s)보다 앞서요 — 마이그레이션하지 않고 그대로 띄워요", current, head)  # i18n-ok — 로그
         return False
-    logging.getLogger("hooply").info("DB 스키마 %s → %s 마이그레이션", current, head)
+    logging.getLogger("hooply").info("DB 스키마 %s → %s 마이그레이션", current, head)  # i18n-ok — 로그
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND_DIR, check=True)
     return True
 
@@ -197,11 +200,11 @@ def _startup_cleanup() -> None:
         from app.services.auth_service import cleanup_expired_tokens, purge_deleted_user_pii
 
         with SessionLocal() as db:
-            logging.getLogger("hooply").info("만료 토큰 청소: %s", cleanup_expired_tokens(db))
-            logging.getLogger("hooply").info("탈퇴 계정 감사 로그 개인정보 가림: %s건", purge_deleted_user_pii(db))
-            logging.getLogger("hooply").info("오래된 AI 결과 청소: %s건", cleanup_old_results(db))
+            logging.getLogger("hooply").info("만료 토큰 청소: %s", cleanup_expired_tokens(db))  # i18n-ok — 로그
+            logging.getLogger("hooply").info("탈퇴 계정 감사 로그 개인정보 가림: %s건", purge_deleted_user_pii(db))  # i18n-ok — 로그
+            logging.getLogger("hooply").info("오래된 AI 결과 청소: %s건", cleanup_old_results(db))  # i18n-ok — 로그
     except Exception:
-        logging.getLogger("hooply").exception("시작 시 토큰 청소 실패")
+        logging.getLogger("hooply").exception("시작 시 토큰 청소 실패")  # i18n-ok — 로그
 
 
 def create_app() -> FastAPI:
@@ -228,6 +231,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # 요청마다 화면이 알린 언어(Accept-Language: en)를 읽어 서버 문구를 그 언어로 고른다 (core/i18n.py)
+    app.add_middleware(LocaleMiddleware)
     install_error_handlers(app)
     app.include_router(api_router, prefix=settings.api_prefix)
     from app.core.config import db_host_for_log

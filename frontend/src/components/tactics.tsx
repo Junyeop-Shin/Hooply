@@ -13,22 +13,24 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, errorMessage } from '../api/client'
 import { tacticStarsApi, tacticsApi, teamPlaysApi } from '../api/tactics'
 import type { AiTacticItem, EventView, Play, PlayLineup, SlotLineup, SquadRecommendation, TacticRole } from '../api/types'
-import { DEFENSE_LABEL, ROLE_LABEL } from '../lib/tactics'
+import { DEFENSE_LABEL, ROLE_COL, ROLE_LABEL } from '../lib/tactics'
 import { Thinking, TypedSections } from './ai-cards'
 import { FirstTimeTip } from './tutorial'
-import { squadStyle } from '../lib/squads'
+import { shownSquadName, squadStyle } from '../lib/squads'
+import { fmtDay } from '../lib/format'
+import { L, people } from '../lib/i18n'
 import { Badge, Button, LoadError, SectionTitle, Spinner } from './ui'
 
 export const CIRCLED = ['①', '②', '③', '④', '⑤']
 /** 역할 이름 한 줄 풀이 — 역할 이름 옆 · 아래에 작게 붙인다 */
 export const ROLE_HINT: Record<TacticRole, string> = {
-  ball_handler: '공을 몰고 와서 공격을 시작해요',
-  screener_roll: '스크린을 건 뒤 골밑으로 들어가요',
-  screener_pop: '스크린을 건 뒤 바깥으로 빠져 슛을 노려요',
-  shooter: '바깥에서 공을 받아 바로 던져요',
-  cutter: '공 없이 골밑으로 파고들어요',
-  post: '골밑에서 수비를 등지고 공을 받아요',
-  spacer: '바깥에 서서 수비를 벌려 줘요',
+  ball_handler: L('공을 몰고 와서 공격을 시작해요', 'Brings the ball up and starts the offense'),
+  screener_roll: L('스크린을 건 뒤 골밑으로 들어가요', 'Sets a screen, then rolls to the rim'),
+  screener_pop: L('스크린을 건 뒤 바깥으로 빠져 슛을 노려요', 'Sets a screen, then pops out for a shot'),
+  shooter: L('바깥에서 공을 받아 바로 던져요', 'Catches the ball outside and shoots right away'),
+  cutter: L('공 없이 골밑으로 파고들어요', 'Cuts to the rim without the ball'),
+  post: L('골밑에서 수비를 등지고 공을 받아요', 'Takes the ball near the rim with their back to the defender'),
+  spacer: L('바깥에 서서 수비를 벌려 줘요', 'Stays outside to spread the defense'),
 }
 const mmdd = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
 /** play_key → 전술판 주소의 키 ("preset:high_pnr" → "high_pnr", "team:12" → "team_12") */
@@ -85,31 +87,31 @@ export function TacticsTab({ teamId }: { teamId: number }) {
       <FirstTimeTip id="tactics" />
       {top.length > 0 && (
         <section>
-          <SectionTitle>별표 전술</SectionTitle>
+          <SectionTitle>{L('별표 전술', 'Starred plays')}</SectionTitle>
           <PresetList items={top} {...row} />
         </section>
       )}
 
       <section>
-        <SectionTitle action={<Link to={`/teams/${teamId}/plays/new`} className="-my-2 flex min-h-11 items-center text-sm font-semibold text-brand-ink">+ 새 전술 만들기</Link>}>우리 팀 전술</SectionTitle>
-        {own.isLoading ? <Spinner /> : own.isError && !own.data ? <LoadError message="우리 팀 전술을 불러오지 못했어요." onRetry={() => own.refetch()} retrying={own.isFetching} /> : own.data?.items.length ? (
-          rest(own.data.items.map((v) => v.play)).length ? <PresetList items={rest(own.data.items.map((v) => v.play))} {...row} /> : <p className="px-1 text-sm text-muted">모두 별표 전술에 있어요.</p>
+        <SectionTitle action={<Link to={`/teams/${teamId}/plays/new`} className="-my-2 flex min-h-11 items-center text-sm font-semibold text-brand-ink">{L('+ 새 전술 만들기', '+ Create a play')}</Link>}>{L('우리 팀 전술', "Your team's plays")}</SectionTitle>
+        {own.isLoading ? <Spinner /> : own.isError && !own.data ? <LoadError message={L('우리 팀 전술을 불러오지 못했어요.', "Couldn't load your team's plays.")} onRetry={() => own.refetch()} retrying={own.isFetching} /> : own.data?.items.length ? (
+          rest(own.data.items.map((v) => v.play)).length ? <PresetList items={rest(own.data.items.map((v) => v.play))} {...row} /> : <p className="px-1 text-sm text-muted">{L('모두 별표 전술에 있어요.', "They're all under Starred plays.")}</p>
         ) : (
-          <p className="px-1 text-sm text-muted">코트 위에 다섯 명의 움직임을 그려 우리 팀만의 전술을 만들 수 있어요. 역할은 움직임에 따라 자동으로 정해지고, AI가 자리마다 할 일을 풀어 줘요.</p>
+          <p className="px-1 text-sm text-muted">{L('코트 위에 다섯 명의 움직임을 그려 우리 팀만의 전술을 만들 수 있어요. 역할은 움직임에 따라 자동으로 정해지고, AI가 자리마다 할 일을 풀어 줘요.', "Draw five players' movements on the court to make a play of your own. Roles are set automatically from the movements, and AI explains what each spot does.")}</p>
         )}
       </section>
 
-      <PresetGroup title="전술 목록" items={shown} loading={presets.isLoading} row={row}
-        error={presets.isError && !presets.data ? <LoadError message="전술 목록을 불러오지 못했어요." onRetry={() => presets.refetch()} retrying={presets.isFetching} /> : undefined}
+      <PresetGroup title={L('전술 목록', 'Play library')} items={shown} loading={presets.isLoading} row={row}
+        error={presets.isError && !presets.data ? <LoadError message={L('전술 목록을 불러오지 못했어요.', "Couldn't load the play library.")} onRetry={() => presets.refetch()} retrying={presets.isFetching} /> : undefined}
         // 고르기 칩은 목록이 있을 때만. 고른 수비에 맞는 전술이 없어도(모두 별표로 올라간 경우) 칩은 남겨 다시 고를 수 있게 한다
         action={halfCourt?.length ? <DefenseChips value={defense} onChange={setDefense} /> : undefined}
-        emptyText={halfCourt?.length ? '고른 수비에 맞는 전술이 여기에는 없어요.' : undefined}
+        emptyText={halfCourt?.length ? L('고른 수비에 맞는 전술이 여기에는 없어요.', 'No plays here match the defense you picked.') : undefined}
       />
       <PresetGroup
-        title="인바운드" desc="골밑 베이스라인에서 공을 넣을 때 쓰는 전술이에요. 오늘 추천에는 들어가지 않아요."
+        title={L('인바운드', 'Inbound')} desc={L('골밑 베이스라인에서 공을 넣을 때 쓰는 전술이에요. 오늘 추천에는 들어가지 않아요.', "Plays for inbounding from the baseline under the basket. They aren't part of today's recommendations.")}
         items={presets.data && rest(presets.data.items.filter((p) => p.situation === 'inbound'))} loading={presets.isLoading} row={row}
       />
-      {star.isError && <p className="px-1 text-xs text-danger-ink">{errorMessage(star.error, '별표를 바꾸지 못했어요.')}</p>}
+      {star.isError && <p className="px-1 text-xs text-danger-ink">{errorMessage(star.error, L('별표를 바꾸지 못했어요.', "Couldn't change the star."))}</p>}
     </div>
   )
 }
@@ -117,12 +119,12 @@ export function TacticsTab({ teamId }: { teamId: number }) {
 type RowProps = { starred: string[]; canStar: boolean; onStar: (key: string, on: boolean) => void; onOpen: (key: string) => void }
 
 type DefenseFilter = 'all' | 'man' | 'zone'
-const DEFENSE_FILTERS: [DefenseFilter, string][] = [['all', '전체'], ['man', '맨투맨'], ['zone', '지역']]
+const DEFENSE_FILTERS: [DefenseFilter, string][] = [['all', L('전체', 'All')], ['man', L('맨투맨', 'Man-to-man')], ['zone', L('지역', 'Zone')]]
 
 /** 수비 유형 고르기 칩 — 팀원 관리의 정렬 칩과 같은 모양 (보이는 칩은 작게, 누르는 칸은 44px) */
 function DefenseChips({ value, onChange }: { value: DefenseFilter; onChange: (v: DefenseFilter) => void }) {
   return (
-    <div className="-my-2 flex" role="group" aria-label="수비 유형 고르기">
+    <div className="-my-2 flex" role="group" aria-label={L('수비 유형 고르기', 'Filter by defense')}>
       {DEFENSE_FILTERS.map(([k, label]) => (
         <button key={k} type="button" onClick={() => onChange(k)} aria-pressed={value === k} className="flex min-h-11 items-center px-0.5">
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${value === k ? 'bg-inverse text-on-inverse' : 'bg-sunken text-muted'}`}>{label}</span>
@@ -153,7 +155,7 @@ function PresetList({ items, starred, canStar, onStar, onOpen }: { items: Play[]
         const on = starred.includes(p.key)
         return (
           <div key={p.key} className="flex items-stretch rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(20,33,61,0.04)]">
-            <button type="button" onClick={() => onOpen(p.key)} aria-label={`${p.name} 전술판 보기`} className="min-w-0 flex-1 space-y-1 rounded-2xl px-4 py-3 text-left active:bg-surface-2">
+            <button type="button" onClick={() => onOpen(p.key)} aria-label={L(`${p.name} 전술판 보기`, `View the play board for ${p.name}`)} className="min-w-0 flex-1 space-y-1 rounded-2xl px-4 py-3 text-left active:bg-surface-2">
               <span className="flex items-center gap-2">
                 <span className="font-semibold text-ink">{p.name}</span>
                 {p.situation === 'half_court' && <Badge tone={p.defense === 'zone' ? 'navy' : 'neutral'}>{DEFENSE_LABEL[p.defense]}</Badge>}
@@ -162,13 +164,13 @@ function PresetList({ items, starred, canStar, onStar, onOpen }: { items: Play[]
             </button>
             {canStar ? (
               <button
-                type="button" onClick={() => onStar(p.key, !on)} aria-pressed={on} aria-label={`${p.name} 별표${on ? ' 떼기' : ' 달기'}`}
+                type="button" onClick={() => onStar(p.key, !on)} aria-pressed={on} aria-label={L(`${p.name} 별표${on ? ' 떼기' : ' 달기'}`, `${on ? 'Unstar' : 'Star'} ${p.name}`)}
                 className={`flex min-h-11 w-12 shrink-0 items-center justify-center text-xl ${on ? 'text-court-500' : 'text-faint'}`}
               >
                 {on ? '★' : '☆'}
               </button>
             ) : on ? (
-              <span className="flex w-10 shrink-0 items-center justify-center text-lg text-court-500" aria-label="별표 전술">★</span>
+              <span className="flex w-10 shrink-0 items-center justify-center text-lg text-court-500" aria-label={L('별표 전술', 'Starred play')}>★</span>
             ) : (
               <span className="flex w-8 shrink-0 items-center justify-center text-faint" aria-hidden="true">›</span>
             )}
@@ -183,9 +185,9 @@ function SquadLabel({ no, name, count, mine }: { no: number; name: string; count
   return (
     <div className="flex items-center gap-2 px-1 pt-1">
       <span className={`size-3 rounded-full ${squadStyle(no).dot}`} aria-hidden="true" />
-      <span className="text-sm font-bold text-ink">{name} 팀</span>
-      <span className="text-xs text-muted">{count}명</span>
-      {mine && <span className="text-xs font-semibold text-brand-ink">오늘 내 팀</span>}
+      <span className="text-sm font-bold text-ink">{L(`${name} 팀`, `${shownSquadName(name)} squad`)}</span>
+      <span className="text-xs text-muted">{L(`${count}명`, people(count))}</span>
+      {mine && <span className="text-xs font-semibold text-brand-ink">{L('오늘 내 팀', 'My squad today')}</span>}
     </div>
   )
 }
@@ -194,7 +196,7 @@ function SquadLabel({ no, name, count, mine }: { no: number; name: string; count
 export function ZoneSwitch({ zone, setZone }: { zone: boolean; setZone: (z: boolean) => void }) {
   return (
     <button
-      type="button" role="switch" aria-checked={zone} aria-label={`상대 수비: ${zone ? '지역 수비' : '맨투맨 수비'}, 누르면 바뀌어요`}
+      type="button" role="switch" aria-checked={zone} aria-label={L(`상대 수비: ${zone ? '지역 수비' : '맨투맨 수비'}, 누르면 바뀌어요`, `Opponent defense: ${zone ? 'zone' : 'man-to-man'}. Tap to change`)}
       onClick={() => setZone(!zone)}
       className="relative isolate inline-grid min-h-11 grid-cols-2 items-center rounded-full bg-sunken p-1 text-xs font-bold active:opacity-90"
     >
@@ -202,8 +204,8 @@ export function ZoneSwitch({ zone, setZone }: { zone: boolean; setZone: (z: bool
         className={`absolute inset-y-1 w-[calc(50%-4px)] rounded-full bg-inverse shadow transition-transform motion-reduce:transition-none ${zone ? 'translate-x-[calc(100%+0px)]' : 'translate-x-0'}`}
         style={{ left: 4 }} aria-hidden="true"
       />
-      <span className={`relative z-10 px-3 py-1.5 transition-colors ${zone ? 'text-muted' : 'text-on-inverse'}`}>맨투맨 수비</span>
-      <span className={`relative z-10 px-3 py-1.5 transition-colors ${zone ? 'text-on-inverse' : 'text-muted'}`}>지역 수비</span>
+      <span className={`relative z-10 px-3 py-1.5 transition-colors ${zone ? 'text-muted' : 'text-on-inverse'}`}>{L('맨투맨 수비', 'Man-to-man')}</span>
+      <span className={`relative z-10 px-3 py-1.5 transition-colors ${zone ? 'text-on-inverse' : 'text-muted'}`}>{L('지역 수비', 'Zone')}</span>
     </button>
   )
 }
@@ -223,8 +225,8 @@ function EventRecommend({ event, zone, setZone, rec, onlyMine = false, title }: 
   const single = squads.length === 1
   return (
     <section>
-      <SectionTitle action={<ZoneSwitch zone={zone} setZone={setZone} />}>{title ?? `${mmdd(event.event_date)} 추천 전술`}</SectionTitle>
-      {rec.isLoading ? <Spinner /> : !data ? <LoadError message="추천 전술을 불러오지 못했어요." onRetry={() => rec.refetch()} retrying={rec.isFetching} /> : (
+      <SectionTitle action={<ZoneSwitch zone={zone} setZone={setZone} />}>{title ?? L(`${mmdd(event.event_date)} 추천 전술`, `Recommended plays · ${fmtDay(event.event_date)}`)}</SectionTitle>
+      {rec.isLoading ? <Spinner /> : !data ? <LoadError message={L('추천 전술을 불러오지 못했어요.', "Couldn't load the recommended plays.")} onRetry={() => rec.refetch()} retrying={rec.isFetching} /> : (
         <div className="space-y-4">
           {squads.map((sq) => (
             <SquadRecommend key={sq.squad_no} sq={sq} eventId={event.id} zone={zone} mine={sq.squad_no === data.my_squad_no} showLabel={!single} fitMin={data.fit_min} manager={data.can_edit} />
@@ -244,16 +246,16 @@ function SquadRecommend({ sq, eventId, zone, mine, showLabel, fitMin, manager }:
     <div className="space-y-2">
       {showLabel && <SquadLabel no={sq.squad_no} name={sq.squad_name} count={sq.member_count} mine={mine} />}
       {sq.member_count < 5 ? (
-        <p className="px-1 text-sm text-muted">5명 이상이어야 추천할 수 있어요.</p>
+        <p className="px-1 text-sm text-muted">{L('5명 이상이어야 추천할 수 있어요.', 'Recommendations need at least 5 players.')}</p>
       ) : sq.items.length === 0 ? (
-        <p className="rounded-2xl bg-surface px-4 py-3 text-sm text-muted">오늘 팀 구성으로는 잘 맞는 정도가 {fitMin}점을 넘는 전술이 없어요. 팀 화면의 전술 탭에서 직접 골라 볼 수 있어요.</p>
+        <p className="rounded-2xl bg-surface px-4 py-3 text-sm text-muted">{L(`오늘 팀 구성으로는 잘 맞는 정도가 ${fitMin}점을 넘는 전술이 없어요. 팀 화면의 전술 탭에서 직접 골라 볼 수 있어요.`, `With today's squad, no play has a fit above ${fitMin}. You can pick one yourself in the Plays tab on the team screen.`)}</p>
       ) : (
         <>
           {ai.isLoading ? (
-            <div className="px-1"><Thinking label="AI 코치가 전술을 살펴보고 있어요…" /></div>
+            <div className="px-1"><Thinking label={L('AI 코치가 전술을 살펴보고 있어요…', 'The AI coach is looking over the plays…')} /></div>
           ) : aiOk?.one_liner && (
             <div className="border-l-2 border-brand pl-3">
-              <p className="text-[11px] font-bold text-brand-ink">AI 코치</p>
+              <p className="text-[11px] font-bold text-brand-ink">{L('AI 코치', 'AI coach')}</p>
               <TypedSections note={false} sections={[{ items: [aiOk.one_liner] }]} />
             </div>
           )}
@@ -280,19 +282,19 @@ export function TacticExplain({ summary, ai, counter }: { summary: string; ai?: 
       {ai ? (
         <TypedSections note={false} sections={[
           { items: [ai.reason], tone: 'lead' },
-          { title: '핵심 자리', items: ai.key_roles },
-          { title: '주의할 점', items: ai.caution ? [ai.caution] : [], tone: 'caution' },
+          { title: L('핵심 자리', 'Key spots'), items: ai.key_roles },
+          { title: L('주의할 점', 'Watch out for'), items: ai.caution ? [ai.caution] : [], tone: 'caution' },
         ]} />
       ) : (
         <p className="text-[15px] font-semibold leading-snug text-ink">{summary}</p>
       )}
       {counter && (
         <div>
-          <p className="mb-1 text-xs font-bold text-muted">막히면</p>
+          <p className="mb-1 text-xs font-bold text-muted">{L('막히면', 'If covered')}</p>
           <p className="text-sm leading-relaxed text-ink-2">{counter}</p>
         </div>
       )}
-      {ai && <p className="text-[11px] text-faint">이유와 핵심 자리는 AI가 썼어요 · 전술과 자리는 앱이 골랐어요</p>}
+      {ai && <p className="text-[11px] text-faint">{L('이유와 핵심 자리는 AI가 썼어요 · 전술과 자리는 앱이 골랐어요', 'The reason and key spots were written by AI · the play and spots were picked by the app')}</p>}
     </div>
   )
 }
@@ -302,7 +304,7 @@ export function SlotPeople({ s }: { s: SlotLineup }) {
   return (
     <span className="block min-w-0">
       <span className="block truncate font-semibold text-ink">{s.display_name}</span>
-      {s.backups.length > 0 && <span className="block truncate text-xs text-muted">예비 {s.backups.map((b) => b.display_name).join(' · ')}</span>}
+      {s.backups.length > 0 && <span className="block truncate text-xs text-muted">{L('예비', s.backups.length === 1 ? 'Backup:' : 'Backups:')} {s.backups.map((b) => b.display_name).join(' · ')}</span>}
     </span>
   )
 }
@@ -316,8 +318,8 @@ function LineupCard({ it, rank, open: initial, to, manager, ai }: { it: PlayLine
       <button type="button" onClick={() => setOpen(!open)} className="flex min-h-14 w-full items-center gap-3 px-4 text-left" aria-expanded={open}>
         <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-black ${rank === 1 ? 'bg-brand text-on-brand' : 'bg-sunken text-muted'}`}>{rank}</span>
         <span className="min-w-0 flex-1 truncate font-bold text-ink">{it.name}</span>
-        {it.manual && <Badge tone="navy">매니저 배치</Badge>}
-        <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-bold text-brand-ink">잘 맞는 정도 {Math.round(it.fit)}점</span>
+        {it.manual && <Badge tone="navy">{L('매니저 배치', 'Manager lineup')}</Badge>}
+        <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-bold text-brand-ink">{L(`잘 맞는 정도 ${Math.round(it.fit)}점`, `Fit ${Math.round(it.fit)}`)}</span>
         <span className="text-faint" aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
       {open && (
@@ -328,7 +330,7 @@ function LineupCard({ it, rank, open: initial, to, manager, ai }: { it: PlayLine
               <li key={s.slot} className="flex items-center gap-3 py-2">
                 <span className="w-5 shrink-0 text-center text-sm font-bold text-brand-ink">{CIRCLED[s.slot - 1]}</span>
                 <span className="min-w-0 flex-1 text-sm">
-                  <span className="flex items-center gap-3"><span className="w-[5.5rem] shrink-0 text-ink-2">{ROLE_LABEL[s.role]}</span><span className="min-w-0 flex-1"><SlotPeople s={s} /></span></span>
+                  <span className="flex items-center gap-3"><span className={`${ROLE_COL} shrink-0 text-ink-2`}>{ROLE_LABEL[s.role]}</span><span className="min-w-0 flex-1"><SlotPeople s={s} /></span></span>
                   <span className="block text-xs text-muted">{ROLE_HINT[s.role]}</span>
                 </span>
                 {manager && s.score !== null && <span className="shrink-0 text-xs tabular-nums text-muted">{s.score}</span>}
@@ -338,7 +340,7 @@ function LineupCard({ it, rank, open: initial, to, manager, ai }: { it: PlayLine
           {manager && (
             <div>
               <button type="button" onClick={() => setWhy(!why)} aria-expanded={why} className="-my-1 min-h-11 text-xs font-semibold text-muted underline-offset-2 active:underline">
-                {why ? '사람별 근거 접기' : '사람별 근거 보기 (매니저만)'}
+                {why ? L('사람별 근거 접기', 'Hide reasons by player') : L('사람별 근거 보기 (매니저만)', 'Show reasons by player (managers only)')}
               </button>
               {why && (
                 <ul className="mt-1.5 space-y-1">
@@ -346,8 +348,8 @@ function LineupCard({ it, rank, open: initial, to, manager, ai }: { it: PlayLine
                     <li key={s.slot} className="text-[11px] leading-relaxed text-muted">
                       <b className="text-ink-2">{s.display_name}</b>
                       {s.matched_attrs.length > 0 && <> · {s.matched_attrs.slice(0, 3).join(' · ')}</>}
-                      {s.missing_attrs.length > 0 && <span className="text-warn-ink"> · 부족한 역할: {s.missing_attrs.join(' · ')}</span>}
-                      {s.alt_display_name && <> · 바꿔 뛸 수 있는 사람 {s.alt_display_name}</>}
+                      {s.missing_attrs.length > 0 && <span className="text-warn-ink">{L(' · 부족한 역할: ', ' · Short on: ')}{s.missing_attrs.join(' · ')}</span>}
+                      {s.alt_display_name && <>{L(' · 바꿔 뛸 수 있는 사람 ', ' · Possible sub: ')}{s.alt_display_name}</>}
                     </li>
                   ))}
                 </ul>
@@ -355,7 +357,7 @@ function LineupCard({ it, rank, open: initial, to, manager, ai }: { it: PlayLine
             </div>
           )}
           <Button full variant="secondary" onClick={() => nav(to)}>
-            전술판에서 보기{manager ? ' · 자리 바꾸기' : ''} <span aria-hidden="true">→</span>
+            {L('전술판에서 보기', 'View on play board')}{manager ? L(' · 자리 바꾸기', ' · change spots') : ''} <span aria-hidden="true">→</span>
           </Button>
         </div>
       )}
@@ -368,5 +370,5 @@ export function EventTactics({ event }: { event: EventView }) {
   const [zone, setZone] = useState(false)
   const rec = useRecommendation(event.id, zone)
   if (rec.error instanceof ApiError && rec.error.status === 403) return null
-  return <EventRecommend event={event} zone={zone} setZone={setZone} rec={rec} onlyMine title="이 팀에 맞는 전술" />
+  return <EventRecommend event={event} zone={zone} setZone={setZone} rec={rec} onlyMine title={L('이 팀에 맞는 전술', 'Plays for this squad')} />
 }

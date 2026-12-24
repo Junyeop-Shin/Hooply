@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { ApiError, errorMessage } from './api/client'
 import { toast } from './store/feedback'
+import { L } from './lib/i18n'
 
 declare module '@tanstack/react-query' {
   interface Register {
@@ -21,7 +22,7 @@ export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: (error, _vars, _ctx, mutation) => {
       if (mutation.options.onError || mutation.meta?.inlineError) return
-      toast(errorMessage(error, '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), 'error')
+      toast(errorMessage(error, L('처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', "Couldn't complete that. Try again in a moment.")), 'error')
     },
   }),
   defaultOptions: {

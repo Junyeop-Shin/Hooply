@@ -45,6 +45,7 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt ruff pytest
       - run: ruff check app tests scripts
+      - run: python -m scripts.check_i18n  # 영어 짝이 없는 문구 · 영어 자리에 든 한글이 있으면 실패 (docs/12)
       - run: alembic upgrade head
       # 모델과 마이그레이션이 어긋나면(인덱스 이름 · 컬럼 · 제약) 실패한다 — 새 리비전을 빠뜨린 변경을 잡는다
       - run: alembic check
@@ -66,6 +67,7 @@ jobs:
       - run: npm ci
       - run: npx tsc -b
       - run: npm run lint  # oxlint — 오류만 실패, 경고는 손댈 때 줄인다 (docs/10 C-3)
+      - run: npm run check:i18n  # 영어 짝이 없는 문구 · 영어 자리에 든 한글이 있으면 실패 (docs/12)
       - run: npx vitest run
       - run: npx vite build
 

@@ -3,6 +3,7 @@
  *   python3 docs/badges/badge_art.py
  * 를 실행한다. 조합은 components/badge-icon.tsx, 규칙은 docs/06-배지.md.
  */
+import { L } from '../lib/i18n'
 export type BadgeFrame = 'locked' | 'single' | 'bronze' | 'silver' | 'gold'
 export type BadgePict = 'ball' | 'sneaker' | 'calendar' | 'bubble' | 'jersey' | 'clipboard' | 'rank' | 'flame' | 'ballot' | 'people' | 'mutual' | 'guest'
 
@@ -46,8 +47,8 @@ export const SINGLE_PICT: Record<string, BadgePict> = {
   GUEST_CONVERTED: 'guest',  // 게스트 영입
 }
 export const SERIES_INFO: Record<string, { title: string; pict: BadgePict; desc: string }> = {
-  QUARTERS: { title: '출전', pict: 'ball', desc: "기록된 쿼터에 뛴 만큼 올라가요." },
-  ATTEND: { title: '참석', pict: 'calendar', desc: "지난 일정에 참석한 만큼 올라가요." },
-  VOTES: { title: '투표', pict: 'ballot', desc: "경기 후 투표에 응답한 만큼 올라가요." },
-  PLAY_AGAIN: { title: '동료 지목', pict: 'people', desc: "'다음에 같이 뛰고 싶은 사람'으로 지목받은 만큼 올라가요." },
+  QUARTERS: { title: L('출전', 'Quarters played'), pict: 'ball', desc: L("기록된 쿼터에 뛴 만큼 올라가요.", 'Goes up with each recorded quarter you play.') },
+  ATTEND: { title: L('참석', 'Attendance'), pict: 'calendar', desc: L("지난 일정에 참석한 만큼 올라가요.", 'Goes up with each past event you attended.') },
+  VOTES: { title: L('투표', 'Votes'), pict: 'ballot', desc: L("경기 후 투표에 응답한 만큼 올라가요.", 'Goes up each time you answer a post-game vote.') },
+  PLAY_AGAIN: { title: L('동료 지목', 'Teammate picks'), pict: 'people', desc: L("'다음에 같이 뛰고 싶은 사람'으로 지목받은 만큼 올라가요.", "Goes up each time someone picks you as a player they'd like to play with.") },
 }

@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.i18n import T, pick
 from app.models import (
     ChemistryScore,
     Event,
@@ -51,30 +52,31 @@ class Badge:
     tier: Tier | None = None
 
 
+# 이름 · 설명은 두 말을 든 T — 응답을 만드는 자리(sync)에서 pick() 으로 고른다
 BADGES: tuple[Badge, ...] = (
     # 시작 — 앱을 쓰기 시작하면 바로 얻는 것들. 다음 할 일을 알려 주는 역할
-    Badge("JOIN_TEAM", "START", "첫 팀", "팀 코드로 팀에 들어왔어요", "teams", 1),
-    Badge("SURVEY_DONE", "START", "설문 완료", "실력·포지션 설문을 마쳤어요", "survey", 1),
-    Badge("SELF_RANK_DONE", "START", "내 위치 응답", "이 동호회에서 내 실력 위치를 알려 줬어요", "self_rank", 1),
-    Badge("FIRST_RSVP", "START", "첫 참석 응답", "일정에 참석/불참을 처음 답했어요", "rsvp", 1),
+    Badge("JOIN_TEAM", "START", T("첫 팀", "First team"), T("팀 코드로 팀에 들어왔어요", "Joined a team with a team code"), "teams", 1),
+    Badge("SURVEY_DONE", "START", T("설문 완료", "Survey done"), T("실력·포지션 설문을 마쳤어요", "Finished the skill and position survey"), "survey", 1),
+    Badge("SELF_RANK_DONE", "START", T("내 위치 응답", "Skill level set"), T("이 동호회에서 내 실력 위치를 알려 줬어요", "Told us your skill level on your team"), "self_rank", 1),
+    Badge("FIRST_RSVP", "START", T("첫 참석 응답", "First reply"), T("일정에 참석/불참을 처음 답했어요", "Replied Going or Not going to an event for the first time"), "rsvp", 1),
     # 활동 — 참석과 출전. 둘은 같은 행동이라 한 묶음
-    Badge("FIRST_QUARTER", "ACTIVITY", "첫 출전", "쿼터 기록에 처음 이름이 올랐어요", "quarters", 1),
-    Badge("QUARTERS_10", "ACTIVITY", "출전 10쿼터", "쿼터 10개를 뛰었어요", "quarters", 10, "QUARTERS", "BRONZE"),
-    Badge("QUARTERS_50", "ACTIVITY", "출전 50쿼터", "쿼터 50개를 뛰었어요", "quarters", 50, "QUARTERS", "SILVER"),
-    Badge("QUARTERS_100", "ACTIVITY", "출전 100쿼터", "쿼터 100개를 뛰었어요", "quarters", 100, "QUARTERS", "GOLD"),
-    Badge("ATTEND_5", "ACTIVITY", "참석 5회", "일정에 5번 나왔어요", "attended", 5, "ATTEND", "BRONZE"),
-    Badge("ATTEND_10", "ACTIVITY", "참석 10회", "일정에 10번 나왔어요", "attended", 10, "ATTEND", "SILVER"),
-    Badge("ATTEND_25", "ACTIVITY", "참석 25회", "일정에 25번 나왔어요", "attended", 25, "ATTEND", "GOLD"),
-    Badge("STREAK_3", "ACTIVITY", "연속 참석", "한 팀 일정에 3번 연속으로 나왔어요", "streak", 3),
+    Badge("FIRST_QUARTER", "ACTIVITY", T("첫 출전", "First quarter played"), T("쿼터 기록에 처음 이름이 올랐어요", "Your name appeared in the quarter scores for the first time"), "quarters", 1),
+    Badge("QUARTERS_10", "ACTIVITY", T("출전 10쿼터", "10 quarters played"), T("쿼터 10개를 뛰었어요", "Played 10 quarters"), "quarters", 10, "QUARTERS", "BRONZE"),
+    Badge("QUARTERS_50", "ACTIVITY", T("출전 50쿼터", "50 quarters played"), T("쿼터 50개를 뛰었어요", "Played 50 quarters"), "quarters", 50, "QUARTERS", "SILVER"),
+    Badge("QUARTERS_100", "ACTIVITY", T("출전 100쿼터", "100 quarters played"), T("쿼터 100개를 뛰었어요", "Played 100 quarters"), "quarters", 100, "QUARTERS", "GOLD"),
+    Badge("ATTEND_5", "ACTIVITY", T("참석 5회", "Attended 5 times"), T("일정에 5번 나왔어요", "Came to 5 events"), "attended", 5, "ATTEND", "BRONZE"),
+    Badge("ATTEND_10", "ACTIVITY", T("참석 10회", "Attended 10 times"), T("일정에 10번 나왔어요", "Came to 10 events"), "attended", 10, "ATTEND", "SILVER"),
+    Badge("ATTEND_25", "ACTIVITY", T("참석 25회", "Attended 25 times"), T("일정에 25번 나왔어요", "Came to 25 events"), "attended", 25, "ATTEND", "GOLD"),
+    Badge("STREAK_3", "ACTIVITY", T("연속 참석", "Attendance streak"), T("한 팀 일정에 3번 연속으로 나왔어요", "Came to 3 events in a row with one team"), "streak", 3),
     # 관계 — 투표하고, 지목받고, 사람을 데려오는 것
-    Badge("FIRST_VOTE", "RELATION", "투표 1회", "경기 후 투표에 처음 응답했어요", "votes", 1, "VOTES", "BRONZE"),
-    Badge("VOTES_5", "RELATION", "투표 5회", "경기 후 투표에 5번 응답했어요", "votes", 5, "VOTES", "SILVER"),
-    Badge("VOTES_10", "RELATION", "투표 10회", "경기 후 투표에 10번 응답했어요", "votes", 10, "VOTES", "GOLD"),
-    Badge("PLAY_AGAIN_1", "RELATION", "지목 1회", "'다음에 같이 뛰고 싶은 사람'으로 처음 지목받았어요", "play_again", 1, "PLAY_AGAIN", "BRONZE"),
-    Badge("PLAY_AGAIN_5", "RELATION", "지목 5회", "'다음에 같이 뛰고 싶은 사람'으로 5번 지목받았어요", "play_again", 5, "PLAY_AGAIN", "SILVER"),
-    Badge("PLAY_AGAIN_10", "RELATION", "지목 10회", "'다음에 같이 뛰고 싶은 사람'으로 10번 지목받았어요", "play_again", 10, "PLAY_AGAIN", "GOLD"),
-    Badge("MUTUAL_3", "RELATION", "서로 뽑은 사이", "서로 지목한 사람이 3명이 됐어요", "mutual", 3),
-    Badge("GUEST_CONVERTED", "RELATION", "게스트 영입", "내가 부른 게스트가 가입해 기록을 이어받았어요", "guest_converted", 1),
+    Badge("FIRST_VOTE", "RELATION", T("투표 1회", "1 vote"), T("경기 후 투표에 처음 응답했어요", "Answered a post-game vote for the first time"), "votes", 1, "VOTES", "BRONZE"),
+    Badge("VOTES_5", "RELATION", T("투표 5회", "5 votes"), T("경기 후 투표에 5번 응답했어요", "Answered 5 post-game votes"), "votes", 5, "VOTES", "SILVER"),
+    Badge("VOTES_10", "RELATION", T("투표 10회", "10 votes"), T("경기 후 투표에 10번 응답했어요", "Answered 10 post-game votes"), "votes", 10, "VOTES", "GOLD"),
+    Badge("PLAY_AGAIN_1", "RELATION", T("지목 1회", "Picked 1 time"), T("'다음에 같이 뛰고 싶은 사람'으로 처음 지목받았어요", "Picked in \"Who you'd like to play with\" for the first time"), "play_again", 1, "PLAY_AGAIN", "BRONZE"),
+    Badge("PLAY_AGAIN_5", "RELATION", T("지목 5회", "Picked 5 times"), T("'다음에 같이 뛰고 싶은 사람'으로 5번 지목받았어요", "Picked in \"Who you'd like to play with\" 5 times"), "play_again", 5, "PLAY_AGAIN", "SILVER"),
+    Badge("PLAY_AGAIN_10", "RELATION", T("지목 10회", "Picked 10 times"), T("'다음에 같이 뛰고 싶은 사람'으로 10번 지목받았어요", "Picked in \"Who you'd like to play with\" 10 times"), "play_again", 10, "PLAY_AGAIN", "GOLD"),
+    Badge("MUTUAL_3", "RELATION", T("서로 뽑은 사이", "Mutual picks"), T("서로 지목한 사람이 3명이 됐어요", "You have mutual picks with 3 people"), "mutual", 3),
+    Badge("GUEST_CONVERTED", "RELATION", T("게스트 영입", "Guest recruited"), T("내가 부른 게스트가 가입해 기록을 이어받았어요", "A guest you invited signed up and claimed their records"), "guest_converted", 1),
 )
 
 
@@ -149,7 +151,7 @@ def sync(db: Session, user: User) -> list[BadgeView]:
         db.commit()
         earned.update(dict(db.execute(select(UserBadge.code, UserBadge.earned_at).where(UserBadge.user_id == user.id, UserBadge.code.in_(new))).all()))
     return [
-        BadgeView(code=b.code, group=b.group, title=b.title, description=b.description, threshold=b.threshold, series=b.series, tier=b.tier,
+        BadgeView(code=b.code, group=b.group, title=pick(b.title), description=pick(b.description), threshold=b.threshold, series=b.series, tier=b.tier,
                   progress=min(c[b.metric], b.threshold) if b.code in earned else c[b.metric], earned_at=earned.get(b.code))
         for b in BADGES
     ]

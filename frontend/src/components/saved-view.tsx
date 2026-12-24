@@ -6,6 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { savedViewState } from '../lib/saved-cache'
+import { L } from '../lib/i18n'
 
 export function SavedViewNotice() {
   const qc = useQueryClient()
@@ -26,7 +27,9 @@ export function SavedViewNotice() {
     >
       <p className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-lg">
         {state === 'refreshing' && <span aria-hidden className="size-3 animate-spin motion-reduce:animate-none rounded-full border-2 border-brand-line border-t-brand" />}
-        {state === 'refreshing' ? '지난번에 본 화면이에요 · 새로 불러오는 중' : '지난번에 본 화면이에요 · 최신 내용을 아직 불러오지 못했어요'}
+        {state === 'refreshing'
+          ? L('지난번에 본 화면이에요 · 새로 불러오는 중', 'Showing what you saw last time · refreshing')
+          : L('지난번에 본 화면이에요 · 최신 내용을 아직 불러오지 못했어요', "Showing what you saw last time · couldn't load the latest yet")}
       </p>
     </div>
   )

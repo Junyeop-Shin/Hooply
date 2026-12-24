@@ -19,31 +19,39 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.i18n import L, T, count, pick
 from app.models import AssignmentCandidate, ChemistryScore, Player
 from app.models.enums import PlayerKind, Position
 from app.services.tactic_service import role_scores_for
 from app.tactics.play import ROLES, Role
 from app.tactics.roles import PlayerRoles
 
+# 역할 이름 — 한국어 문자열이면서 영어 짝(.en)을 가진다. 문장 · 입력에 넣을 때는 `pick()` 으로 지금 언어의 것을 고른다
 ROLE_KO: dict[Role, str] = {
-    "ball_handler": "볼 핸들러", "screener_roll": "스크린 후 골밑으로 들어가는 빅맨", "screener_pop": "스크린 후 외곽으로 빠지는 빅맨",
-    "shooter": "슈터", "cutter": "공 없이 움직이는 커터", "post": "포스트업 빅맨", "spacer": "외곽에서 공간을 넓히는 역할",
+    "ball_handler": T("볼 핸들러", "ball handler"),
+    "screener_roll": T("스크린 후 골밑으로 들어가는 빅맨", "big who screens and rolls to the rim"),
+    "screener_pop": T("스크린 후 외곽으로 빠지는 빅맨", "big who screens and pops out"),
+    "shooter": T("슈터", "shooter"),
+    "cutter": T("공 없이 움직이는 커터", "off-ball cutter"),
+    "post": T("포스트업 빅맨", "post-up big"),
+    "spacer": T("외곽에서 공간을 넓히는 역할", "floor spacer on the perimeter"),
 }
 # 팀에 꼭 있어야 하는 역할만 "부족한 역할" 로 본다 (스페이서·팝은 다른 역할이 겸한다)
 CORE_ROLES: tuple[Role, ...] = ("ball_handler", "shooter", "post", "screener_roll", "cutter")
 GAP_BELOW = 0.5  # 팀 최고 점수가 이 미만이면 부족
 # 역할 궁합: (가, 나) → 이름. 순서 무관
 PAIR_LABEL: dict[frozenset[str], str] = {
-    frozenset({"ball_handler", "screener_roll"}): "픽앤롤",
-    frozenset({"ball_handler", "screener_pop"}): "픽앤팝",
-    frozenset({"ball_handler", "shooter"}): "돌파 후 킥아웃 3점",
-    frozenset({"ball_handler", "cutter"}): "컷인 패스",
-    frozenset({"ball_handler", "spacer"}): "돌파 후 킥아웃",
-    frozenset({"post", "shooter"}): "인사이드-아웃",
-    frozenset({"post", "cutter"}): "포스트에서 컷인 패스",
-    frozenset({"post", "spacer"}): "인사이드-아웃",
-    frozenset({"screener_roll", "shooter"}): "스크린으로 슈터 살리기",
+    frozenset({"ball_handler", "screener_roll"}): T("픽앤롤", "pick and roll"),
+    frozenset({"ball_handler", "screener_pop"}): T("픽앤팝", "pick and pop"),
+    frozenset({"ball_handler", "shooter"}): T("돌파 후 킥아웃 3점", "drive and kick for a 3-pointer"),
+    frozenset({"ball_handler", "cutter"}): T("컷인 패스", "pass to the cutter"),
+    frozenset({"ball_handler", "spacer"}): T("돌파 후 킥아웃", "drive and kick"),
+    frozenset({"post", "shooter"}): T("인사이드-아웃", "inside-out"),
+    frozenset({"post", "cutter"}): T("포스트에서 컷인 패스", "pass from the post to the cutter"),
+    frozenset({"post", "spacer"}): T("인사이드-아웃", "inside-out"),
+    frozenset({"screener_roll", "shooter"}): T("스크린으로 슈터 살리기", "screens to free the shooter"),
 }
+MUTUAL = T("서로 같이 뛰고 싶다고 고른 사이", "picked each other as someone they want to play with")
 GUARD_POS = {Position.PG}
 BIG_POS = {Position.PF, Position.C}
 
@@ -94,13 +102,13 @@ def _position_why(p: Player, pos: str | None, team: list[Player]) -> list[str]:
     row = rows.get(pos)
     out = []
     if row is not None and row.preference_rank == 1:
-        out.append("가장 선호하는 포지션")
+        out.append(L("가장 선호하는 포지션", "their most preferred position"))
     elif row is not None and row.preference_rank:
-        out.append("두 번째 이후로 선호하는 포지션")
+        out.append(L("두 번째 이후로 선호하는 포지션", "a position they prefer second or later"))
     elif row is not None and row.can_play:
-        out.append("할 수 있다고 한 포지션")
+        out.append(L("할 수 있다고 한 포지션", "a position they said they can play"))
     else:
-        out.append("팀 구성상 맡은 포지션")
+        out.append(L("팀 구성상 맡은 포지션", "assigned to round out the squad"))
 
     def can(q: Player, group: set[Position]) -> bool:
         return any(pp.position in group and pp.can_play for pp in q.positions)
@@ -108,11 +116,11 @@ def _position_why(p: Player, pos: str | None, team: list[Player]) -> list[str]:
     if pos in {g.value for g in GUARD_POS}:
         n = sum(1 for q in team if can(q, GUARD_POS))
         if n <= 2:
-            out.append(f"팀에서 1번(볼 운반)을 맡을 수 있는 사람이 {n}명뿐")
+            out.append(L(f"팀에서 1번(볼 운반)을 맡을 수 있는 사람이 {n}명뿐", f"only {count(n, 'player')} on the squad can bring the ball up"))
     if pos in {b.value for b in BIG_POS}:
         n = sum(1 for q in team if can(q, BIG_POS))
         if n <= 2:
-            out.append(f"팀에서 골밑을 맡을 수 있는 사람이 {n}명뿐")
+            out.append(L(f"팀에서 골밑을 맡을 수 있는 사람이 {n}명뿐", f"only {count(n, 'player')} on the squad can play inside"))
     return out
 
 
@@ -127,7 +135,10 @@ def mutual_pairs(db: Session, ids: list[int]) -> set[tuple[int, int]]:
 
 
 def analyze(db: Session, event, cand: AssignmentCandidate, players: dict[int, Player]) -> Insight:
-    """후보안(확정 전이든 후든) 하나의 선수·팀 판단. `players` 는 후보안에 든 사람 전원."""
+    """후보안(확정 전이든 후든) 하나의 선수·팀 판단. `players` 는 후보안에 든 사람 전원.
+
+    이유 · 역할 이름은 지금 요청의 언어로 골라 담는다 (docs/12) — 돌려준 값은 그대로 문장 · 모델 입력에 넣는다.
+    """
     scores = role_scores_for(db, event, players)
     squads = {sq.squad_no: {s.player_id: s.assigned_position for s in sq.slots} for sq in cand.squads}
     mutual = mutual_pairs(db, list(players))
@@ -142,7 +153,7 @@ def analyze(db: Session, event, cand: AssignmentCandidate, players: dict[int, Pl
             posv = pos.value if isinstance(pos, Position) else pos
             out_p[pid] = PlayerInsight(
                 player_id=pid, squad_no=no, position=posv, top_role=role,
-                strengths=pr.matched_attrs(role)[:2], position_why=_position_why(p, posv, team),
+                strengths=[pick(a) for a in pr.matched_attrs(role)[:2]], position_why=_position_why(p, posv, team),
                 skill=_skill(p), is_guest=p.kind == PlayerKind.GUEST,
             )
 
@@ -152,22 +163,22 @@ def analyze(db: Session, event, cand: AssignmentCandidate, players: dict[int, Pl
         chosen: list[tuple[int, str]] = []
         for q in mates:
             if tuple(sorted((pid, q.player_id))) in mutual:
-                chosen.append((q.player_id, "서로 같이 뛰고 싶다고 고른 사이"))
+                chosen.append((q.player_id, pick(MUTUAL)))
         fits = sorted(
             (q for q in mates if frozenset({me.top_role, q.top_role}) in PAIR_LABEL and q.player_id not in dict(chosen)),
             key=lambda q: -(scores[pid].scores[me.top_role] + scores[q.player_id].scores[q.top_role]),
         )
         for q in fits:
-            chosen.append((q.player_id, PAIR_LABEL[frozenset({me.top_role, q.top_role})]))
+            chosen.append((q.player_id, pick(PAIR_LABEL[frozenset({me.top_role, q.top_role})])))
         me.partners = chosen[:2]
 
     out_t: dict[int, TeamInsight] = {}
     for no, members in squads.items():
         ids = [pid for pid in members if pid in out_p]
-        gaps = [ROLE_KO[r] for r in CORE_ROLES if ids and max(scores[pid].scores[r] for pid in ids) < GAP_BELOW]
+        gaps = [pick(ROLE_KO[r]) for r in CORE_ROLES if ids and max(scores[pid].scores[r] for pid in ids) < GAP_BELOW]
         known = sorted((pid for pid in ids if out_p[pid].skill is not None), key=lambda pid: -out_p[pid].skill)  # type: ignore[operator]
         pairs: list[tuple[int, int, str]] = [
-            (a, b, "서로 같이 뛰고 싶다고 고른 사이") for a, b in sorted(mutual) if a in ids and b in ids
+            (a, b, pick(MUTUAL)) for a, b in sorted(mutual) if a in ids and b in ids
         ]
         seen = {frozenset(x[:2]) for x in pairs}
         combos = sorted(
@@ -179,6 +190,6 @@ def analyze(db: Session, event, cand: AssignmentCandidate, players: dict[int, Pl
             reverse=True,
         )
         for _, a, b in combos[: max(0, 2 - len(pairs)) or 1]:
-            pairs.append((a, b, PAIR_LABEL[frozenset({out_p[a].top_role, out_p[b].top_role})]))
+            pairs.append((a, b, pick(PAIR_LABEL[frozenset({out_p[a].top_role, out_p[b].top_role})])))
         out_t[no] = TeamInsight(squad_no=no, gaps=gaps, key_players=known[:2], pairs=pairs[:3])
     return Insight(players=out_p, teams=out_t)

@@ -242,4 +242,11 @@ class TutorialPath(StrEnum):
 
 
 # 팀(squad) 기본 이름 — 1 블랙 · 2 화이트 · 3 레드 (설계서 13.1절 Q6, 3팀은 참석 15명 초과). 배정 · 쿼터 기록이 함께 쓴다
-DEFAULT_SQUAD_NAMES: tuple[str, ...] = ("블랙", "화이트", "레드")
+DEFAULT_SQUAD_NAMES: tuple[str, ...] = ("블랙", "화이트", "레드")  # i18n-ok — DB 에 저장하는 팀 이름(데이터). 응답의 squad_name 은 저장된 그대로 나간다
+# 영어 문장에 팀 이름을 넣을 때의 이름 (docs/12 용어 — Black · White · Red). 저장된 이름은 바꾸지 않고, 서버가 문장을
+# 만드는 자리에서만 쓴다. 기본 이름이 아니면 그대로 돌려준다
+_SQUAD_NAMES_EN = {"블랙": "Black", "화이트": "White", "레드": "Red"}  # i18n-ok — 저장된 이름을 알아보는 키
+
+
+def squad_name_en(name: str) -> str:
+    return _SQUAD_NAMES_EN.get(name, name)

@@ -14,6 +14,11 @@
   6. 형식: `with_structured_output` 결과가 스키마를 어기면 폐기 (schema). 글자 수 상한을 넘으면 자른다
   7. 폴백: 체인이 넘긴 규칙 문장. 화면에서는 "AI 설명" 표시 없이 보여 준다
   8. 기록: llm_results 에 체인 · 성공/폴백 · 사유 · 지연 · 모델. 입력 원문은 저장하지 않는다. 로그에도 이름을 남기지 않는다
+
+영어 (docs/12) — 영어 화면의 요청은 `ChainCall.en` · `Aliases(en=True)` 로 부른다. 검사는 같고 낱말만 영어에 맞춘다
+  - 팀 가명은 Alpha · Bravo · Charlie: 영어 문장에서 "A" 는 관사와 겹쳐 복원할 때 팀 이름으로 바뀐다. 조사 맞추기는 하지 않는다
+  - 숫자 검사에서 빼는 용어: 3-pointer · 2-3 zone · 1-on-1 · player 5 · 2nd …
+  - 누설 검사: grade · rating · rank · tier · "more skilled" … ("score" 는 득점한다는 뜻으로 흔해 실력 점수로 읽히는 꼴만 막는다)
 """
 
 from __future__ import annotations
@@ -50,9 +55,24 @@ ALIAS_RE = re.compile(r"P(\d+)(?!\d)")
 SQUAD_ALIASES = "ABD"  # 팀 가명 — C 는 포지션 C(센터)와 겹쳐 복원할 때 "C 자리" 가 팀 이름으로 바뀌므로 건너뛴다
 SQUAD_RE = re.compile(rf"(?<![A-Za-z0-9])([{SQUAD_ALIASES}])(?![A-Za-z0-9])")
 # 숫자 검사에서 빼는 농구 용어. 긴 것부터 (1-3-1 을 1-3 과 1 로 쪼개지 않게)
-TERM_RE = re.compile(r"1-3-1|2-3|3-2|1:1|2:2|[23]점|[1-5]번")
+TERM_RE = re.compile(r"1-3-1|2-3|3-2|1:1|2:2|[23]점|[1-5]번")  # i18n-ok — 한국어 문장을 읽는 정규식 (영어는 TERM_RE_EN)
 NUM_RE = re.compile(r"\d+(?:\.\d+)?%?")
-LEAK_RE = re.compile(r"등급|점수|순위|실력이\s*(?:높|낮)")
+LEAK_RE = re.compile(r"등급|점수|순위|실력이\s*(?:높|낮)")  # i18n-ok — 한국어 문장을 읽는 정규식 (영어는 LEAK_RE_EN)
+# 영어 문장용 (docs/12). 팀 가명은 낱말 — 한 글자 "A" 는 관사와 겹친다
+SQUAD_ALIASES_EN = ("Alpha", "Bravo", "Charlie")
+SQUAD_RE_EN = re.compile(rf"(?<![A-Za-z0-9])({'|'.join(SQUAD_ALIASES_EN)})(?![A-Za-z0-9])")
+TERM_RE_EN = re.compile(
+    r"1-3-1|2-3|3-2|[1-5]-on-[1-5]|[1-5]v[1-5]|[1-5]:[1-5]|[23]-point(?:er)?s?|(?:player|defender|spot|slot) [1-5]|[1-5](?:st|nd|rd|th)",
+    re.IGNORECASE,
+)
+LEAK_RE_EN = re.compile(
+    r"\b(?:grad(?:e|es|ed)|rat(?:ing|ings|ed)|rank(?:s|ed|ing|ings)?|tiers?)\b"
+    r"|\bskill (?:level|score|rating|is (?:high|low))"
+    r"|\b(?:more|less|most|least|higher|lower|highest|lowest)[- ]skilled\b"
+    r"|\b(?:your|his|her|their|skill|high|higher|highest|low|lower|lowest|top) scores?\b"
+    r"|\b(?:stronger|weaker|better|worse) (?:player|than P\d)",
+    re.IGNORECASE,
+)
 SENTENCE_RE = re.compile(r"(?<=[.!?。])\s+|\n+")
 RETRY_AFTER = timedelta(minutes=10)  # 폴백으로 끝난 결과는 이만큼 지나면 다시 시도한다
 TRANSIENT_RETRY_AFTER = timedelta(minutes=1)  # 공급자 과부하·타임아웃처럼 곧 풀리는 실패는 더 빨리
@@ -68,9 +88,13 @@ _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="llm")
 
 
 class Aliases:
-    """선수 → P1…Pn, 팀 → A·B·D. 넣은 순서대로 번호를 매기므로 호출하는 쪽이 팀·배정 순서로 넣으면 번호가 고정된다."""
+    """선수 → P1…Pn, 팀 → A·B·D. 넣은 순서대로 번호를 매기므로 호출하는 쪽이 팀·배정 순서로 넣으면 번호가 고정된다.
 
-    def __init__(self) -> None:
+    `en=True`(영어 문장)면 팀 가명이 Alpha · Bravo · Charlie 이고, 복원할 때 조사를 맞추지 않는다.
+    """
+
+    def __init__(self, *, en: bool = False) -> None:
+        self.en = en
         self._by_player: dict[int, str] = {}
         self._name: dict[str, str] = {}  # 가명 → 실명
         self._by_squad: dict[int, str] = {}
@@ -84,7 +108,8 @@ class Aliases:
 
     def squad(self, squad_no: int, name: str) -> str:
         if squad_no not in self._by_squad:
-            alias = SQUAD_ALIASES[len(self._by_squad)] if len(self._by_squad) < len(SQUAD_ALIASES) else f"T{len(self._by_squad) + 1}"
+            pool = SQUAD_ALIASES_EN if self.en else SQUAD_ALIASES
+            alias = pool[len(self._by_squad)] if len(self._by_squad) < len(pool) else f"T{len(self._by_squad) + 1}"
             self._by_squad[squad_no] = alias
             self._name[alias] = name
         return self._by_squad[squad_no]
@@ -97,7 +122,10 @@ class Aliases:
         return self._by_player.get(player_id)
 
     def restore(self, text: str) -> str:
-        """가명 → 실명. 바로 뒤 조사는 실명의 받침에 맞춘다 ("P3가" → "서장훈이", "A와" → "블랙과")."""
+        """가명 → 실명. 바로 뒤 조사는 실명의 받침에 맞춘다 ("P3가" → "서장훈이", "A와" → "블랙과"). 영어 문장은 이름만 바꾼다."""
+        if self.en:
+            text = ALIAS_RE.sub(lambda m: self._name.get(m.group(0), m.group(0)), text)
+            return SQUAD_RE_EN.sub(lambda m: self._name.get(m.group(1), m.group(0)), text)
         text = substitute(text, r"(P\d+)(?!\d)", self._name.get)
         return substitute(text, SQUAD_RE.pattern, self._name.get)
 
@@ -173,20 +201,22 @@ def _number_ok(token: str, allowed: set[float]) -> bool:
     return any(round(a, d) == round(c, d) for a in allowed for c, d in cands)
 
 
-def filter_numbers(text: str, allowed: set[float]) -> str | None:
-    """입력에 없는 숫자가 든 문장을 뺀다. 남는 문장이 없으면 None."""
+def filter_numbers(text: str, allowed: set[float], *, en: bool = False) -> str | None:
+    """입력에 없는 숫자가 든 문장을 뺀다. 남는 문장이 없으면 None. `en` 이면 영어 농구 용어를 봐준다."""
+    terms = TERM_RE_EN if en else TERM_RE
     kept = []
     for sent in SENTENCE_RE.split(text.strip()):
         if not sent:
             continue
-        probe = TERM_RE.sub(" ", ALIAS_RE.sub(" ", sent))
+        probe = terms.sub(" ", ALIAS_RE.sub(" ", sent))
         if all(_number_ok(m.group(0), allowed) for m in NUM_RE.finditer(probe)):
             kept.append(sent)
     return " ".join(kept) if kept else None
 
 
-def has_leak(output: Any) -> bool:
-    return any(LEAK_RE.search(s) for s in _strings(output))
+def has_leak(output: Any, *, en: bool = False) -> bool:
+    leak = LEAK_RE_EN if en else LEAK_RE
+    return any(leak.search(s) for s in _strings(output))
 
 
 def cache_key(chain: str, parts: dict[str, Any]) -> str:
@@ -216,6 +246,7 @@ class ChainCall:
     max_chars: int = MAX_CHARS
     # 실명 복원 **전에** 체인별로 다듬기 (가명을 player_id 로 바꾸는 등). 여기서 만든 숫자는 복원·검사 대상이 아니다
     post: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    en: bool = False  # 영어 문장을 받는 호출 — 숫자 · 누설 검사를 영어 낱말로 한다 (aliases 도 Aliases(en=True) 로 만든다)
 
 
 @dataclass
@@ -237,10 +268,10 @@ def _validate(call: ChainCall, raw: Any) -> tuple[dict[str, Any] | None, str | N
         return None, "unknown_alias"
     if call.extra_check is not None and not call.extra_check(data):
         return None, "unknown_alias"
-    if call.leak_check and has_leak(data):
+    if call.leak_check and has_leak(data, en=call.en):
         return None, "leak"
     allowed = input_numbers(call.payload)
-    data = _map_strings(data, lambda s: filter_numbers(s, allowed))
+    data = _map_strings(data, lambda s: filter_numbers(s, allowed, en=call.en))
     if not call.usable(data):
         return None, "unknown_number"
     data = _map_strings(data, lambda s: s[: call.max_chars])
@@ -359,7 +390,7 @@ def run(db: Session, call: ChainCall, *, user_id: int | None, team_id: int | Non
     커밋한다 (설명 카드 하나 때문에 요청을 실패시키지 않는다).
     """
     assert not (get_settings().docs_enabled and (db.new or db.dirty or db.deleted)), (
-        "llm_guard.run 전에 미완료 변경이 있으면 안 된다 — 먼저 commit 또는 rollback 할 것"
+        "llm_guard.run 전에 미완료 변경이 있으면 안 된다 — 먼저 commit 또는 rollback 할 것"  # i18n-ok — 개발자에게 보이는 단언 문구
     )
     key = cache_key(call.chain, call.key_parts)
     hit = _cached(db, key)

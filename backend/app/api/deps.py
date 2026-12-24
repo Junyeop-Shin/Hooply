@@ -40,6 +40,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.core import errors, permissions
+from app.core.i18n import L
 from app.core.security import decode_token
 from app.db.session import get_db
 from app.models import AssignmentCandidate, AssignmentRun, Event, Player, Quarter, Team, User
@@ -65,7 +66,7 @@ def get_current_user(
     비밀번호를 바꾸기 전에 발급된 토큰(`users.token_version` 불일치).
     """
     if cred is None:
-        raise errors.TokenExpired("로그인해 주세요.")
+        raise errors.TokenExpired(L("로그인해 주세요.", "Please log in."))
     decoded = decode_token(cred.credentials, "access")
     if decoded is None:
         raise errors.TokenExpired()
@@ -115,7 +116,7 @@ def get_team_or_404(db: DB, team_id: Annotated[int, Path()]) -> Team:
     """
     team = db.get(Team, team_id)
     if team is None:
-        raise errors.NotFound("팀을 찾을 수 없어요.")
+        raise errors.NotFound(L("팀을 찾을 수 없어요.", "Couldn't find the team."))
     return team
 
 
@@ -159,7 +160,7 @@ def get_event_or_404(db: DB, event_id: Annotated[int, Path()]) -> Event:
     """
     event = db.get(Event, event_id)
     if event is None:
-        raise errors.NotFound("일정을 찾을 수 없어요.")
+        raise errors.NotFound(L("일정을 찾을 수 없어요.", "Couldn't find the event."))
     return event
 
 

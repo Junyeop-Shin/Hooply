@@ -5,6 +5,7 @@ import { errorMessageWithDetails as errMsg } from '../api/client'
 import { eventsApi } from '../api/events'
 import type { PlayerCard } from '../api/types'
 import { squadStyle } from '../lib/squads'
+import { L } from '../lib/i18n'
 import { Badge } from './ui'
 
 /** 명단에 사람 넣기 — 팀 회원·게스트를 어느 팀 명단에 넣을지 고르고, 당일 처음 온 게스트는 여기서 바로 등록한다. 두 팀 공통 */
@@ -51,15 +52,15 @@ export function RosterEditor({
       if (!player) { setSimilar({ sq, people: same ?? [] }); return }
       onAdd(sq, player.id); setGuestName(''); onGuestAdded()
     },
-    onError: (e) => onError(errMsg(e, '게스트를 등록하지 못했어요.')),
+    onError: (e) => onError(errMsg(e, L('게스트를 등록하지 못했어요.', "Couldn't add the guest."))),
   })
 
   return (
     <div className="space-y-3 rounded-xl bg-surface-2 p-3">
-      <p className="text-xs text-muted">넣으면 그 팀 명단에 올라와요. 출전은 위에서 체크해 주세요.</p>
+      <p className="text-xs text-muted">{L('넣으면 그 팀 명단에 올라와요. 출전은 위에서 체크해 주세요.', "Adding someone puts them on that squad's roster. Check who played above.")}</p>
       <div>
         <input
-          value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름으로 찾기" aria-label="명단에 넣을 사람 찾기"
+          value={q} onChange={(e) => setQ(e.target.value)} placeholder={L('이름으로 찾기', 'Search by name')} aria-label={L('명단에 넣을 사람 찾기', 'Find someone to add to the roster')}
           className="min-h-11 w-full rounded-xl border border-line-field px-3 py-2 text-base"
         />
         <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
@@ -67,8 +68,8 @@ export function RosterEditor({
             <div key={p.id} className="flex items-center gap-2 text-sm">
               <span className="min-w-0 flex-1 truncate text-ink">
                 {p.display_name}
-                {p.kind === 'GUEST' && <Badge>게스트</Badge>}
-                {!attend.has(p.id) && <span className="ml-1 text-[11px] text-faint">참석 응답 없음</span>}
+                {p.kind === 'GUEST' && <Badge>{L('게스트', 'Guest')}</Badge>}
+                {!attend.has(p.id) && <span className="ml-1 text-[11px] text-faint">{L('참석 응답 없음', 'Not marked as going')}</span>}
               </span>
               {squadNos.map((sq) => {
                 const already = inSquad[sq].has(p.id)
@@ -76,23 +77,23 @@ export function RosterEditor({
                 return (
                   <button
                     key={sq} disabled={already && !canRemove} onClick={() => (canRemove ? onRemove(sq, p.id) : onAdd(sq, p.id))}
-                    aria-label={canRemove ? `${p.display_name} ${nameOf(sq)} 명단에서 빼기` : undefined}
+                    aria-label={canRemove ? L(`${p.display_name} ${nameOf(sq)} 명단에서 빼기`, `Remove ${p.display_name} from the ${nameOf(sq)} roster`) : undefined}
                     className={`min-h-11 shrink-0 rounded-lg border px-3 text-xs font-semibold ${canRemove ? 'border-danger-line text-danger-ink' : already ? 'border-transparent bg-sunken text-faint' : squadStyle(sq).card}`}
                   >
-                    {canRemove ? `${nameOf(sq)} 빼기` : already ? '있음' : `+${nameOf(sq)}`}
+                    {canRemove ? L(`${nameOf(sq)} 빼기`, `Remove from ${nameOf(sq)}`) : already ? L('있음', 'Added') : `+${nameOf(sq)}`}
                   </button>
                 )
               })}
             </div>
           ))}
-          {rows.length === 0 && <p className="text-xs text-faint">찾는 사람이 없어요. 아래에서 게스트로 추가해 주세요.</p>}
+          {rows.length === 0 && <p className="text-xs text-faint">{L('찾는 사람이 없어요. 아래에서 게스트로 추가해 주세요.', 'No one matches. Add them as a guest below.')}</p>}
         </div>
       </div>
       <div className="border-t border-line pt-3">
-        <p className="mb-1 text-xs font-semibold text-ink">처음 온 게스트 추가</p>
+        <p className="mb-1 text-xs font-semibold text-ink">{L('처음 온 게스트 추가', 'Add a first-time guest')}</p>
         <div className="flex items-center gap-2">
           <input
-            value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="이름" aria-label="새 게스트 이름"
+            value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder={L('이름', 'Name')} aria-label={L('새 게스트 이름', 'New guest name')}
             className="min-h-11 min-w-0 flex-1 rounded-xl border border-line-field px-3 py-2 text-base"
           />
           {squadNos.map((sq) => (
@@ -106,25 +107,25 @@ export function RosterEditor({
         </div>
         {similar && (
           <div className="mt-2 space-y-1.5 rounded-xl border border-brand-line bg-surface p-2.5">
-            <p className="text-xs font-semibold text-ink">전에 온 같은 이름 게스트가 있어요. 같은 사람인가요?</p>
+            <p className="text-xs font-semibold text-ink">{L('전에 온 같은 이름 게스트가 있어요. 같은 사람인가요?', 'A past guest has the same name. Is this the same person?')}</p>
             {similar.people.map((p) => (
               <button
                 key={p.id} type="button" disabled={addGuest.isPending} onClick={() => addGuest.mutate({ sq: similar.sq, existing: p.id })}
                 className="flex min-h-11 w-full items-center justify-between rounded-lg border border-line px-3 text-left text-sm"
               >
                 <span className="text-ink">{p.display_name} <span className="text-xs text-muted">{[p.primary_position, p.height_cm ? `${p.height_cm}cm` : null].filter(Boolean).join(' · ')}</span></span>
-                <span className="text-xs font-semibold text-brand-ink">이 사람이에요 → {nameOf(similar.sq)}</span>
+                <span className="text-xs font-semibold text-brand-ink">{L(`이 사람이에요 → ${nameOf(similar.sq)}`, `Same person → ${nameOf(similar.sq)}`)}</span>
               </button>
             ))}
             <button
               type="button" disabled={addGuest.isPending} onClick={() => addGuest.mutate({ sq: similar.sq, forceNew: true })}
               className="min-h-11 w-full rounded-lg text-xs font-semibold text-muted underline"
             >
-              다른 사람이에요 · 새 게스트로 {nameOf(similar.sq)}에 넣기
+              {L(`다른 사람이에요 · 새 게스트로 ${nameOf(similar.sq)}에 넣기`, `It's someone else · add to ${nameOf(similar.sq)} as a new guest`)}
             </button>
           </div>
         )}
-        <p className="mt-1 text-[11px] text-faint">이 일정 참석자로도 함께 등록돼요. 전에 왔던 게스트는 위 '이름으로 찾기'에서도 찾을 수 있어요.</p>
+        <p className="mt-1 text-[11px] text-faint">{L("이 일정 참석자로도 함께 등록돼요. 전에 왔던 게스트는 위 '이름으로 찾기'에서도 찾을 수 있어요.", "They're also added to this event as going. You can find past guests with 'Search by name' above too.")}</p>
       </div>
     </div>
   )

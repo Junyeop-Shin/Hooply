@@ -10,10 +10,12 @@
   shot                   (없음)
 """
 
+import re
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.i18n import L, T
 from app.core.josa import substitute
 
 Defense = Literal["man", "zone", "any"]
@@ -28,10 +30,15 @@ BALL_ACTIONS: frozenset[str] = frozenset({"dribble", "pass", "handoff", "shot"})
 _NEEDS_TO: frozenset[str] = frozenset({"move", "dribble", "cut", "screen"})
 _NEEDS_TARGET: frozenset[str] = frozenset({"pass", "handoff", "screen"})
 
+# 값은 두 말을 든 T (화면 lib/tactics.ts ACTION_LABEL 과 같다). 한국어 문장에는 그대로 끼우고, 영어 문장에는 끼우지 않는다 —
+# 영어는 문장마다 꼴이 달라(pass · passing · "pass to") 아래 _EN_* 에 그 문장에 맞는 꼴을 따로 적는다 (docs/12 4-1)
 ACTION_LABEL: dict[str, str] = {
-    "move": "이동", "dribble": "드리블", "pass": "패스", "screen": "스크린",
-    "cut": "컷", "handoff": "핸드오프", "shot": "슛",
+    "move": T("이동", "Move"), "dribble": T("드리블", "Dribble"), "pass": T("패스", "Pass"), "screen": T("스크린", "Screen"),
+    "cut": T("컷", "Cut"), "handoff": T("핸드오프", "Handoff"), "shot": T("슛", "Shot"),
 }
+_EN_TO_SELF = {"pass": "pass to", "handoff": "hand off to", "screen": "screen"}  # "can't … themselves"
+_EN_CANT = {"dribble": "dribble", "pass": "pass", "handoff": "hand off", "shot": "shoot"}  # 공 동작: "can't …"
+_EN_INSTEAD_OF = {"move": "moving", "cut": "cutting"}  # "dribble instead of …"
 
 Slot = int  # 1~5
 
@@ -55,15 +62,18 @@ class Action(BaseModel):
     @model_validator(mode="after")
     def _fields_match_type(self) -> Self:
         if self.type in _NEEDS_TO and self.to is None:
-            raise ValueError(f"{self.type} 에는 도착 위치(to)가 필요해요")
+            raise ValueError(L(f"{self.type} 에는 도착 위치(to)가 필요해요", f"{self.type} needs a destination (to)"))
         if self.type not in _NEEDS_TO and self.to is not None:
-            raise ValueError(f"{self.type} 에는 도착 위치(to)를 넣지 않아요")
+            raise ValueError(L(f"{self.type} 에는 도착 위치(to)를 넣지 않아요", f"{self.type} doesn't take a destination (to)"))
         if self.type in _NEEDS_TARGET and self.target is None:
-            raise ValueError(f"{self.type} 에는 대상 슬롯(target)이 필요해요")
+            raise ValueError(L(f"{self.type} 에는 대상 슬롯(target)이 필요해요", f"{self.type} needs a target slot (target)"))
         if self.type not in _NEEDS_TARGET and self.target is not None:
-            raise ValueError(f"{self.type} 에는 대상 슬롯(target)을 넣지 않아요")
+            raise ValueError(L(f"{self.type} 에는 대상 슬롯(target)을 넣지 않아요", f"{self.type} doesn't take a target slot (target)"))
         if self.target is not None and self.target == self.slot:
-            raise ValueError(f"{self.slot}번이 자기 자신에게 {ACTION_LABEL[self.type]}할 수 없어요")
+            raise ValueError(L(
+                f"{self.slot}번이 자기 자신에게 {ACTION_LABEL[self.type]}할 수 없어요",
+                f"Player {self.slot} can't {_EN_TO_SELF[self.type]} themselves",
+            ))
         return self
 
 
@@ -100,11 +110,18 @@ class Play(BaseModel):
 
 
 COUNTER_REF = r"\{([1-5])\}"  # 막히면 문장의 자리 표시 {1}~{5}
+_HANGUL = re.compile("[가-힣]")  # i18n-ok — 문장이 한국어로 적혔는지 알아보는 정규식
 
 
 def render_counter(text: str, names: list[str] | None = None) -> str:
     """"{5}의 롤이 막히면 {3}이" → "서장훈의 롤이 막히면 허재가" (names 없으면 "5번의 … 3번이"). 조사는 받침에 맞춘다."""
-    return substitute(text, COUNTER_REF, lambda k: names[int(k) - 1] if names else f"{k}번")
+    # 영어 요청에서 names 가 없으면 "player 5". 다만 문장이 한국어면(팀이 적어 둔 글은 쓴 때의 말 그대로다) 자리 이름도 "5번" 으로
+    # 둔다 — 화면 lib/tactics.ts renderCounter 와 같다. 영어 문장에는 조사가 없어 이름만 바뀐다
+    korean = bool(_HANGUL.search(text))
+    return substitute(
+        text, COUNTER_REF,
+        lambda k: names[int(k) - 1] if names else L(f"{k}번", f"{k}번" if korean else f"player {k}"),  # i18n-ok — 한국어 문장에는 영어 요청에서도 "5번"
+    )
 
 
 def playability_errors(play: Play) -> list[str]:
@@ -124,19 +141,25 @@ def playability_errors(play: Play) -> list[str]:
         seen: set[Slot] = set()
         ball_actions = [a for a in step.actions if a.type in BALL_ACTIONS]
         if holder is None:
-            errors.append(f"{no}단계: 앞 단계에서 슛을 해 공이 없어요")
+            errors.append(L(f"{no}단계: 앞 단계에서 슛을 해 공이 없어요", f"Step {no}: a shot was taken in an earlier step, so no one has the ball"))
             break
         if len(ball_actions) > 1:
-            errors.append(f"{no}단계: 공 동작은 한 단계에 하나만 할 수 있어요")
+            errors.append(L(f"{no}단계: 공 동작은 한 단계에 하나만 할 수 있어요", f"Step {no}: a step can have only one ball action (dribble, pass, handoff or shot)"))
         for a in step.actions:
             label = ACTION_LABEL[a.type]
             if a.slot in seen:
-                errors.append(f"{no}단계: {a.slot}번이 동작을 두 개 해요. 단계를 나눠 주세요")
+                errors.append(L(f"{no}단계: {a.slot}번이 동작을 두 개 해요. 단계를 나눠 주세요", f"Step {no}: player {a.slot} has two actions. Split them into separate steps"))
             seen.add(a.slot)
             if a.type in BALL_ACTIONS and a.slot != holder:
-                errors.append(f"{no}단계: {a.slot}번은 공이 없어 {label}할 수 없어요 (공은 {holder}번)")
+                errors.append(L(
+                    f"{no}단계: {a.slot}번은 공이 없어 {label}할 수 없어요 (공은 {holder}번)",
+                    f"Step {no}: player {a.slot} doesn't have the ball and can't {_EN_CANT[a.type]} (player {holder} has it)",
+                ))
             if a.type in ("move", "cut") and a.slot == holder:
-                errors.append(f"{no}단계: 공을 가진 {a.slot}번은 {label} 대신 드리블로 움직여요")
+                errors.append(L(
+                    f"{no}단계: 공을 가진 {a.slot}번은 {label} 대신 드리블로 움직여요",
+                    f"Step {no}: player {a.slot} has the ball, so dribble instead of {_EN_INSTEAD_OF[a.type]}",
+                ))
         next_holder = holder
         for a in ball_actions:
             if a.slot != holder:

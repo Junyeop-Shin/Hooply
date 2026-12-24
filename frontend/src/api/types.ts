@@ -2,6 +2,7 @@
  * 백엔드 응답 타입 (설계서 7.2절 공통 스키마 + 7.3절 응답).
  * 나중에 openapi-typescript 로 자동 생성할 예정이며, 지금은 필요한 것만 손으로 옮겼다.
  */
+import { L } from '../lib/i18n'
 
 export type Position = 'PG' | 'SG' | 'SF' | 'PF' | 'C'
 export const POSITIONS: Position[] = ['PG', 'SG', 'SF', 'PF', 'C']
@@ -14,7 +15,7 @@ export type AttendanceStatus = 'ATTEND' | 'ABSENT' | 'PENDING' | 'WAITLIST'
 export type EventStatus = 'OPEN' | 'CLOSED' | 'DONE' | 'CANCELED'
 /** 팀 가입 후 묻는 "이 동호회에서 내 실력 위치" (구 설문 E3) */
 export type SelfRankLevel = 'TOP10' | 'TOP30' | 'MID' | 'BOT30' | 'BOT10'
-export const SELF_RANK_LABEL: Record<SelfRankLevel, string> = { TOP10: '상위 10%', TOP30: '상위 30%', MID: '중간', BOT30: '하위 30%', BOT10: '하위 10%' }
+export const SELF_RANK_LABEL: Record<SelfRankLevel, string> = { TOP10: L('상위 10%', 'Top 10%'), TOP30: L('상위 30%', 'Top 30%'), MID: L('중간', 'Middle'), BOT30: L('하위 30%', 'Bottom 30%'), BOT10: L('하위 10%', 'Bottom 10%') }
 /** 매니저 실력 정렬의 다섯 칸 — tier 1(A, 가장 잘함) ~ 5(E) (S-19) */
 export const TIER_LABELS = ['A', 'B', 'C', 'D', 'E'] as const
 
@@ -46,6 +47,8 @@ export interface UserDetail {
   tutorial_state: TutorialState
   tutorial_path: TutorialPath | null
   tutorial_tips_seen: string[]
+  /** 이 계정이 고른 언어 (lib/i18n). 예전 서버 응답에는 없을 수 있다 */
+  locale?: 'ko' | 'en'
 }
 
 // --- 시작 안내 (튜토리얼) ---
@@ -498,10 +501,10 @@ export interface QuarterBulkResult {
 export type VoteType = 'PLAY_AGAIN' | 'BEST_PERFORMER'
 export type ReasonTag = 'PASS' | 'DEFENSE_HELP' | 'TEMPO' | 'OTHER'
 export const REASON_TAGS: { tag: ReasonTag; label: string; opponent: string }[] = [
-  { tag: 'PASS', label: '패스가 좋았어요', opponent: '패스가 인상적이었어요' },
-  { tag: 'DEFENSE_HELP', label: '수비를 잘 도와줬어요', opponent: '수비가 끈질겨요' },
-  { tag: 'TEMPO', label: '템포가 잘 맞았어요', opponent: '같이 하고 싶어요' },
-  { tag: 'OTHER', label: '기타', opponent: '기타' },
+  { tag: 'PASS', label: L('패스가 좋았어요', 'Great passing'), opponent: L('패스가 인상적이었어요', 'Impressive passing') },
+  { tag: 'DEFENSE_HELP', label: L('수비를 잘 도와줬어요', 'Helped on defense'), opponent: L('수비가 끈질겨요', 'Tenacious defense') },
+  { tag: 'TEMPO', label: L('템포가 잘 맞았어요', 'Good tempo together'), opponent: L('같이 하고 싶어요', 'Want to play together') },
+  { tag: 'OTHER', label: L('기타', 'Other'), opponent: L('기타', 'Other') },
 ]
 /** 이유 칩 문구 — 상대 팀이었던 사람에게는 "같이 뛰어 보고 싶다"는 맥락으로 바꿔 쓴다 */
 export const reasonLabel = (tag: ReasonTag, isSameTeam: boolean | null) => {

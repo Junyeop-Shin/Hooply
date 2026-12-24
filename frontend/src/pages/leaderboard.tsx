@@ -13,16 +13,15 @@ import type { LeaderboardMetric } from '../api/types'
 import { Avatar, Card, GradeDot, LoadError, Spinner } from '../components/ui'
 import { Content, Screen, TopBar } from '../components/layout'
 import { CourtLines } from '../components/court-lines'
+import { fmtMonth } from '../lib/format'
+import { L, isEn } from '../lib/i18n'
 
-const LABEL: Record<LeaderboardMetric, string> = { attendance: '참석률', quarters: '출전 쿼터', residual: '예상 대비 점수' }
+const LABEL: Record<LeaderboardMetric, string> = { attendance: L('참석률', 'Attendance rate'), quarters: L('출전 쿼터', 'Quarters played'), residual: L('예상 대비 점수', 'Points vs expected') }
 const HELP: Record<LeaderboardMetric, string> = {
-  attendance: '지난 일정 중 참석한 비율이에요. 가입 전 일정은 빼요.',
-  quarters: '기록된 쿼터에 출전한 횟수예요.',
-  residual: '예상 대비 점수(예상한 점수 차보다 더 내거나 덜 낸 만큼)를 쌓은 값이에요. 매니저에게만 보여요.',
+  attendance: L('지난 일정 중 참석한 비율이에요. 가입 전 일정은 빼요.', "The share of past events attended. Events before joining the team don't count."),
+  quarters: L('기록된 쿼터에 출전한 횟수예요.', 'The number of recorded quarters played.'),
+  residual: L('예상 대비 점수(예상한 점수 차보다 더 내거나 덜 낸 만큼)를 쌓은 값이에요. 매니저에게만 보여요.', 'The running total of points vs expected (how far above or below the expected point difference). Only managers can see it.'),
 }
-
-/** "2026-09" → "2026년 9월" */
-const monthLabel = (p: string) => `${p.slice(0, 4)}년 ${Number(p.slice(5))}월`
 
 export function LeaderboardPage() {
   const { teamId } = useParams()
@@ -42,17 +41,17 @@ export function LeaderboardPage() {
 
   return (
     <Screen>
-      <TopBar tone="navy" title="리더보드" back={`/teams/${id}`} />
+      <TopBar tone="navy" title={L('리더보드', 'Leaderboard')} back={`/teams/${id}`} />
       {/* 머리(히어로) — 고른 지표 · 기간에서 내 순위를 숫자체로 크게 (docs/11 규칙 2 · 3) */}
       <div className="relative overflow-hidden bg-bar px-4 pb-4 text-bar-ink">
         <CourtLines className="-right-16 -top-10 w-56" />
         <div className="relative flex items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold text-bar-sub">내 순위 · {LABEL[metric]} · {period ? monthLabel(period) : '전체'}</p>
+            <p className="text-xs font-semibold text-bar-sub">{L('내 순위', 'My rank')} · {LABEL[metric]} · {period ? fmtMonth(period) : L('전체', 'All time')}</p>
             {mine ? (
-              <p className="flex items-baseline gap-1 text-sm text-bar-sub"><span className="font-display text-[44px] font-bold leading-none text-bar-ink">{mine.rank}</span>위 <span className="ml-1">/ {q.data!.items.length}명</span></p>
+              <p className="flex items-baseline gap-1 text-sm text-bar-sub">{isEn ? <><span className="font-display text-[44px] font-bold leading-none text-bar-ink">{mine.rank}</span><span className="ml-1">of {q.data!.items.length}</span></> : <><span className="font-display text-[44px] font-bold leading-none text-bar-ink">{mine.rank}</span>위 <span className="ml-1">/ {q.data!.items.length}명</span></>}</p>
             ) : (
-              <p className="mt-1 text-sm font-semibold">{q.isLoading ? '…' : '아직 순위가 없어요'}</p>
+              <p className="mt-1 text-sm font-semibold">{q.isLoading ? '…' : L('아직 순위가 없어요', 'No rank yet')}</p>
             )}
           </div>
           {mine && <p className="pb-1 font-display text-3xl font-bold leading-none text-bar-accent">{fmt(Number(mine.value))}</p>}
@@ -65,19 +64,19 @@ export function LeaderboardPage() {
       </div>
       <Content>
         <div className="flex items-center gap-2 px-1">
-          <label htmlFor="period" className="text-xs font-semibold text-muted">기간</label>
+          <label htmlFor="period" className="text-xs font-semibold text-muted">{L('기간', 'Period')}</label>
           <select
             id="period" value={period} onChange={(e) => setPeriod(e.target.value)}
             disabled={periods.isLoading}
             className="min-h-11 flex-1 rounded-xl border border-line-field bg-surface px-3 text-base font-semibold text-ink"
           >
-            <option value="">전체</option>
-            {months.map((p) => <option key={p} value={p}>{monthLabel(p)}</option>)}
+            <option value="">{L('전체', 'All time')}</option>
+            {months.map((p) => <option key={p} value={p}>{fmtMonth(p)}</option>)}
           </select>
         </div>
-        {!periods.isLoading && months.length === 0 && <p className="px-1 text-xs text-muted">지난 일정이 생기면 달을 고를 수 있어요.</p>}
+        {!periods.isLoading && months.length === 0 && <p className="px-1 text-xs text-muted">{L('지난 일정이 생기면 달을 고를 수 있어요.', 'You can pick a month once there are past events.')}</p>}
         <p className="px-1 text-xs text-muted">{HELP[metric]}</p>
-        {q.isLoading ? <Spinner /> : q.isError ? <LoadError message="순위를 불러오지 못했어요." onRetry={() => q.refetch()} retrying={q.isFetching} /> : (
+        {q.isLoading ? <Spinner /> : q.isError ? <LoadError message={L('순위를 불러오지 못했어요.', "Couldn't load the rankings.")} onRetry={() => q.refetch()} retrying={q.isFetching} /> : (
           <Card className="divide-y divide-line p-0">
             {q.data!.items.map((e) => {
               const v = Number(e.value)
@@ -87,7 +86,7 @@ export function LeaderboardPage() {
                   <span className={`w-7 text-center font-display text-xl font-bold ${e.rank <= 3 ? 'text-brand-ink' : 'text-faint'}`}>{e.rank}</span>
                   <Avatar name={e.player.display_name} src={e.player.profile_image_url} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-ink">{e.player.display_name}{me && <span className="ml-1 text-xs font-bold text-brand-ink">나</span>}</p>
+                    <p className="truncate text-sm font-semibold text-ink">{e.player.display_name}{me && <span className="ml-1 text-xs font-bold text-brand-ink">{L('나', 'You')}</span>}</p>
                     <p className="text-[11px] text-muted">{e.detail}</p>
                   </div>
                   {isManager && metric === 'residual' && <GradeDot grade={e.player.skill_grade} />}
@@ -95,7 +94,7 @@ export function LeaderboardPage() {
                 </div>
               )
             })}
-            {q.data!.items.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">지난 일정이 생기면 순위가 보여요.</p>}
+            {q.data!.items.length === 0 && <p className="px-4 py-6 text-center text-sm text-muted">{L('지난 일정이 생기면 순위가 보여요.', 'Rankings show up once there are past events.')}</p>}
           </Card>
         )}
       </Content>

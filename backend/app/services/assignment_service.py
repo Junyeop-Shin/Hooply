@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, contains_eager, selectinload
 
 from app.core import errors
+from app.core.i18n import L, pick
 from app.models import (
     AssignmentCandidate,
     AssignmentConstraint,
@@ -37,6 +38,7 @@ from app.models.enums import (
     Position,
     Strategy,
     TeamRole,
+    squad_name_en,
 )
 from app.schemas.assignment import (
     AdoptedAssignment,
@@ -54,10 +56,14 @@ from app.schemas.assignment import (
 )
 from app.schemas.common import SquadView
 from app.services.assignment_explain import (
+    EN_COPY,
     assign_positions,
     explain_manager,
     explain_player,
+    explanation_of,
+    in_both,
     metrics_of,
+    public_metrics,
 )
 from app.services.assignment_search import (
     MAX_SUPERNODES,
@@ -148,7 +154,7 @@ def validate(db: Session, event: Event, body: AssignmentRunRequest) -> ValidateR
     if is_locked(db, event.id):
         return ValidateResult(
             feasible=False,
-            violations=[ConstraintViolation(code="ASSIGNMENT_LOCKED", message=errors.AssignmentLocked.message)],
+            violations=[ConstraintViolation(code="ASSIGNMENT_LOCKED", message=pick(errors.AssignmentLocked.message))],
         )
     return _validate_prepared(prepare(build_roster(db, event), body))
 
@@ -161,7 +167,7 @@ def run(db: Session, event: Event, by: User, body: AssignmentRunRequest) -> tupl
     돌려주는 실행은 후보안·팀·슬롯·제약까지 다 읽어 둔 상태라, 응답을 만들 때 관계를 하나씩 다시 읽지 않는다.
     """
     if event.status == EventStatus.CANCELED:
-        raise errors.ValidationError("취소된 일정은 배정할 수 없어요.")
+        raise errors.ValidationError(L("취소된 일정은 배정할 수 없어요.", "You can't split squads for a canceled event."))
     _lock_event(db, event.id)  # 같은 일정의 실행 · 확정이 겹치지 않게 (지난 실행 정리와 확정이 서로를 지우지 않게)
     ensure_unlocked(db, event.id)
     roster = build_roster(db, event)
@@ -184,7 +190,10 @@ def run(db: Session, event: Event, by: User, body: AssignmentRunRequest) -> tupl
         pool = [s for s in scored if s.hard_ok]
     else:
         pool = scored
-        prep.warnings.append(f"{'양 팀' if body.team_count == 2 else '모든 팀'}에 볼 운반·골밑을 맡을 사람을 모두 둘 수 없어, 이 조건은 빼고 나눴어요")
+        prep.warnings.append(L(
+            f"{'양 팀' if body.team_count == 2 else '모든 팀'}에 볼 운반·골밑을 맡을 사람을 모두 둘 수 없어, 이 조건은 빼고 나눴어요",
+            "Not every squad can have someone to bring the ball up and someone to play inside, so the squads were split without that condition",
+        ))
 
     used: set[tuple[int, ...]] = set()
     picks: list[tuple[Strategy, Scored]] = []
@@ -261,14 +270,16 @@ def _persist_candidate(db: Session, run_row: AssignmentRun, strategy: Strategy, 
             squad_no=i + 1, squad_name=SQUAD_NAMES[i], avg_skill=Decimal(str(round(sc.terms["means"][i], 1))),
             slots=[AssignmentSlot(player_id=r.id, assigned_position=pos.get(r.id)) for r in s],
         ))
+    for_manager, for_manager_en = in_both(lambda: explain_manager(sc, strategy, prep))
+    for_player, for_player_en = in_both(lambda: explain_player(sc, positions))
     cand = AssignmentCandidate(
         run_id=run_row.id, strategy=strategy, total_score=Decimal(str(round(sc.total(STRATEGY_WEIGHTS[strategy]), 3))),
         metrics={
-            **metrics_of(sc), "player_explanation": explain_player(sc, positions),
+            **metrics_of(sc), "player_explanation": for_player, EN_COPY: {"manager": for_manager_en, "player": for_player_en},
             # 수동 수정 초기화용 원본 편성 (squad_no → player_ids)
             "original_squads": {str(i + 1): [r.id for r in s] for i, s in enumerate(sc.squads)},
         },
-        explanation=explain_manager(sc, strategy, prep), squads=squads,
+        explanation=for_manager, squads=squads,
     )
     db.add(cand)  # flush 는 run() 이 후보안을 다 만든 뒤 한 번에 (commit)
     return cand
@@ -285,7 +296,7 @@ def _load_run(db: Session, run_id: int) -> AssignmentRun:
         options=[selectinload(AssignmentRun.constraints), selectinload(AssignmentRun.candidates).selectinload(AssignmentCandidate.squads).selectinload(AssignmentSquad.slots)],
     )
     if r is None:
-        raise errors.NotFound("팀 배정 기록을 찾을 수 없어요.")
+        raise errors.NotFound(L("팀 배정 기록을 찾을 수 없어요.", "Couldn't find the squad split."))
     return r
 
 
@@ -335,8 +346,8 @@ def constraints_of(run_row: AssignmentRun) -> ConstraintSet:
 
 def candidate_view(db: Session, cand: AssignmentCandidate, *, mask: bool = False, players: dict[int, Player] | None = None) -> CandidateView:
     return CandidateView(
-        id=cand.id, strategy=cand.strategy, total_score=cand.total_score, metrics=cand.metrics,
-        explanation=cand.metrics.get("player_explanation") if mask else cand.explanation,
+        id=cand.id, strategy=cand.strategy, total_score=cand.total_score, metrics=public_metrics(cand),
+        explanation=explanation_of(cand, mask=mask),
         is_adopted=cand.is_adopted, squads=squad_views(db, cand, mask=mask, players=players),
     )
 
@@ -370,7 +381,7 @@ def last_constraints(db: Session, event: Event) -> ConstraintSet:
         .limit(1)  # 없으면 지난 run 전부와 그 제약까지 읽어 온다
     )
     if prev is None:
-        raise errors.NotFound("지난 일정의 팀 배정 기록이 없어요.")
+        raise errors.NotFound(L("지난 일정의 팀 배정 기록이 없어요.", "There's no squad split from an earlier event."))
     return constraints_of(prev)
 
 
@@ -386,7 +397,7 @@ def load_candidate(db: Session, candidate_id: int) -> AssignmentCandidate:
         populate_existing=True,
     )
     if c is None:
-        raise errors.NotFound("배정안을 찾을 수 없어요.")
+        raise errors.NotFound(L("배정안을 찾을 수 없어요.", "Couldn't find the option."))
     return c
 
 
@@ -453,22 +464,22 @@ def _apply_exchanges(cand: AssignmentCandidate, exchanges: list[Exchange]) -> No
                 side |= lock_of.get(pid, set())
         for pid in a | b:
             if pid not in slot_of:
-                raise errors.InvalidSwap("이 배정안에 없는 사람이에요.")
+                raise errors.InvalidSwap(L("이 배정안에 없는 사람이에요.", "This person isn't in this option."))
             if pid in pinned:
-                raise errors.InvalidSwap("미리 배치한 사람은 옮길 수 없어요.")
+                raise errors.InvalidSwap(L("미리 배치한 사람은 옮길 수 없어요.", "A pre-assigned person can't be moved."))
         if a & b:
-            raise errors.InvalidSwap("같은 사람이 양쪽에 들어 있어요.")
+            raise errors.InvalidSwap(L("같은 사람이 양쪽에 들어 있어요.", "The same person is on both sides."))
         sq_a = {slot_of[p].squad_id for p in a}
         sq_b = {slot_of[p].squad_id for p in b}
         if len(sq_a) > 1 or len(sq_b) > 1:
-            raise errors.InvalidSwap("한쪽에는 같은 팀 사람만 넣을 수 있어요.")
+            raise errors.InvalidSwap(L("한쪽에는 같은 팀 사람만 넣을 수 있어요.", "Each side can only have people from the same squad."))
         if sq_a and sq_b and sq_a == sq_b:
-            raise errors.InvalidSwap("같은 팀 안에서는 교체할 필요가 없어요.")
+            raise errors.InvalidSwap(L("같은 팀 안에서는 교체할 필요가 없어요.", "There's no need to swap within the same squad."))
         squad_ids = [sq.id for sq in sorted(cand.squads, key=lambda x: x.squad_no)]
         id_of_no = {sq.squad_no: sq.id for sq in cand.squads}
         target = id_of_no.get(ex.to_squad_no) if ex.to_squad_no is not None else None
         if ex.to_squad_no is not None and target is None:
-            raise errors.InvalidSwap("없는 팀이에요.")
+            raise errors.InvalidSwap(L("없는 팀이에요.", "That squad doesn't exist."))
         if sq_a and sq_b:  # 맞교체: a 는 b 의 팀으로, b 는 a 의 팀으로
             src_a, src_b = next(iter(sq_a)), next(iter(sq_b))
         elif len(squad_ids) == 2:  # 일방 이동 — 2팀이면 상대 팀이 정해져 있다
@@ -476,10 +487,10 @@ def _apply_exchanges(cand: AssignmentCandidate, exchanges: list[Exchange]) -> No
             src_b = next(iter(sq_b)) if sq_b else next(i for i in squad_ids if i != src_a)
         else:  # 3팀 일방 이동은 옮길 팀(to_squad_no)이 있어야 한다
             if target is None:
-                raise errors.InvalidSwap("옮길 팀을 골라 주세요.")
+                raise errors.InvalidSwap(L("옮길 팀을 골라 주세요.", "Pick the squad to move to."))
             src = next(iter(sq_a or sq_b))
             if target == src:
-                raise errors.InvalidSwap("이미 그 팀에 있어요.")
+                raise errors.InvalidSwap(L("이미 그 팀에 있어요.", "Already in that squad."))
             src_a, src_b = (src, target) if sq_a else (target, src)
         # 결과 편성 계산 후 검증
         new_sq = {pid: s.squad_id for pid, s in slot_of.items()}
@@ -493,10 +504,10 @@ def _apply_exchanges(cand: AssignmentCandidate, exchanges: list[Exchange]) -> No
                 groups[g].append(pid)
         for members in groups.values():
             if len({new_sq[p] for p in members}) < len(members):
-                raise errors.InvalidSwap("갈라놓기로 설정된 사람은 갈라놓은 상대와 함께 팀을 바꿔야 해요. 한 명만 옮기면 같은 팀이 돼요.")
+                raise errors.InvalidSwap(L("갈라놓기로 설정된 사람은 갈라놓은 상대와 함께 팀을 바꿔야 해요. 한 명만 옮기면 같은 팀이 돼요.", "People set to Keep apart have to switch squads together. Moving just one puts them in the same squad."))
         for sid in squad_ids:
             if sum(1 for v in new_sq.values() if v == sid) < MIN_SQUAD:
-                raise errors.InvalidSwap(f"{name_of[sid]} 팀에 최소 {MIN_SQUAD}명은 남아야 해요.")
+                raise errors.InvalidSwap(L(f"{name_of[sid]} 팀에 최소 {MIN_SQUAD}명은 남아야 해요.", f"The {squad_name_en(name_of[sid])} squad needs at least {MIN_SQUAD} people."))
         for pid in a | b:
             slot_of[pid].squad_id = new_sq[pid]
             slot_of[pid].is_manual_override = True
@@ -520,9 +531,9 @@ def _moves_to_exchanges(cand: AssignmentCandidate, moves: list[MovePlayer]) -> l
         target = squads.get(mv.to_squad_no)
         slot = slot_of.get(mv.player_id)
         if target is None or slot is None:
-            raise errors.InvalidSwap("없는 팀이거나 이 배정안에 없는 사람이에요.")
+            raise errors.InvalidSwap(L("없는 팀이거나 이 배정안에 없는 사람이에요.", "That squad doesn't exist or the person isn't in this option."))
         if slot.squad_id == target.id:
-            raise errors.InvalidSwap("이미 그 팀에 있어요.")
+            raise errors.InvalidSwap(L("이미 그 팀에 있어요.", "Already in that squad."))
         exs.append(Exchange(a_player_ids=[mv.player_id], b_player_ids=[], to_squad_no=mv.to_squad_no))
     return exs
 
@@ -542,7 +553,7 @@ def reset_manual(db: Session, cand: AssignmentCandidate) -> AssignmentCandidate:
     ensure_unlocked(db, cand.run.event_id)
     original = cand.metrics.get("original_squads") or {}
     if not original:
-        raise errors.ValidationError("처음 배정 결과가 남아 있지 않아 되돌릴 수 없어요.")
+        raise errors.ValidationError(L("처음 배정 결과가 남아 있지 않아 되돌릴 수 없어요.", "The original split results are gone, so this can't be undone."))
     squads = {sq.squad_no: sq for sq in cand.squads}
     slot_of: dict[int, AssignmentSlot] = {s.player_id: s for sq in cand.squads for s in sq.slots}
     for no, ids in original.items():
@@ -597,8 +608,15 @@ def _recompute_candidate(db: Session, cand: AssignmentCandidate, *, manual: bool
         for s in sq.slots:
             s.assigned_position = pos.get(s.player_id)
     original = cand.metrics.get("original_squads")
-    cand.metrics = {**metrics_of(sc), "player_explanation": explain_player(sc, positions), "manually_edited": manual, "original_squads": original}
-    cand.explanation = explain_manager(sc, cand.strategy, prep) + ("\n(매니저가 직접 수정한 편성이에요)" if manual else "")
+    for_manager, for_manager_en = in_both(
+        lambda: explain_manager(sc, cand.strategy, prep) + (L("\n(매니저가 직접 수정한 편성이에요)", "\n(Edited by a manager)") if manual else "")
+    )
+    for_player, for_player_en = in_both(lambda: explain_player(sc, positions))
+    cand.metrics = {
+        **metrics_of(sc), "player_explanation": for_player, EN_COPY: {"manager": for_manager_en, "player": for_player_en},
+        "manually_edited": manual, "original_squads": original,
+    }
+    cand.explanation = for_manager
 
 
 def adopt(db: Session, cand: AssignmentCandidate) -> AssignmentCandidate:
@@ -621,7 +639,7 @@ def adopt(db: Session, cand: AssignmentCandidate) -> AssignmentCandidate:
         options=[selectinload(AssignmentCandidate.run).selectinload(AssignmentRun.candidates)], populate_existing=True,
     )
     if fresh is None:  # 다른 실행의 안이 먼저 확정되면서 이 실행이 지워졌다
-        raise errors.AlreadyAdopted("다른 배정안이 먼저 확정됐어요. 화면을 새로고침해 주세요.")
+        raise errors.AlreadyAdopted(L("다른 배정안이 먼저 확정됐어요. 화면을 새로고침해 주세요.", "Another option was confirmed first. Refresh the page."))
     cand = fresh
     run_row = cand.run
     # 같은 실행의 다른 안을 확정해 두었으면 확정을 이 안으로 옮긴다 (결과 화면이 "먼저 확정한 배정은 풀려요" 라고 묻는다).
@@ -701,7 +719,7 @@ def adopted_view(db: Session, event: Event, me: Player) -> AdoptedAssignment:
             my_pos = sq.assigned_positions[me.id]
     return AdoptedAssignment(
         run_id=cand.run_id, candidate_id=cand.id, strategy=cand.strategy, squads=squads,
-        explanation=cand.metrics.get("player_explanation") if mask else cand.explanation,
+        explanation=explanation_of(cand, mask=mask),
         my_squad_no=my_sq, my_player_id=me.id if my_sq is not None else None,
         my_assigned_position=my_pos.value if isinstance(my_pos, Position) else my_pos,
         adopted_at=cand.run.created_at if isinstance(cand.run.created_at, datetime) else None,
@@ -730,15 +748,15 @@ def _allowed_squads(cand: AssignmentCandidate, player_id: int) -> tuple[list[int
     nos = sorted(sq.squad_no for sq in cand.squads)
     pin = next((c.squad_no for c in cand.run.constraints if c.type == ConstraintType.PIN and c.player_id == player_id), None)
     if pin in nos:
-        return [pin], f"{SQUAD_NAMES[pin - 1]} 팀에 미리 배치한 사람이에요"
+        return [pin], L(f"{SQUAD_NAMES[pin - 1]} 팀에 미리 배치한 사람이에요", f"Pre-assigned to the {squad_name_en(SQUAD_NAMES[pin - 1])} squad")
     mates = sorted(m for m in _lock_groups_of(cand).get(player_id, set()) if m != player_id and m in where)
     if mates:
-        return [where[mates[0]]], "같은 팀으로 묶은 사람이 이 팀에 있어요"
+        return [where[mates[0]]], L("같은 팀으로 묶은 사람이 이 팀에 있어요", "Someone kept together with them is in this squad")
     sep = _separate_group_of(cand)
     if player_id in sep:
         banned = {where[q] for q, g in sep.items() if g == sep[player_id] and q != player_id and q in where}
         if banned:
-            return [n for n in nos if n not in banned], "갈라놓은 사람이 있는 팀에는 넣지 않아요"
+            return [n for n in nos if n not in banned], L("갈라놓은 사람이 있는 팀에는 넣지 않아요", "Not added to a squad with someone they're kept apart from")
     return nos, None
 
 
@@ -806,15 +824,15 @@ def add_to_adopted(db: Session, event: Event, player_id: int, squad_no: int) -> 
         raise errors.NotAdoptedYet()
     cand = load_candidate(db, found.id)
     if player_id in _squad_no_of(cand):
-        raise errors.InvalidSwap("이미 팀에 있는 사람이에요.")
+        raise errors.InvalidSwap(L("이미 팀에 있는 사람이에요.", "This person is already in a squad."))
     attends = db.scalar(select(EventAttendance.id).where(
         EventAttendance.event_id == event.id, EventAttendance.player_id == player_id, EventAttendance.status == AttendanceStatus.ATTEND,
     ))
     if attends is None:
-        raise errors.InvalidSwap("참석으로 바꾼 사람만 팀에 넣을 수 있어요.")
+        raise errors.InvalidSwap(L("참석으로 바꾼 사람만 팀에 넣을 수 있어요.", "Only people marked as going can be added to a squad."))
     allowed, note = _allowed_squads(cand, player_id)
     if squad_no not in allowed:
-        raise errors.InvalidSwap(note or "없는 팀이에요.")
+        raise errors.InvalidSwap(note or L("없는 팀이에요.", "That squad doesn't exist."))
     squad = next(sq for sq in cand.squads if sq.squad_no == squad_no)
     db.add(AssignmentSlot(squad_id=squad.id, player_id=player_id, is_manual_override=True))
     _reload_slots(db, cand)

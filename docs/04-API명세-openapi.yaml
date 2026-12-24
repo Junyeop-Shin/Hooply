@@ -6691,6 +6691,8 @@ components:
           items:
             type: string
           type: array
+        locale:
+          type: string
       type: object
       required:
       - id
@@ -6739,6 +6741,12 @@ components:
           nullable: true
         primary_team_id:
           type: integer
+          nullable: true
+        locale:
+          type: string
+          enum:
+          - ko
+          - en
           nullable: true
       type: object
     ValidateResult:

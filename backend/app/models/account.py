@@ -52,6 +52,8 @@ class User(TimestampMixin, Base):
         CheckConstraint("height_cm IS NULL OR height_cm BETWEEN 120 AND 250", name="ck_users_height_cm"),
         # 이메일은 소문자로만 저장한다 (auth_service.normalize_email). 대소문자만 다른 두 계정이 생기지 않게 (0026)
         CheckConstraint("email IS NULL OR email = lower(email)", name="ck_users_email_lower"),
+        # 화면 · 서버 문구의 언어 (0032). 지금은 한국어 · 영어 둘뿐이다 (core/i18n.LANGS)
+        CheckConstraint("locale IN ('ko', 'en')", name="ck_users_locale"),
     )
 
     id: Mapped[BigPK]
@@ -84,6 +86,9 @@ class User(TimestampMixin, Base):
     )
     tutorial_path: Mapped[TutorialPath | None] = mapped_column(db_enum(TutorialPath, 10))
     tutorial_tips_seen: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]", nullable=False)
+    # 이 계정이 고른 언어 (0032). 로그인하면 화면이 이 값으로 맞추고, 서버가 스스로 보내는 글(메일)도 이 언어로 쓴다.
+    # 요청마다의 언어는 화면이 Accept-Language 로 알린다 (core/i18n.LocaleMiddleware) — 로그인 전에도 영어로 볼 수 있게
+    locale: Mapped[str] = mapped_column(String(5), default="ko", server_default="ko", nullable=False)
     # 토큰 세대 (0025). 비밀번호를 바꾸거나 재설정하면 1 올라가고, 다른 세대의 access·refresh 토큰은 거부된다 (다른 기기 로그아웃)
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
 

@@ -14,8 +14,10 @@ import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { STATIC_QUERY } from '../queryClient'
 import { surveyApi } from '../api/survey'
 import { errorMessage, errorMessageWithDetails } from '../api/client'
-import { SELF_RANK_LABEL, type SelfRankLevel, type SurveyAnswerIn, type SurveyMyResponse, type SurveyQuestion } from '../api/types'
+import { SELF_RANK_LABEL, localISODate, type SelfRankLevel, type SurveyAnswerIn, type SurveyMyResponse, type SurveyQuestion } from '../api/types'
 import { useMe } from '../lib/me'
+import { fmtDay } from '../lib/format'
+import { L } from '../lib/i18n'
 import { Alert, Button, EmptyState, LoadError, Spinner } from '../components/ui'
 import { BottomAction, Content, Screen, TopBar, useGoBack } from '../components/layout'
 import { takeReturnTo } from '../lib/return-to'
@@ -23,7 +25,7 @@ import { toast } from '../store/feedback'
 
 type Answer = { optionIds: number[]; numeric?: number }
 
-const SECTION_NAME: Record<string, string> = { A: '기본', B: '공격', C: '수비', D: '포지션', E: '성향' }
+const SECTION_NAME: Record<string, string> = { A: L('기본', 'Basics'), B: L('공격', 'Offense'), C: L('수비', 'Defense'), D: L('포지션', 'Positions'), E: L('성향', 'Play style') }
 const AUTO_ADVANCE_MS = 260
 
 /** 답하던 설문을 이 탭에 보관 — 새로고침하거나 잠깐 다른 화면에 다녀와도 이어서 한다. 제출하면 지운다 */
@@ -64,21 +66,21 @@ export function SurveyPage() {
   const tpl = useQuery({ queryKey: ['survey', 'template'], queryFn: surveyApi.template, ...STATIC_QUERY })
   // 다시 하기: 지난 답과 다시 할 수 있는 날짜. 늘 새로 받는다 (방금 다시 했으면 날짜가 바뀌었다)
   const prev = useQuery({ queryKey: ['survey', 'my-response'], queryFn: surveyApi.myResponse, enabled: retake && done, retry: false, staleTime: 0, gcTime: 0 })
-  const title = retake ? '실력 설문 다시 하기' : '실력 설문'
+  const title = retake ? L('실력 설문 다시 하기', 'Retake skill survey') : L('실력 설문', 'Skill survey')
   const [now] = useState(() => Date.now())  // 화면을 연 시각 — 렌더마다 달라지지 않게
   if (me.data && retake && !done) return <Navigate to="/survey" replace />  // 아직 한 번도 안 했으면 처음 설문으로
   if (done && !retake) return <Navigate to="/" replace />
   if (me.isLoading || tpl.isLoading || (retake && prev.isLoading)) return <Screen><TopBar title={title} /><Spinner page /></Screen>
-  if (!tpl.data) return <Screen><TopBar title={title} back={retake ? '/me' : '/'} /><Content><LoadError message={errorMessage(tpl.error, '설문을 불러오지 못했어요.')} onRetry={() => tpl.refetch()} retrying={tpl.isFetching} /></Content></Screen>
+  if (!tpl.data) return <Screen><TopBar title={title} back={retake ? '/me' : '/'} /><Content><LoadError message={errorMessage(tpl.error, L('설문을 불러오지 못했어요.', "Couldn't load the survey."))} onRetry={() => tpl.refetch()} retrying={tpl.isFetching} /></Content></Screen>
   if (!retake) return <SurveyForm questions={tpl.data.questions} templateId={tpl.data.template_id} />
-  if (!prev.data) return <Screen><TopBar title={title} back="/me" /><Content><LoadError message={errorMessage(prev.error, '지난 답을 불러오지 못했어요.')} onRetry={() => prev.refetch()} retrying={prev.isFetching} /></Content></Screen>
+  if (!prev.data) return <Screen><TopBar title={title} back="/me" /><Content><LoadError message={errorMessage(prev.error, L('지난 답을 불러오지 못했어요.', "Couldn't load your previous answers."))} onRetry={() => prev.refetch()} retrying={prev.isFetching} /></Content></Screen>
   const at = new Date(prev.data.retake_at)
   if (at.getTime() > now) {
     return (
       <Screen>
         <TopBar title={title} back="/me" />
         <Content>
-          <EmptyState title="아직 다시 할 수 없어요" desc={`설문은 ${at.getMonth() + 1}월 ${at.getDate()}일부터 다시 할 수 있어요. 포지션은 내 프로필에서 바로 수정할 수 있어요.`} />
+          <EmptyState title={L('아직 다시 할 수 없어요', "You can't retake it yet")} desc={L(`설문은 ${at.getMonth() + 1}월 ${at.getDate()}일부터 다시 할 수 있어요. 포지션은 내 프로필에서 바로 수정할 수 있어요.`, `You can retake the survey from ${fmtDay(localISODate(at))}. You can edit your positions right away in My profile.`)} />
         </Content>
       </Screen>
     )
@@ -158,13 +160,13 @@ function SurveyForm({ questions, templateId, previous }: { questions: SurveyQues
       if (retake) {
         // 포지션 · 사전값이 바뀌어 팀 화면의 등급 · 포지션과 기록의 실력 근거도 달라진다
         qc.invalidateQueries({ queryKey: ['team'] }); qc.invalidateQueries({ queryKey: ['stats'] })
-        toast('설문을 다시 저장했어요. 포지션과 실력에 반영했어요.')
+        toast(L('설문을 다시 저장했어요. 포지션과 실력에 반영했어요.', 'Saved the survey again. Your positions and skill are updated.'))
         goBack('/me')
         return
       }
       void afterFirstSurvey()
     },
-    onError: (e) => setError(errorMessageWithDetails(e, '설문을 저장하지 못했어요. 다시 시도해 주세요.')),
+    onError: (e) => setError(errorMessageWithDetails(e, L('설문을 저장하지 못했어요. 다시 시도해 주세요.', "Couldn't save the survey. Try again."))),
   })
 
   /** 답을 반영하고, 이 화면의 단일선택 문항이 모두 채워졌으면 잠깐 뒤 자동으로 다음 화면으로 */
@@ -180,7 +182,7 @@ function SurveyForm({ questions, templateId, previous }: { questions: SurveyQues
 
   return (
     <Screen>
-      <TopBar title={retake ? '실력 설문 다시 하기' : '실력 설문'} back={step === 0 ? (retake ? '/me' : '/') : undefined} />
+      <TopBar title={retake ? L('실력 설문 다시 하기', 'Retake skill survey') : L('실력 설문', 'Skill survey')} back={step === 0 ? (retake ? '/me' : '/') : undefined} />
       <div className="h-1.5 bg-line">
         <div className="h-full bg-brand transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
       </div>
@@ -192,17 +194,17 @@ function SurveyForm({ questions, templateId, previous }: { questions: SurveyQues
         {current.map((q, i) => (
           <QuestionCard key={q.id} q={q} titleRef={i === 0 && !current[0].group_label ? heading : undefined} compact={current.length > 1} answer={answers[q.id]} onChange={(a) => answer(q, a)} />
         ))}
-        {retake && step === 0 && <p className="text-xs text-muted">지난번 답이 채워져 있어요. 달라진 것만 바꾸고 "다음"으로 넘어가세요.</p>}
-        {!last && current.every(isSingle) && <p className="text-xs text-muted">고르면 다음 질문으로 넘어가요.</p>}
+        {retake && step === 0 && <p className="text-xs text-muted">{L('지난번 답이 채워져 있어요. 달라진 것만 바꾸고 "다음"으로 넘어가세요.', 'Your previous answers are filled in. Change only what is different, then tap "Next".')}</p>}
+        {!last && current.every(isSingle) && <p className="text-xs text-muted">{L('고르면 다음 질문으로 넘어가요.', 'Picking an answer moves you to the next question.')}</p>}
         {error && <Alert>{error}</Alert>}
       </Content>
       <BottomAction>
         <div className="flex gap-2">
-          <Button variant="ghost" className="shrink-0 whitespace-nowrap px-4" onClick={() => setStep(step - 1)} disabled={step === 0}>이전</Button>
+          <Button variant="ghost" className="shrink-0 whitespace-nowrap px-4" onClick={() => setStep(step - 1)} disabled={step === 0}>{L('이전', 'Previous')}</Button>
           {last ? (
-            <Button full disabled={!stepDone} loading={submit.isPending} onClick={() => submit.mutate()}>설문 마치기</Button>
+            <Button full disabled={!stepDone} loading={submit.isPending} onClick={() => submit.mutate()}>{L('설문 마치기', 'Finish survey')}</Button>
           ) : (
-            <Button full disabled={!stepDone} onClick={() => setStep(step + 1)}>다음</Button>
+            <Button full disabled={!stepDone} onClick={() => setStep(step + 1)}>{L('다음', 'Next')}</Button>
           )}
         </div>
       </BottomAction>
@@ -263,9 +265,9 @@ function NumberStepper({ value, onChange }: { value?: number; onChange: (v: numb
   const v = value ?? 175
   return (
     <div className="flex items-center justify-center gap-4 rounded-2xl border border-line bg-surface py-4">
-      <button type="button" aria-label="1 줄이기" onClick={() => onChange(Math.max(120, v - 1))} className="size-12 rounded-xl bg-sunken text-2xl font-bold">−</button>
-      <input type="number" inputMode="numeric" aria-label="값" value={value ?? ''} placeholder="175" onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} className="w-28 bg-transparent text-center text-4xl font-black text-ink outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand" />
-      <button type="button" aria-label="1 늘리기" onClick={() => onChange(Math.min(250, v + 1))} className="size-12 rounded-xl bg-brand-soft text-2xl font-bold text-brand-ink">+</button>
+      <button type="button" aria-label={L('1 줄이기', 'Decrease by 1')} onClick={() => onChange(Math.max(120, v - 1))} className="size-12 rounded-xl bg-sunken text-2xl font-bold">−</button>
+      <input type="number" inputMode="numeric" aria-label={L('값', 'Value')} value={value ?? ''} placeholder="175" onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))} className="w-28 bg-transparent text-center text-4xl font-black text-ink outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand" />
+      <button type="button" aria-label={L('1 늘리기', 'Increase by 1')} onClick={() => onChange(Math.min(250, v + 1))} className="size-12 rounded-xl bg-brand-soft text-2xl font-bold text-brand-ink">+</button>
     </div>
   )
 }
@@ -298,13 +300,13 @@ export function SelfRankPage() {
 
   return (
     <Screen>
-      <TopBar title={mine ? mine.team_name : '내 실력 위치'} back={`/teams/${id}`} />
+      <TopBar title={mine ? mine.team_name : L('내 실력 위치', 'My skill level')} back={`/teams/${id}`} />
       {/* 이미 답한 적이 있으면(프로필의 "수정하기"로 들어옴) 가입 직후의 진행 막대 · "마지막 질문" 은 보여 주지 않는다 */}
       {!answered && <div className="h-1.5 bg-line"><div className="h-full w-full bg-brand" /></div>}
       <Content>
-        <p className="text-xs font-semibold text-brand-ink">{answered ? '내 위치 수정' : afterSurvey ? '설문 완료 · 마지막 질문 하나' : '팀 가입 완료 · 마지막 질문 하나'}</p>
-        <h2 className="text-xl font-bold text-ink">이 팀에서 내 실력은 어디쯤인가요?</h2>
-        <p className="text-sm text-muted">점수가 아니라 이 팀 안에서의 위치예요. 팀을 고르게 나누는 데 가장 중요한 질문이라 팀마다 따로 물어봐요. 나중에 바꿀 수 있어요.</p>
+        <p className="text-xs font-semibold text-brand-ink">{answered ? L('내 위치 수정', 'Edit my skill level') : afterSurvey ? L('설문 완료 · 마지막 질문 하나', 'Survey done · one last question') : L('팀 가입 완료 · 마지막 질문 하나', 'Joined the team · one last question')}</p>
+        <h2 className="text-xl font-bold text-ink">{L('이 팀에서 내 실력은 어디쯤인가요?', 'Where does your skill stand in this team?')}</h2>
+        <p className="text-sm text-muted">{L('점수가 아니라 이 팀 안에서의 위치예요. 팀을 고르게 나누는 데 가장 중요한 질문이라 팀마다 따로 물어봐요. 나중에 바꿀 수 있어요.', "It's not a score but where you stand within this team. It's the most important question for splitting squads evenly, so we ask it for each team separately. You can change it later.")}</p>
         <div className="space-y-2">
           {LEVELS.map((lv, i) => (
             <button
@@ -319,10 +321,10 @@ export function SelfRankPage() {
             </button>
           ))}
         </div>
-        {m.isError && <Alert>{errorMessage(m.error, '저장하지 못했어요.')}</Alert>}
+        {m.isError && <Alert>{errorMessage(m.error, L('저장하지 못했어요.', "Couldn't save."))}</Alert>}
       </Content>
       <BottomAction>
-        <Button variant="ghost" full onClick={done}>{answered ? '그대로 둘게요' : '나중에 할게요'}</Button>
+        <Button variant="ghost" full onClick={done}>{answered ? L('그대로 둘게요', 'Keep it as is') : L('나중에 할게요', "I'll do it later")}</Button>
       </BottomAction>
     </Screen>
   )

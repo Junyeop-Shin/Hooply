@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # --- 앱 식별 ---
     # Swagger UI(/docs) 상단 제목으로 쓰인다 (app/main.py `FastAPI(title=...)`).
     # 서비스명이 확정되면(13.1절 Q1) 여기만 바꾸면 된다.
-    app_name: str = "HOOPLY — 농구 동호회 팀 매칭 서비스"
+    app_name: str = "HOOPLY — 농구 동호회 팀 매칭 서비스"  # i18n-ok — API 문서(Swagger) 제목
     # 모든 라우터 앞에 붙는 경로 (7.1절 Base URL). /health 는 이 prefix 밖에 있다.
     api_prefix: str = "/api/v1"
 
@@ -146,7 +146,7 @@ class Settings(BaseSettings):
     def _refuse_default_secret(self) -> "Settings":
         # 기본 키로 서명하면 누구나 토큰을 위조할 수 있다. 운영에서 JWT_SECRET_KEY 를 빠뜨리면 조용히 뜨지 않고 여기서 멈춘다
         if self.is_production_like and self.jwt_secret_key.strip() in ("", DEFAULT_JWT_SECRET):
-            raise ValueError("운영 환경에서는 JWT_SECRET_KEY 를 기본값(change-me)이 아닌 길고 무작위한 값으로 설정해야 합니다.")
+            raise ValueError("운영 환경에서는 JWT_SECRET_KEY 를 기본값(change-me)이 아닌 길고 무작위한 값으로 설정해야 합니다.")  # i18n-ok — 운영자가 보는 시작 오류
         return self
 
 
@@ -168,8 +168,8 @@ def db_host_for_log() -> str:
         u = urlsplit(url)
         if not u.hostname or "@" in u.path:
             # 호스트를 못 읽으면 형식 오류. 경로에 자격증명이 섞여 있을 수 있으니 절대 출력하지 않는다
-            return "(형식 오류 — 'postgresql+psycopg://' 처럼 스킴 뒤에 '://' 가 있는지 확인)"
+            return "(형식 오류 — 'postgresql+psycopg://' 처럼 스킴 뒤에 '://' 가 있는지 확인)"  # i18n-ok — 시작 로그
         db = u.path.lstrip("/").split("?")[0]
         return f"{u.hostname}:{u.port or 5432}/{db}"
     except Exception:  # noqa: BLE001 — 로그용이라 어떤 오류도 삼킨다
-        return "(파싱 실패)"
+        return "(파싱 실패)"  # i18n-ok — 시작 로그

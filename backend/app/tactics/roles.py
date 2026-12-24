@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from statistics import mean
 from typing import TYPE_CHECKING
 
+from app.core.i18n import T
 from app.tactics.play import ROLES, Role
 
 if TYPE_CHECKING:  # survey_service 는 DB 모델을 불러오므로 타입 확인 때만
@@ -38,27 +39,29 @@ ROLE_WEIGHTS: dict[Role, tuple[tuple[str, float], ...]] = {
     "spacer": (("range", 0.70), ("B1:CATCH_SHOOT", 0.30)),
 }
 
-# 충족·미충족 속성으로 화면과 LLM 에 보여 줄 이름
+# 충족·미충족 속성으로 화면과 LLM 에 보여 줄 이름.
+# 값은 두 말을 든 T 다 — matched_attrs · missing_attrs 는 T 를 그대로 돌려주고(한국어 문자열로 쓰인다),
+# 응답에 싣는 자리(tactic_service._lineup)에서 pick() 으로 고른다
 TERM_LABEL: dict[str, str] = {
-    "handle": "볼 운반",
-    "pass": "패스",
-    "height": "키",
-    "range": "슛 거리",
-    "stamina": "체력",
-    "finish": "골밑 마무리",
-    "pos:G": "가드 포지션",
-    "pos:CF": "빅맨·포워드 포지션",
-    "pos:GF": "가드·포워드 포지션",
-    "B1:CATCH_SHOOT": "캐치앤슛",
-    "B1:DRIVE_FINISH": "돌파 마무리",
-    "B1:PNR_HANDLER": "픽앤롤 핸들러",
-    "B1:PNR_ROLL_POP": "픽앤롤 롤·팝",
-    "B1:POST_UP": "포스트업",
-    "B1:OFFBALL_CUT": "오프볼 컷",
+    "handle": T("볼 운반", "Ball handling"),
+    "pass": T("패스", "Pass"),
+    "height": T("키", "Height"),
+    "range": T("슛 거리", "Shooting range"),
+    "stamina": T("체력", "Stamina"),
+    "finish": T("골밑 마무리", "Inside finishing"),
+    "pos:G": T("가드 포지션", "Guard position"),
+    "pos:CF": T("빅맨·포워드 포지션", "Big or forward position"),
+    "pos:GF": T("가드·포워드 포지션", "Guard or forward position"),
+    "B1:CATCH_SHOOT": T("캐치앤슛", "Catch and shoot"),
+    "B1:DRIVE_FINISH": T("돌파 마무리", "Drive and finish"),
+    "B1:PNR_HANDLER": T("픽앤롤 핸들러", "Pick and roll ball handler"),
+    "B1:PNR_ROLL_POP": T("픽앤롤 롤·팝", "Pick and roll screener (roll/pop)"),
+    "B1:POST_UP": T("포스트업", "Post-up"),
+    "B1:OFFBALL_CUT": T("오프볼 컷", "Off-ball cut"),
 }
 
-NO_SURVEY = "설문 없음"
-NO_SURVEY_GUEST = "설문 없음(게스트)"
+NO_SURVEY = T("설문 없음", "No survey")
+NO_SURVEY_GUEST = T("설문 없음(게스트)", "No survey (guest)")
 
 
 @dataclass

@@ -25,6 +25,7 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import DB, AdminUser
 from app.api.v1._docs import errors
 from app.core import errors as E
+from app.core.i18n import L
 from app.db.session import lock_team_stats
 from app.models import (
     AuditLog,
@@ -91,7 +92,7 @@ def player_raw(db: DB, admin: AdminUser, player_id: int):
     """
     player = db.get(Player, player_id, options=[selectinload(Player.profile)])
     if player is None:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     answers: list[dict[str, Any]] = []
     if player.user_id:
         for resp in db.scalars(select(SurveyResponse).where(SurveyResponse.user_id == player.user_id).options(selectinload(SurveyResponse.answers))).all():
@@ -133,7 +134,7 @@ def adjust_rating(db: DB, admin: AdminUser, player_id: int, body: RatingAdjust):
     """
     player = db.get(Player, player_id, options=[selectinload(Player.profile), selectinload(Player.positions)])
     if player is None or player.profile is None:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     prof = player.profile
     before_skill = prof.skill_overall
     before = {"skill_overall": _s(prof.skill_overall), "admin_adjust": _s(prof.admin_adjust)}
@@ -210,7 +211,7 @@ def list_teams(
 def _decide(db, admin: User, team_id: int, approved: bool) -> TeamDetail:
     team = db.get(Team, team_id)
     if team is None:
-        raise E.NotFound("팀을 찾을 수 없어요.")
+        raise E.NotFound(L("팀을 찾을 수 없어요.", "Couldn't find the team."))
     before = team.approval_status
     team_service.set_approval(db, team, admin, approved)
     db.add(AuditLog(

@@ -22,6 +22,7 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import DB, CurrentUser, TeamManager, TeamMember, get_team_or_404
 from app.api.v1._docs import errors
 from app.core import errors as E
+from app.core.i18n import L
 from app.models import Player, Team, User
 from app.models.enums import GlobalRole, PlayerKind, PlayerStatus, TeamRole
 from app.schemas.common import ItemList, PlayerCard, PlayerCardDetailed, UserSummary
@@ -225,14 +226,14 @@ def update_role(db: DB, me: TeamManager, team: Annotated[Team, Depends(get_team_
     """
     target = db.get(Player, player_id)
     if target is None or target.team_id != team.id:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     if target.kind == PlayerKind.GUEST:
-        raise E.ValidationError("게스트에게는 매니저 권한을 줄 수 없어요.")
+        raise E.ValidationError(L("게스트에게는 매니저 권한을 줄 수 없어요.", "A guest can't be made a manager."))
     # 권한 부여·회수는 팀장(팀을 만든 사람, teams.owner_user_id)만. 위임받은 매니저는 다른 사람의 역할을 바꿀 수 없다.
     # 다만 스스로 매니저를 그만두는 것은 누구나 (docs/09 3-14) — 마지막 매니저 검사는 아래에서 똑같이 한다
     resigning = target.id == me.id and body.role == TeamRole.PLAYER
     if me.user_id != team.owner_user_id and (me.id is not None) and not resigning:  # id 가 None 이면 비소속 ADMIN 의 가상 매니저
-        raise E.ForbiddenRole("팀장(팀을 만든 매니저)만 매니저 권한을 바꿀 수 있어요.")
+        raise E.ForbiddenRole(L("팀장(팀을 만든 매니저)만 매니저 권한을 바꿀 수 있어요.", "Only the team owner (the manager who created the team) can change manager roles."))
     if body.role == TeamRole.PLAYER and target.role == TeamRole.MANAGER:
         others = db.scalars(
             select(Player).where(
@@ -241,7 +242,7 @@ def update_role(db: DB, me: TeamManager, team: Annotated[Team, Depends(get_team_
             ).order_by(Player.id)
         ).all()
         if not others:
-            raise E.CannotDemoteLastManager("매니저가 1명뿐이라 해제할 수 없어요. 먼저 다른 팀원을 매니저로 지정해 주세요.")
+            raise E.CannotDemoteLastManager(L("매니저가 1명뿐이라 해제할 수 없어요. 먼저 다른 팀원을 매니저로 지정해 주세요.", "There's only one manager, so the manager role can't be removed. Make another member a manager first."))
         if target.user_id == team.owner_user_id:
             # 팀장이 스스로 내려오면 가장 먼저 매니저가 된 사람(players.id 가 가장 작은 매니저)에게 팀장 권한이 넘어간다
             team.owner_user_id = others[0].user_id
@@ -268,9 +269,9 @@ def update_member_positions(db: DB, me: TeamManager, team: Annotated[Team, Depen
     """
     target = db.get(Player, player_id)
     if target is None or target.team_id != team.id or target.status != PlayerStatus.ACTIVE:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     if target.kind != PlayerKind.MEMBER:
-        raise E.ValidationError("게스트 포지션은 게스트 수정에서 바꿔 주세요.")
+        raise E.ValidationError(L("게스트 포지션은 게스트 수정에서 바꿔 주세요.", "Change a guest's positions in Edit guest."))
     survey_service.check_unique_positions(body.positions)
     survey_service.replace_positions(db, target, body.positions)
     db.commit()
@@ -295,7 +296,7 @@ def unremove_player(db: DB, me: TeamManager, team: Annotated[Team, Depends(get_t
     """
     target = db.get(Player, player_id)
     if target is None or target.team_id != team.id:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     return player_service.to_card(team_service.unremove(db, team, target))
 
 
@@ -316,9 +317,9 @@ def transfer_owner(db: DB, me: TeamManager, team: Annotated[Team, Depends(get_te
     """
     target = db.get(Player, body.player_id)
     if target is None or target.team_id != team.id:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     if me.id is None:
-        raise E.ForbiddenNotOwner("팀장만 팀장을 넘길 수 있어요.")
+        raise E.ForbiddenNotOwner(L("팀장만 팀장을 넘길 수 있어요.", "Only the team owner can transfer ownership."))
     team_service.transfer_owner(db, team, me, target)
     return _detail(db, team, me)
 
@@ -331,7 +332,7 @@ def leave_team(db: DB, me: TeamMember, team: Annotated[Team, Depends(get_team_or
     - **상태:** `구현됨`.
     """
     if me.id is None:
-        raise E.NotAMember("이 팀에 속해 있지 않아요.")
+        raise E.NotAMember(L("이 팀에 속해 있지 않아요.", "You're not in this team."))
     team_service.leave_team(db, team, me)
 
 
@@ -357,20 +358,20 @@ def remove_player(db: DB, me: TeamManager, user: CurrentUser, team: Annotated[Te
     """
     target = db.get(Player, player_id)
     if target is None or target.team_id != team.id:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     if target.user_id is not None and target.user_id == team.owner_user_id:
-        raise E.ForbiddenNotOwner("팀장은 제외할 수 없어요. 팀장이 먼저 다른 매니저에게 팀장을 넘기거나 팀을 나가야 해요.")
+        raise E.ForbiddenNotOwner(L("팀장은 제외할 수 없어요. 팀장이 먼저 다른 매니저에게 팀장을 넘기거나 팀을 나가야 해요.", "The team owner can't be removed. The owner must first transfer ownership to another manager or leave the team."))
     if target.role == TeamRole.MANAGER and target.status == PlayerStatus.ACTIVE:
         is_owner = me.user_id == team.owner_user_id
         if not is_owner and user.global_role != GlobalRole.ADMIN:
-            raise E.ForbiddenNotOwner("매니저는 팀장만 제외할 수 있어요.")
+            raise E.ForbiddenNotOwner(L("매니저는 팀장만 제외할 수 있어요.", "Only the team owner can remove a manager."))
         other = db.scalar(
             select(Player.id).where(
                 Player.team_id == team.id, Player.role == TeamRole.MANAGER, Player.status == PlayerStatus.ACTIVE, Player.id != target.id,
             ).order_by(Player.joined_at, Player.id).limit(1)
         )
         if other is None:
-            raise E.CannotDemoteLastManager("팀에 매니저가 한 명은 남아 있어야 해요. 먼저 다른 팀원에게 매니저 권한을 넘겨 주세요.")
+            raise E.CannotDemoteLastManager(L("팀에 매니저가 한 명은 남아 있어야 해요. 먼저 다른 팀원에게 매니저 권한을 넘겨 주세요.", "The team needs at least one manager. Make another member a manager first."))
     target.status = PlayerStatus.REMOVED
     event_service.withdraw_from_upcoming(db, target)
     team_service.refresh_team_status(db, team)

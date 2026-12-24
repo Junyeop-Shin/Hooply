@@ -30,7 +30,7 @@ export const authApi = {
   me: () => api<UserDetail>('/me'),
   setAvatar: (data_url: string) => api<UserDetail>('/me/avatar', { method: 'POST', body: { data_url } }),
   deleteAvatar: () => api<UserDetail>('/me/avatar', { method: 'DELETE' }),
-  updateMe: (patch: Partial<Pick<UserDetail, 'name' | 'nickname' | 'height_cm' | 'primary_team_id'>>) =>
+  updateMe: (patch: Partial<Pick<UserDetail, 'name' | 'nickname' | 'height_cm' | 'primary_team_id' | 'locale'>>) =>
     api<UserDetail>('/me', { method: 'PATCH', body: patch }),
   myTeams: () => api<{ items: TeamMembershipView[] }>('/me/teams'),
   // 카카오 로그인 (11.5절): 인가 URL → 카카오 → /auth/kakao/callback?code&state → 백엔드 교환

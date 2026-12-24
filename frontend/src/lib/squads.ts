@@ -2,11 +2,22 @@
  * 팀 색 (유니폼) — 1 블랙 · 2 화이트 · 3 레드. 3팀 배정(참석 16명 이상)에서 세 번째 팀이 레드다.
  * 모드와 무관하게 블랙·레드는 어둡고 화이트는 밝다 (index.css 의 team-* 토큰).
  */
+import { isEn, L } from './i18n'
+
 export type SquadTone = 'black' | 'white' | 'red'
 
 /** 팀 기본 이름 — 백엔드 app/models/enums.DEFAULT_SQUAD_NAMES 와 같다 */
-export const SQUAD_NAMES = ['블랙', '화이트', '레드'] as const
-export const squadName = (no: number): string => SQUAD_NAMES[no - 1] ?? `${no}팀`
+export const SQUAD_NAMES = [L('블랙', 'Black'), L('화이트', 'White'), L('레드', 'Red')] as const
+export const squadName = (no: number): string => SQUAD_NAMES[no - 1] ?? L(`${no}팀`, `Squad ${no}`)
+
+// i18n-off — 서버에 저장된 기본 이름(데이터)과 견주는 표
+const STORED_DEFAULT_EN: Record<string, string> = { '블랙': 'Black', '화이트': 'White', '레드': 'Red' }
+// i18n-on
+/**
+ * 서버에 저장된 편 이름(`squad_name`)을 화면에 보일 때. 이름은 배정할 때 한국어 기본값(블랙 · 화이트 · 레드)으로 저장되므로
+ * 영어 화면에서는 그 기본 이름만 영어로 바꿔 보인다. 매니저가 고쳐 쓴 이름은 사람이 쓴 글이라 그대로 둔다.
+ */
+export const shownSquadName = (stored: string): string => (isEn ? STORED_DEFAULT_EN[stored] ?? stored : stored)
 
 export const squadTone = (no: number): SquadTone => (no === 1 ? 'black' : no === 3 ? 'red' : 'white')
 

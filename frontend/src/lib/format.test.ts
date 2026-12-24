@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dateParts, fmtDeadline, fmtEvent, fmtLastSeen, fmtTime } from './format'
+import { dateParts, fmtDeadline, fmtEvent, fmtLastSeen, fmtMonth, fmtTime } from './format'
 import type { EventView } from '../api/types'
 
 const ev = (start: string | null, end: string | null) => ({ event_date: '2026-11-29', start_time: start, end_time: end } as EventView)
@@ -51,5 +51,12 @@ describe('fmtLastSeen', () => {
     expect(fmtLastSeen(ago(180), now)).toBe('3시간 전')
     expect(fmtLastSeen(ago(3 * 24 * 60), now)).toBe('3일 전')
     expect(fmtLastSeen(ago(40 * 24 * 60), now)).toBe('10/25')
+  })
+})
+
+describe('fmtMonth', () => {
+  it('달을 "2026년 9월" 로 적는다 — 리더보드의 기간', () => {
+    expect(fmtMonth('2026-09')).toBe('2026년 9월')
+    expect(fmtMonth('2026-12')).toBe('2026년 12월')
   })
 })

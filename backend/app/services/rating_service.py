@@ -33,6 +33,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
+from app.core.i18n import L
 from app.db.session import lock_team_stats
 from app.models import Event, Player, PlayerProfile, Quarter, QuarterLineup, SkillRatingHistory
 from app.models.enums import EventStatus, PlayerKind, PriorSource, RatingSource, Side
@@ -194,9 +195,9 @@ def recompute_team(
 
     if cause == "admin_adjust" and cause_player_id is not None:
         ref_type, ref_id = "admin_adjust", cause_player_id
-        why = "관리자 조정 반영"
+        why = L("관리자 조정 반영", "Admin adjustment applied")  # 이력에 저장하는 사유 — 재계산을 일으킨 요청의 언어로 남는다
     else:
-        ref_type, ref_id, why = "team_recompute", team_id, "경기 기록 반영"
+        ref_type, ref_id, why = "team_recompute", team_id, L("경기 기록 반영", "Game record applied")
     changed_players = 0
     for p in players:
         prof = p.profile
@@ -223,7 +224,7 @@ def recompute_team(
                 SkillRatingHistory(
                     player_id=p.id, source=RatingSource.RESIDUAL, before_value=before, after_value=after,
                     delta=after - (before or Decimal(0)), ref_type=ref_type, ref_id=ref_id,
-                    reason=f"{why} (쿼터 {n_rated[p.id]}개)",
+                    reason=L(f"{why} (쿼터 {n_rated[p.id]}개)", f"{why} ({n_rated[p.id]} quarter{'' if n_rated[p.id] == 1 else 's'})"),
                 )
             )
     db.flush()
@@ -249,10 +250,13 @@ def admin_adjust_for(db: Session, player: Player, target: float) -> Decimal:
     f1 = recompute_team(db, player.team_id, start_override={player.id: base + 1.0}, dry_run=True)["r"][player.id]
     slope = f1 - f0
     if slope <= 1e-6:
-        raise errors.ValidationError("경기 기록이 많아 보정값이 반영되지 않아요.")
+        raise errors.ValidationError(L("경기 기록이 많아 보정값이 반영되지 않아요.", "There are too many game records for an adjustment to take effect."))
     adjust = now_adjust + (target - f0) / slope
     if abs(adjust) > ADMIN_ADJUST_LIMIT:
         raise errors.ValidationError(
-            f"경기 기록과 너무 멀어서 {target:+.1f} 로 맞출 수 없어요. 출발점을 {ADMIN_ADJUST_LIMIT:.0f}점 넘게 옮겨야 해요."
+            L(
+                f"경기 기록과 너무 멀어서 {target:+.1f} 로 맞출 수 없어요. 출발점을 {ADMIN_ADJUST_LIMIT:.0f}점 넘게 옮겨야 해요.",
+                f"{target:+.1f} is too far from the game records to reach. The starting point would have to move more than {ADMIN_ADJUST_LIMIT:.0f} points.",
+            )
         )
     return Decimal(str(round(adjust, 1)))

@@ -12,6 +12,7 @@ import { authApi, ME_STALE } from '../api/auth'
 import { errorMessage } from '../api/client'
 import { tutorialApi } from '../api/tutorial'
 import type { TutorialUpdate, UserDetail } from '../api/types'
+import { L } from '../lib/i18n'
 import { FLOW, SPOTLIGHT, TIPS, type TipId } from '../lib/tutorial-content'
 import { Spotlight } from './spotlight'
 import { Button, Card, LoadError, Spinner } from './ui'
@@ -50,13 +51,13 @@ function TutorialPromptDialog() {
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center">
       <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="tutorial-prompt-title" className="safe-bottom w-full max-w-md rounded-t-3xl bg-surface p-6 outline-none sm:rounded-3xl">
         <img src="/favicon.svg" alt="" className="mb-3 size-11 rounded-2xl" />
-        <h2 id="tutorial-prompt-title" className="text-lg font-bold text-ink">처음이시죠?</h2>
-        <p className="mt-1 text-sm leading-relaxed text-ink-2">팀에 들어가고 첫 경기를 준비하는 데 필요한 것만 차례로 안내해 드릴게요. 홈 맨 위에 할 일 목록이 생기고, 언제든 닫을 수 있어요.</p>
+        <h2 id="tutorial-prompt-title" className="text-lg font-bold text-ink">{L('처음이시죠?', 'New here?')}</h2>
+        <p className="mt-1 text-sm leading-relaxed text-ink-2">{L('팀에 들어가고 첫 경기를 준비하는 데 필요한 것만 차례로 안내해 드릴게요. 홈 맨 위에 할 일 목록이 생기고, 언제든 닫을 수 있어요.', "We'll walk you through only what you need to join a team and get ready for your first game. A to-do list appears at the top of Home, and you can close it anytime.")}</p>
         <div className="mt-5 space-y-2">
-          <Button full loading={upd.isPending && upd.variables?.state === 'ACTIVE'} onClick={() => upd.mutate({ state: 'ACTIVE' })}>안내 받기</Button>
-          <Button full variant="ghost" onClick={() => upd.mutate({ state: 'DECLINED' })}>혼자 둘러볼게요</Button>
+          <Button full loading={upd.isPending && upd.variables?.state === 'ACTIVE'} onClick={() => upd.mutate({ state: 'ACTIVE' })}>{L('안내 받기', 'Show me around')}</Button>
+          <Button full variant="ghost" onClick={() => upd.mutate({ state: 'DECLINED' })}>{L('혼자 둘러볼게요', "I'll look around myself")}</Button>
         </div>
-        <p className="mt-3 text-center text-[11px] text-faint">도움말은 내 프로필에서 언제든 볼 수 있어요.</p>
+        <p className="mt-3 text-center text-[11px] text-faint">{L('도움말은 내 프로필에서 언제든 볼 수 있어요.', 'Help is always available from My profile.')}</p>
       </div>
     </div>
   )
@@ -79,25 +80,25 @@ export function TutorialCard({ me }: { me: UserDetail }) {
   if (!active) return null
   const v = q.data
   const close = (
-    <button type="button" onClick={() => upd.mutate({ state: 'CLOSED' })} aria-label="시작 안내 닫기" className="-mr-2.5 -mt-2.5 flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-faint active:bg-sunken">×</button>
+    <button type="button" onClick={() => upd.mutate({ state: 'CLOSED' })} aria-label={L('시작 안내 닫기', 'Close Getting started')} className="-mr-2.5 -mt-2.5 flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-faint active:bg-sunken">×</button>
   )
 
   // 경로 선택 — 팀 코드를 받았으면 팀원, 아니면 팀 만들기
   if (!me.tutorial_path) {
     return (
       <div data-tutorial="PATH">
-      {spotSeen !== 'PATH' && <Spotlight target="PATH" title="먼저 하나만 골라 주세요" text="팀 코드를 받았다면 팀원으로, 아니면 팀을 직접 만드는 순서로 안내해요." onClose={() => markSpot('PATH')} />}
+      {spotSeen !== 'PATH' && <Spotlight target="PATH" title={L('먼저 하나만 골라 주세요', 'First, pick one')} text={L('팀 코드를 받았다면 팀원으로, 아니면 팀을 직접 만드는 순서로 안내해요.', "If you got a team code, we'll guide you as a member; if not, through creating a team.")} onClose={() => markSpot('PATH')} />}
       <Card className="space-y-3 border-brand-line bg-brand-soft">
         <div className="flex items-start justify-between gap-2">
-          <div><p className="text-xs font-bold text-brand-ink">시작 안내</p><p className="mt-0.5 font-bold text-ink">팀 코드를 받으셨나요?</p></div>
+          <div><p className="text-xs font-bold text-brand-ink">{L('시작 안내', 'Getting started')}</p><p className="mt-0.5 font-bold text-ink">{L('팀 코드를 받으셨나요?', 'Did you get a team code?')}</p></div>
           {close}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => upd.mutate({ path: 'PLAYER' })} className="min-h-11 rounded-xl border border-line bg-surface px-3 py-3 text-left active:bg-sunken">
-            <p className="text-sm font-bold text-ink">네, 받았어요</p><p className="text-[11px] text-muted">팀원으로 가입해요</p>
+            <p className="text-sm font-bold text-ink">{L('네, 받았어요', 'Yes, I did')}</p><p className="text-[11px] text-muted">{L('팀원으로 가입해요', 'Join as a member')}</p>
           </button>
           <button type="button" onClick={() => upd.mutate({ path: 'MANAGER' })} className="min-h-11 rounded-xl border border-line bg-surface px-3 py-3 text-left active:bg-sunken">
-            <p className="text-sm font-bold text-ink">아니요</p><p className="text-[11px] text-muted">팀을 직접 만들어요</p>
+            <p className="text-sm font-bold text-ink">{L('아니요', 'No')}</p><p className="text-[11px] text-muted">{L('팀을 직접 만들어요', 'Create a team myself')}</p>
           </button>
         </div>
       </Card>
@@ -106,20 +107,20 @@ export function TutorialCard({ me }: { me: UserDetail }) {
   }
   if (q.isLoading) return <Card><Spinner /></Card>
   // 못 받았으면 빙글빙글을 계속 돌리지 않고 다시 시도 버튼을 (안내 없이도 홈은 쓸 수 있다)
-  if (!v) return <Card><LoadError message={errorMessage(q.error, '시작 안내를 불러오지 못했어요.')} onRetry={() => q.refetch()} retrying={q.isFetching} /></Card>
+  if (!v) return <Card><LoadError message={errorMessage(q.error, L('시작 안내를 불러오지 못했어요.', "Couldn't load Getting started."))} onRetry={() => q.refetch()} retrying={q.isFetching} /></Card>
 
   // 다 마침 — 앞으로의 흐름을 한 번 보여 주고 끝
   if (v.all_done) {
     return (
       <Card className="space-y-3 border-brand-line bg-brand-soft">
-        <div><p className="text-xs font-bold text-brand-ink">시작 안내 · 준비 끝</p><p className="mt-0.5 font-bold text-ink">이제 이렇게 쓰면 돼요</p></div>
+        <div><p className="text-xs font-bold text-brand-ink">{L('시작 안내 · 준비 끝', 'Getting started · all set')}</p><p className="mt-0.5 font-bold text-ink">{L('이제 이렇게 쓰면 돼요', "Here's how it goes from here")}</p></div>
         <ol className="space-y-1.5">
           {FLOW[me.tutorial_path].map((line, i) => (
             <li key={line} className="flex gap-2 text-sm text-ink-2"><span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-surface text-[11px] font-bold text-brand-ink">{i + 1}</span><span>{line}</span></li>
           ))}
         </ol>
-        <p className="text-[11px] text-muted">그 기능을 처음 열 때 짧은 안내가 한 번 더 떠요.</p>
-        <Button full onClick={() => upd.mutate({ state: 'DONE' })}>안내 마치기</Button>
+        <p className="text-[11px] text-muted">{L('그 기능을 처음 열 때 짧은 안내가 한 번 더 떠요.', 'A short tip shows once more the first time you open each feature.')}</p>
+        <Button full onClick={() => upd.mutate({ state: 'DONE' })}>{L('안내 마치기', 'Finish Getting started')}</Button>
       </Card>
     )
   }
@@ -129,12 +130,12 @@ export function TutorialCard({ me }: { me: UserDetail }) {
   return (
     <Card className="space-y-3 border-brand-line">
       {next && spotSeen !== next.key && (
-        <Spotlight target={`step-${next.key}`} title="다음 할 일이에요" text={`${next.title} — 오른쪽 '${next.action ?? '하기'}' 버튼을 눌러 시작해요.`} onClose={() => markSpot(next.key)} />
+        <Spotlight target={`step-${next.key}`} title={L('다음 할 일이에요', 'Next up')} text={L(`${next.title} — 오른쪽 '${next.action ?? '하기'}' 버튼을 눌러 시작해요.`, `${next.title} — tap "${next.action ?? 'Go'}" on the right to start.`)} onClose={() => markSpot(next.key)} />
       )}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-brand-ink">시작 안내 · {me.tutorial_path === 'PLAYER' ? '팀원' : '매니저'}</p>
-          <p className="mt-0.5 font-bold text-ink">{done}/{v.steps.length} 완료</p>
+          <p className="text-xs font-bold text-brand-ink">{L('시작 안내', 'Getting started')} · {me.tutorial_path === 'PLAYER' ? L('팀원', 'Member') : L('매니저', 'Manager')}</p>
+          <p className="mt-0.5 font-bold text-ink">{L(`${done}/${v.steps.length} 완료`, `${done}/${v.steps.length} done`)}</p>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${(done / v.steps.length) * 100}%` }} /></div>
         </div>
         {close}
@@ -147,17 +148,17 @@ export function TutorialCard({ me }: { me: UserDetail }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className={`text-sm font-semibold ${s.status === 'DONE' ? 'text-muted line-through decoration-faint' : s.status === 'WAITING' ? 'text-muted' : 'text-ink'}`}>
-                {s.title}{s.status === 'WAITING' && <span className="ml-1.5 rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-muted no-underline">대기 중</span>}
+                {s.title}{s.status === 'WAITING' && <span className="ml-1.5 rounded-full bg-sunken px-1.5 py-0.5 text-[11px] font-semibold text-muted no-underline">{L('대기 중', 'Waiting')}</span>}
               </p>
               {s.status !== 'DONE' && <p className="mt-0.5 text-xs text-muted">{s.hint}</p>}
             </div>
             {s.status === 'TODO' && s.link && (
-              <Link to={s.link} state={{ from: '/', tutorialFocus: s.key }} onClick={() => markSpot(s.key)} className="-my-1 flex min-h-11 shrink-0 items-center rounded-lg bg-brand px-3 text-xs font-semibold text-on-brand">{s.action ?? '하기'}</Link>
+              <Link to={s.link} state={{ from: '/', tutorialFocus: s.key }} onClick={() => markSpot(s.key)} className="-my-1 flex min-h-11 shrink-0 items-center rounded-lg bg-brand px-3 text-xs font-semibold text-on-brand">{s.action ?? L('하기', 'Go')}</Link>
             )}
           </li>
         ))}
       </ol>
-      <p className="text-[11px] text-faint">닫으면 다시 뜨지 않아요. 도움말에서 다시 열 수 있어요.</p>
+      <p className="text-[11px] text-faint">{L('닫으면 다시 뜨지 않아요. 도움말에서 다시 열 수 있어요.', "Once closed, it won't come back. You can reopen it from Help.")}</p>
     </Card>
   )
 }
@@ -177,14 +178,14 @@ export function FirstTimeTip({ id }: { id: TipId }) {
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-bold text-info-ink">
           <span className="min-w-0 truncate">{t.title}</span><span aria-hidden="true" className="shrink-0 text-xs">{open ? '▴' : '▾'}</span>
         </button>
-        <button type="button" onClick={() => upd.mutate({ tip_seen: id })} className="-mr-1 flex min-h-11 shrink-0 items-center"><span className="rounded-lg bg-surface px-3 py-1.5 text-xs font-semibold text-ink-2">알겠어요</span></button>
+        <button type="button" onClick={() => upd.mutate({ tip_seen: id })} className="-mr-1 flex min-h-11 shrink-0 items-center"><span className="rounded-lg bg-surface px-3 py-1.5 text-xs font-semibold text-ink-2">{L('알겠어요', 'Got it')}</span></button>
       </div>
       {open && (
         <div className="pb-2">
           <ul className="space-y-1">
             {t.lines.map((l) => <li key={l} className="flex gap-1.5 text-xs leading-relaxed text-ink-2"><span className="text-info-ink" aria-hidden="true">·</span><span>{l}</span></li>)}
           </ul>
-          <Link to={`/help#${t.help}`} className="flex min-h-11 items-center text-xs font-semibold text-info-ink underline underline-offset-2">도움말에서 더 보기</Link>
+          <Link to={`/help#${t.help}`} className="flex min-h-11 items-center text-xs font-semibold text-info-ink underline underline-offset-2">{L('도움말에서 더 보기', 'Read more in Help')}</Link>
         </div>
       )}
     </div>

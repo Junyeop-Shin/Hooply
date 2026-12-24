@@ -1,7 +1,8 @@
 /** 경기 기록(S-15, pages/quarters)의 결과 표시 — 합계 점수 머리(2팀) · 팀별 결과표(3팀) · 출전 쿼터 수. */
 import { Fragment } from 'react'
 import type { Side, SquadTally } from '../api/types'
-import { squadStyle } from '../lib/squads'
+import { shownSquadName, squadStyle } from '../lib/squads'
+import { L, count } from '../lib/i18n'
 import { CourtLines } from './court-lines'
 import { Badge, Card } from './ui'
 
@@ -11,9 +12,9 @@ export function ScoreBoard({ black, white, sub }: { black: number; white: number
     <div className="relative overflow-hidden bg-bar px-4 pb-5 text-bar-ink">
       <CourtLines className="-right-16 -top-8 w-56" />
       <div className="relative flex items-end justify-center gap-6">
-        <div className="text-center"><p className="text-xs text-bar-sub">블랙</p><p className="font-display text-[64px] font-bold leading-none">{black}</p></div>
+        <div className="text-center"><p className="text-xs text-bar-sub">{L('블랙', 'Black')}</p><p className="font-display text-[64px] font-bold leading-none">{black}</p></div>
         <span className="pb-2 font-display text-3xl text-bar-sub">:</span>
-        <div className="text-center"><p className="text-xs text-bar-sub">화이트</p><p className="font-display text-[64px] font-bold leading-none">{white}</p></div>
+        <div className="text-center"><p className="text-xs text-bar-sub">{L('화이트', 'White')}</p><p className="font-display text-[64px] font-bold leading-none">{white}</p></div>
       </div>
       {sub && <p className="relative mt-2 text-center text-xs text-bar-sub">{sub}</p>}
     </div>
@@ -26,7 +27,7 @@ export function PlayTime({ per, squadNos, nameOf }: { per: { player_id: number; 
   const squadOf = (p: { side: Side; squad_no?: number }) => p.squad_no ?? (p.side === 'BLACK' ? 1 : 2)
   return (
     <Card>
-      <p className="mb-1 text-sm font-bold text-ink">출전 쿼터 수</p>
+      <p className="mb-1 text-sm font-bold text-ink">{L('출전 쿼터 수', 'Quarters played')}</p>
       <div className={`grid gap-x-3 text-xs ${squadNos.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {squadNos.map((sq) => (
           <div key={sq} className="min-w-0">
@@ -44,12 +45,12 @@ export function SquadTable({ squads, quarters }: { squads: SquadTally[]; quarter
   return (
     <div className="relative overflow-hidden bg-bar px-4 pb-5 text-bar-ink">
       <CourtLines className="-right-16 -top-8 w-56" />
-      <p className="relative mb-2 text-xs text-bar-sub">{quarters}쿼터 · 쿼터마다 두 팀</p>
+      <p className="relative mb-2 text-xs text-bar-sub">{L(`${quarters}쿼터 · 쿼터마다 두 팀`, `${count(quarters, 'quarter')} · two squads each quarter`)}</p>
       <div className="relative grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-4 gap-y-1.5 text-sm">
-        <span className="text-[11px] text-bar-sub">팀</span><span className="text-[11px] text-bar-sub">쿼터</span><span className="text-[11px] text-bar-sub">득 : 실</span><span className="text-[11px] text-bar-sub">승 · 패</span>
+        <span className="text-[11px] text-bar-sub">{L('팀', 'Squad')}</span><span className="text-[11px] text-bar-sub">{L('쿼터', 'Quarters')}</span><span className="text-[11px] text-bar-sub">{L('득 : 실', 'For : Against')}</span><span className="text-[11px] text-bar-sub">{L('승 · 패', 'W · L')}</span>
         {squads.map((t) => (
           <Fragment key={t.squad_no}>
-            <span className="flex items-center gap-1.5 font-bold"><span className={`size-2.5 rounded-full ${squadStyle(t.squad_no).dot}`} aria-hidden="true" />{t.squad_name}</span>
+            <span className="flex items-center gap-1.5 font-bold"><span className={`size-2.5 rounded-full ${squadStyle(t.squad_no).dot}`} aria-hidden="true" />{shownSquadName(t.squad_name)}</span>
             <span className="text-center font-display text-xl font-semibold tabular-nums">{t.quarters}</span>
             <span className="text-center font-display text-xl font-semibold tabular-nums">{t.points_for} : {t.points_against}</span>
             <span className="text-center font-display text-xl font-semibold tabular-nums">{t.wins} · {t.losses}</span>

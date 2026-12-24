@@ -20,8 +20,9 @@ import { TacticBoard, type BoardTone } from '../components/tactic-board'
 import { TacticComments } from '../components/tactic-comments'
 import { CIRCLED, ROLE_HINT, SlotPeople, TacticExplain, useAiTactics } from '../components/tactics'
 import { Alert, Badge, Button, SectionTitle, Sheet, Spinner } from '../components/ui'
-import { DEFENSE_LABEL, ROLE_LABEL, renderCounter } from '../lib/tactics'
-import { squadStyle, squadTone } from '../lib/squads'
+import { DEFENSE_LABEL, ROLE_COL, ROLE_LABEL, renderCounter } from '../lib/tactics'
+import { shownSquadName, squadStyle, squadTone } from '../lib/squads'
+import { L, isEn } from '../lib/i18n'
 
 const toneOf = (squadNo: number): BoardTone => squadTone(squadNo)
 
@@ -48,12 +49,12 @@ export function TacticBoardPage() {
   if (!play || (eventId !== null && view.isLoading)) {
     return (
       <Screen>
-        <TopBar title="전술" back="/" />
+        <TopBar title={L('전술', 'Play')} back="/" />
         {loading ? <Spinner page /> : (
           <Content>
-            <Alert kind="info">삭제됐거나 없는 전술이에요.</Alert>
+            <Alert kind="info">{L('삭제됐거나 없는 전술이에요.', "This play was deleted or doesn't exist.")}</Alert>
             {/* 팀 화면은 주소로 탭을 고를 수 없어 일정 탭으로 열린다 — 그래서 라벨도 "팀 화면으로" */}
-            <Link to={teamId ? `/teams/${teamId}` : '/'} className="flex min-h-11 items-center justify-center rounded-xl bg-bar text-[15px] font-semibold text-bar-ink">{teamId ? '팀 화면으로' : '홈으로'}</Link>
+            <Link to={teamId ? `/teams/${teamId}` : '/'} className="flex min-h-11 items-center justify-center rounded-xl bg-bar text-[15px] font-semibold text-bar-ink">{teamId ? L('팀 화면으로', 'Go to team') : L('홈으로', 'Go to Home')}</Link>
           </Content>
         )}
       </Screen>
@@ -68,7 +69,7 @@ export function TacticBoardPage() {
 }
 
 function EditLink({ to }: { to: string | null }) {
-  return to ? <Link to={to} className="flex min-h-11 min-w-11 items-center justify-center text-sm font-semibold text-brand-ink">수정</Link> : null
+  return to ? <Link to={to} className="flex min-h-11 min-w-11 items-center justify-center text-sm font-semibold text-brand-ink">{L('수정', 'Edit')}</Link> : null
 }
 
 function PlayHeader({ play, context }: { play: Play; context?: ReactNode }) {
@@ -77,7 +78,7 @@ function PlayHeader({ play, context }: { play: Play; context?: ReactNode }) {
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-xl font-black text-ink">{play.name}</h2>
         {play.situation === 'inbound'
-          ? <Badge tone="court">인바운드</Badge>
+          ? <Badge tone="court">{L('인바운드', 'Inbound')}</Badge>
           : <Badge tone={play.defense === 'zone' ? 'navy' : 'neutral'}>{DEFENSE_LABEL[play.defense]}</Badge>}
       </div>
       {context}
@@ -88,7 +89,7 @@ function PlayHeader({ play, context }: { play: Play; context?: ReactNode }) {
 function RoleList({ play, slots, onTap }: { play: Play; slots?: SlotLineup[]; onTap?: (slot: number) => void }) {
   return (
     <section>
-      <SectionTitle>자리</SectionTitle>
+      <SectionTitle>{L('자리', 'Spots')}</SectionTitle>
       <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {play.roles.map((role, i) => {
           const s = slots?.[i]
@@ -96,10 +97,10 @@ function RoleList({ play, slots, onTap }: { play: Play; slots?: SlotLineup[]; on
             <>
               <span className="w-5 shrink-0 text-center text-sm font-bold text-brand-ink">{CIRCLED[i]}</span>
               <span className="min-w-0 flex-1 text-sm">
-                <span className="flex items-center gap-3"><span className="w-[5.5rem] shrink-0 text-ink-2">{ROLE_LABEL[role]}</span><span className="min-w-0 flex-1">{s ? <SlotPeople s={s} /> : null}</span></span>
+                <span className="flex items-center gap-3"><span className={`${ROLE_COL} shrink-0 text-ink-2`}>{ROLE_LABEL[role]}</span><span className="min-w-0 flex-1">{s ? <SlotPeople s={s} /> : null}</span></span>
                 <span className="block text-xs text-muted">{ROLE_HINT[role]}</span>
               </span>
-              {onTap && <span className="text-xs font-semibold text-brand-ink">바꾸기</span>}
+              {onTap && <span className="text-xs font-semibold text-brand-ink">{L('바꾸기', 'Change')}</span>}
             </>
           )
           return (
@@ -121,7 +122,7 @@ function RoleList({ play, slots, onTap }: { play: Play; slots?: SlotLineup[]; on
 function PlainBoard({ play, note, teamId, playKey, editPath }: { play: Play; note: string | null; teamId: number | null; playKey: string; editPath: string | null }) {
   return (
     <Screen>
-      <TopBar title="전술판" back="/" right={<EditLink to={editPath} />} />
+      <TopBar title={L('전술판', 'Play board')} back="/" right={<EditLink to={editPath} />} />
       <Content>
         <PlayHeader play={play} />
         <TacticExplain summary={play.summary} counter={renderCounter(play.counter)} />
@@ -165,7 +166,7 @@ function EventBoard({ play, view, eventId, editPath }: { play: Play; view: Event
       qc.setQueryData(['tactics', 'event', eventId, view.play_key], v)
       qc.invalidateQueries({ queryKey: ['tactics', 'recommend', eventId] })
       setDraft(null)
-      setNotice(slotsIn.length ? '저장했어요. 그날 참석자에게 이 배치로 보여요.' : '추천 배치로 되돌렸어요.')
+      setNotice(slotsIn.length ? L('저장했어요. 그날 참석자에게 이 배치로 보여요.', 'Saved. People going that day will see this lineup.') : L('추천 배치로 되돌렸어요.', 'Restored the recommended lineup.'))
     },
     meta: { inlineError: true },
   })
@@ -184,25 +185,25 @@ function EventBoard({ play, view, eventId, editPath }: { play: Play; view: Event
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
       <span className="inline-flex items-center gap-1.5 font-semibold text-ink-2">
         <span className={`size-2.5 rounded-full ${squadStyle(sq.squad_no).dot}`} aria-hidden="true" />
-        {sq.squad_name} 팀{view.my_squad_no === sq.squad_no ? ' · 오늘 내 팀' : ''}
+        {L(`${sq.squad_name} 팀${view.my_squad_no === sq.squad_no ? ' · 오늘 내 팀' : ''}`, `${shownSquadName(sq.squad_name)} squad${view.my_squad_no === sq.squad_no ? ' · my squad today' : ''}`)}
       </span>
-      <span>잘 맞는 정도 <b className="text-brand-ink">{Math.round(lineup.fit)}점</b></span>
-      <span>{lineup.manual ? '매니저가 정한 배치' : '앱이 추천한 배치'}</span>
+      <span>{isEn ? <>Fit <b className="text-brand-ink">{Math.round(lineup.fit)}</b></> : <>잘 맞는 정도 <b className="text-brand-ink">{Math.round(lineup.fit)}점</b></>}</span>
+      <span>{lineup.manual ? L('매니저가 정한 배치', 'Lineup set by a manager') : L('앱이 추천한 배치', 'Lineup recommended by the app')}</span>
     </p>
   )
 
   return (
     <Screen>
-      <TopBar title="전술판" back="/" right={<EditLink to={editPath} />} />
+      <TopBar title={L('전술판', 'Play board')} back="/" right={<EditLink to={editPath} />} />
       <Content>
         <PlayHeader play={play} context={context} />
         {!lineup ? (
-          <Alert kind="info">이 팀은 5명이 안 돼서 자리를 정할 수 없어요.</Alert>
+          <Alert kind="info">{L('이 팀은 5명이 안 돼서 자리를 정할 수 없어요.', "This squad has fewer than 5 players, so spots can't be set.")}</Alert>
         ) : (
           <>
             <TacticExplain summary={play.summary} ai={aiItem} counter={renderCounter(play.counter, row.map(nameOf))} />
             {notice && <Alert kind="info">{notice}</Alert>}
-            {save.isError && <Alert>{errMsg(save.error, '저장하지 못했어요.')}</Alert>}
+            {save.isError && <Alert>{errMsg(save.error, L('저장하지 못했어요.', "Couldn't save."))}</Alert>}
             <TacticBoard key={play.key} play={play} tone={toneOf(sq.squad_no)} names={row.map(nameOf)} onSlotTap={view.can_edit ? setPicking : undefined} />
             <RoleList play={play} slots={slots} onTap={view.can_edit ? setPicking : undefined} />
           </>
@@ -213,12 +214,12 @@ function EventBoard({ play, view, eventId, editPath }: { play: Play; view: Event
         <BottomAction>
           <div className="flex gap-2">
             {lineup.manual && !dirty && (
-              <Button full variant="link" loading={save.isPending} onClick={() => save.mutate([])}>추천 배치로 되돌리기</Button>
+              <Button full variant="link" loading={save.isPending} onClick={() => save.mutate([])}>{L('추천 배치로 되돌리기', 'Restore recommended lineup')}</Button>
             )}
             {dirty && (
               <>
-                <Button variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => setDraft(null)}>취소</Button>
-                <Button full loading={save.isPending} onClick={() => save.mutate(row.map((pid, i) => ({ slot: i + 1, player_id: pid })))}>{sq.squad_name} 팀 배치 저장</Button>
+                <Button variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => setDraft(null)}>{L('취소', 'Cancel')}</Button>
+                <Button full loading={save.isPending} onClick={() => save.mutate(row.map((pid, i) => ({ slot: i + 1, player_id: pid })))}>{L(`${sq.squad_name} 팀 배치 저장`, `Save ${shownSquadName(sq.squad_name)} lineup`)}</Button>
               </>
             )}
           </div>
@@ -235,8 +236,8 @@ function PickSheet({ squad, slot, role, row, onPick, onClose }: {
   squad: SquadBoard; slot: number; role: string; row: number[]; onPick: (pid: number) => void; onClose: () => void
 }) {
   return (
-    <Sheet label={`${slot}번 자리에 설 사람 고르기`} title={<>{CIRCLED[slot - 1]} {role}</>} onClose={onClose} tall={false}>
-        <p className="mb-3 text-xs text-muted">{squad.squad_name} 팀에서 이 자리에 설 사람을 골라 주세요. 다른 자리에 있던 사람을 고르면 두 자리가 바뀌고, 벤치에 있던 사람을 고르면 지금 사람이 벤치로 가요.</p>
+    <Sheet label={L(`${slot}번 자리에 설 사람 고르기`, `Pick a player for spot ${slot}`)} title={<>{CIRCLED[slot - 1]} {role}</>} onClose={onClose} tall={false}>
+        <p className="mb-3 text-xs text-muted">{L(`${squad.squad_name} 팀에서 이 자리에 설 사람을 골라 주세요. 다른 자리에 있던 사람을 고르면 두 자리가 바뀌고, 벤치에 있던 사람을 고르면 지금 사람이 벤치로 가요.`, `Pick someone from ${shownSquadName(squad.squad_name)} squad for this spot. Picking someone from another spot swaps the two; picking someone on the bench sends the current player to the bench.`)}</p>
         <div className="space-y-1.5">
           {squad.members.map((m) => {
             const at = row.indexOf(m.player_id)
@@ -246,8 +247,8 @@ function PickSheet({ squad, slot, role, row, onPick, onClose }: {
                 key={m.player_id} type="button" onClick={() => onPick(m.player_id)}
                 className={`flex min-h-11 w-full items-center justify-between rounded-xl border px-4 text-left text-sm ${here ? 'border-court-500 bg-brand-soft font-semibold text-brand-ink' : 'border-line bg-surface text-ink active:bg-sunken'}`}
               >
-                <span>{m.display_name}{m.is_guest ? <span className="ml-1 text-xs text-muted">게스트</span> : null}</span>
-                <span className="text-xs text-muted">{at >= 0 ? (here ? '지금 이 자리' : `지금 ${CIRCLED[at]}`) : '벤치'}</span>
+                <span>{m.display_name}{m.is_guest ? <span className="ml-1 text-xs text-muted">{L('게스트', 'Guest')}</span> : null}</span>
+                <span className="text-xs text-muted">{at >= 0 ? (here ? L('지금 이 자리', 'In this spot now') : L(`지금 ${CIRCLED[at]}`, `Now in ${CIRCLED[at]}`)) : L('벤치', 'Bench')}</span>
               </button>
             )
           })}

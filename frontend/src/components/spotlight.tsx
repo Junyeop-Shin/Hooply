@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { L } from '../lib/i18n'
 
 type Box = { x: number; y: number; w: number; h: number }
 const PAD = 6
@@ -71,11 +72,11 @@ export function Spotlight({ target, title, text, onClose }: { target: string; ti
         {boxes.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} rx="16" fill="none" stroke="#f26b1d" strokeWidth="2.5" className="motion-safe:animate-pulse" />)}
       </svg>
       <div role="note" aria-label={title} className="pointer-events-auto absolute rounded-2xl bg-surface p-4 shadow-xl" style={tipStyle}>
-        <p className="text-xs font-bold text-brand-ink">시작 안내</p>
+        <p className="text-xs font-bold text-brand-ink">{L('시작 안내', 'Getting started')}</p>
         <p className="mt-0.5 font-bold text-ink">{title}</p>
         <p className="mt-1 text-sm leading-relaxed text-ink-2">{text}</p>
         <div className="mt-3 flex justify-end">
-          <button type="button" onClick={() => closeRef.current()} className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-on-brand">알겠어요</button>
+          <button type="button" onClick={() => closeRef.current()} className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-on-brand">{L('알겠어요', 'Got it')}</button>
         </div>
       </div>
     </div>,

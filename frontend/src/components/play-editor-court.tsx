@@ -6,17 +6,20 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import type { CourtPoint, PlayAction } from '../api/types'
 import { CORNER_Y, COURT_H, rimDistance, zoneOf } from '../lib/court'
 import { josa } from '../lib/josa'
+import { L } from '../lib/i18n'
 import { ActionMark, Court, H, OOB_H, R, TONE, W, sx, sy } from './tactic-board'
 
 /** 좌표 → 사람이 부르는 자리 이름 (화면 읽기 · 키보드 안내용). 3점 · 미들 · 페인트 판정은 lib/court. 왼쪽 · 오른쪽은 화면 기준 */
 function spotName({ x, y }: CourtPoint): string {
-  if (y < 0) return '코트 밖'
-  const side = x < 0.35 ? '왼쪽 ' : x > 0.65 ? '오른쪽 ' : ''
+  if (y < 0) return L('코트 밖', 'out of bounds')
+  const side = x < 0.35 ? L('왼쪽 ', 'left ') : x > 0.65 ? L('오른쪽 ', 'right ') : ''
   const zone = zoneOf(x, y)
-  if (zone === 'paint') return rimDistance(x, y) < 2.5 ? '골밑' : '페인트존'
-  if (zone === 'three') return side ? `${side}${y * COURT_H <= CORNER_Y ? '코너' : '윙'}` : '탑'
-  return side ? `${side}미들` : '자유투 라인 뒤'
+  if (zone === 'paint') return rimDistance(x, y) < 2.5 ? L('골밑', 'under the basket') : L('페인트존', 'paint')
+  if (zone === 'three') return side ? `${side}${y * COURT_H <= CORNER_Y ? L('코너', 'corner') : L('윙', 'wing')}` : L('탑', 'top of the key')
+  return side ? L(`${side}미들`, `${side}mid-range`) : L('자유투 라인 뒤', 'behind the free throw line')
 }
+/** 영어 문장에서 옮겨 간 자리 — "to the left wing" · "under the basket" (전치사로 시작하는 이름은 그대로 쓴다) */
+const toSpotEn = (name: string) => (/^(under|out|behind) /.test(name) ? name : `to the ${name}`)
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 type Nudge = (e: ReactKeyboardEvent, p: CourtPoint) => CourtPoint | null
@@ -28,12 +31,12 @@ function Aim({ from, nudge, onSay, onPick, onCancel }: { from: CourtPoint; nudge
   useEffect(() => { ref.current?.focus({ preventScroll: true }) }, [])
   return (
     <g
-      ref={ref} role="button" tabIndex={0} aria-label="목적지 커서, 화살표 키로 옮기고 Enter 로 정해요" pointerEvents="none" className="opacity-0 outline-none focus-visible:opacity-100"
+      ref={ref} role="button" tabIndex={0} aria-label={L('목적지 커서, 화살표 키로 옮기고 Enter 로 정해요', 'Destination cursor. Move it with the arrow keys and press Enter to set it')} pointerEvents="none" className="opacity-0 outline-none focus-visible:opacity-100"
       onKeyDown={(e) => {
         if (e.key === 'Escape') { onCancel(); return }
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p); return }
         const next = nudge(e, p)
-        if (next) { setP(next); onSay(`목적지 ${spotName(next)}`) }
+        if (next) { setP(next); onSay(L(`목적지 ${spotName(next)}`, `Destination: ${spotName(next)}`)) }
       }}
     >
       <circle cx={sx(p)} cy={sy(p)} r={R + 1.8} style={{ fill: 'var(--color-surface)', fillOpacity: 0.6, stroke: 'var(--color-ink)' }} strokeWidth={1.2} strokeDasharray="2 1.4" />
@@ -92,7 +95,7 @@ export function EditorCourt({ positions, to, holder, inbound, actions, selected,
   }
   return (
     <svg
-      ref={svg} viewBox={`0 ${-top} ${W} ${H + top}`} className="w-full touch-none select-none rounded-2xl" role="group" aria-label="전술 편집 코트"
+      ref={svg} viewBox={`0 ${-top} ${W} ${H + top}`} className="w-full touch-none select-none rounded-2xl" role="group" aria-label={L('전술 편집 코트', 'Play editor court')}
       onPointerMove={move} onPointerUp={() => setDrag(null)} onPointerLeave={() => setDrag(null)}
     >
       <defs>
@@ -118,7 +121,7 @@ export function EditorCourt({ positions, to, holder, inbound, actions, selected,
         return (
           <g
             key={i} ref={(el) => { slots.current[i] = el }} role="button" tabIndex={0} className="group cursor-pointer outline-none"
-            aria-label={`${slot}번`} aria-describedby={`ed-spot-${slot}`} aria-pressed={onDrag ? undefined : selected === slot}
+            aria-label={L(`${slot}번`, `Player ${slot}`)} aria-describedby={`ed-spot-${slot}`} aria-pressed={onDrag ? undefined : selected === slot}
             onPointerDown={(e) => { if (onDrag) { e.preventDefault(); svg.current?.setPointerCapture(e.pointerId); onDragStart?.(); setDrag(slot) } }}
             onClick={(e) => { e.stopPropagation(); if (!onDrag) onTapSlot(slot) }}
             onKeyDown={(e) => {
@@ -127,10 +130,10 @@ export function EditorCourt({ positions, to, holder, inbound, actions, selected,
               if (!next) return
               if (!e.repeat) onDragStart?.()  // 키를 누르고 있는 동안은 되돌리기 한 번으로 묶는다
               onDrag(slot, next)
-              onSay(`${slot}번 자리를 ${spotName(next)}${josa(spotName(next), '로')} 옮겼어요.`)
+              onSay(L(`${slot}번 자리를 ${spotName(next)}${josa(spotName(next), '로')} 옮겼어요.`, `Moved player ${slot} ${toSpotEn(spotName(next))}.`))
             }}
           >
-            <desc id={`ed-spot-${slot}`}>{`${spot}${holder === slot ? ', 공을 가지고 있어요' : ''}${onDrag ? ', 화살표 키로 옮겨요' : ''}`}</desc>
+            <desc id={`ed-spot-${slot}`}>{L(`${spot}${holder === slot ? ', 공을 가지고 있어요' : ''}${onDrag ? ', 화살표 키로 옮겨요' : ''}`, `${spot}${holder === slot ? ', has the ball' : ''}${onDrag ? ', move with the arrow keys' : ''}`)}</desc>
             <circle cx={sx(p)} cy={sy(p)} r={R + 4} fill="transparent" />
             <circle cx={sx(p)} cy={sy(p)} r={R + 3.2} className="opacity-0 group-focus-visible:opacity-100" style={{ fill: 'none', stroke: 'var(--color-ink)' }} strokeWidth={1} />
             {ring && <circle cx={sx(p)} cy={sy(p)} r={R + 1.8} style={{ fill: 'none', stroke: ring }} strokeWidth={1.2} />}

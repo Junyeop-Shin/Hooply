@@ -10,6 +10,7 @@ import { eventsApi } from '../api/events'
 import { teamsApi } from '../api/teams'
 import { Alert, Button } from './ui'
 import { Content, Screen, TopBar } from './layout'
+import { L } from '../lib/i18n'
 
 export function ManagerOnly({ title, children }: { title: string; children: ReactNode }) {
   const { teamId, eventId } = useParams()
@@ -23,8 +24,8 @@ export function ManagerOnly({ title, children }: { title: string; children: Reac
     <Screen>
       <TopBar title={title} back={back} />
       <Content>
-        <Alert>매니저만 볼 수 있는 화면이에요.</Alert>
-        <Button variant="secondary" full onClick={() => nav(back, { replace: true })}>{teamId ? '팀 화면으로' : '일정으로'}</Button>
+        <Alert>{L('매니저만 볼 수 있는 화면이에요.', 'Only managers can see this screen.')}</Alert>
+        <Button variant="secondary" full onClick={() => nav(back, { replace: true })}>{teamId ? L('팀 화면으로', 'Go to team') : L('일정으로', 'Go to event')}</Button>
       </Content>
     </Screen>
   )

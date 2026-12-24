@@ -7,10 +7,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/tactics', () => ({
   tacticsApi: {}, tacticStarsApi: {},
-  teamPlaysApi: { check: vi.fn().mockResolvedValue({ playable: false, errors: [], roles: null, reasons: null }) },
+  teamPlaysApi: { check: vi.fn().mockResolvedValue({ playable: false, errors: [], roles: null, reasons: null }), get: vi.fn() },
 }))
 vi.mock('../lib/me', () => ({ useMe: () => ({ data: { id: 1 }, isLoading: false }) }))
 
+import { teamPlaysApi } from '../api/tactics'
+import type { TeamPlayView } from '../api/types'
 import { PlayEditorPage } from './play-editor'
 
 describe('PlayEditorPage 키보드', () => {
@@ -42,5 +44,36 @@ describe('PlayEditorPage 키보드', () => {
     await user.keyboard('{ArrowUp}{Enter}')
     expect(screen.getByText('1번 드리블')).toBeInTheDocument()
     expect(document.activeElement).toBe(slot(1))  // 커서가 사라져도 포커스를 잃지 않는다
+  })
+})
+
+describe('PlayEditorPage 고치기', () => {
+  const saved = (summary: string): TeamPlayView => ({
+    id: 7, play_key: 'team:7', role_source: 'RULE', updated_at: '2026-12-01T10:00:00', updated_by_name: null, created_by_name: null, mine: true, can_edit: true,
+    play: {
+      key: 'team_7', name: '우리 전술', summary, defense: 'man', situation: 'half_court', counter: '', opp_defense: 'man', screen_call: 'stay',
+      start: [{ x: 50, y: 78 }, { x: 82, y: 60 }, { x: 18, y: 60 }, { x: 68, y: 30 }, { x: 32, y: 30 }], ball: 1,
+      roles: ['ball_handler', 'shooter', 'shooter', 'post', 'post'], steps: [],
+    },
+  })
+  const open = () => render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/teams/1/plays/7/edit']}>
+        <Routes><Route path="/teams/:teamId/plays/:playId/edit" element={<PlayEditorPage />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  // 설명을 비우고 저장하면 서버가 기본 설명을 넣어 둔다 — 저장한 때의 언어로 남으므로 두 말 모두 사람이 쓴 글로 보지 않는다
+  it.each(['우리 팀이 만든 전술', 'A play made by our team'])('서버가 넣어 둔 기본 설명 "%s"은 빈 칸으로 보여 준다', async (summary) => {
+    vi.mocked(teamPlaysApi.get).mockResolvedValue(saved(summary))
+    open()
+    expect(await screen.findByLabelText('한 줄 설명 (선택)')).toHaveValue('')
+  })
+
+  it('사람이 쓴 설명은 그대로 보여 준다', async () => {
+    vi.mocked(teamPlaysApi.get).mockResolvedValue(saved('빅맨 스크린 뒤 돌파'))
+    open()
+    expect(await screen.findByLabelText('한 줄 설명 (선택)')).toHaveValue('빅맨 스크린 뒤 돌파')
   })
 })

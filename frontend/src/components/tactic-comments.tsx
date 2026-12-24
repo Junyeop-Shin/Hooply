@@ -8,8 +8,11 @@ import { ApiError, errorMessage } from '../api/client'
 import { confirm, toast } from '../store/feedback'
 import { tacticCommentsApi } from '../api/tactics'
 import { Alert, Button, SectionTitle, Spinner } from './ui'
+import { fmtDeadline } from '../lib/format'
+import { L, isEn } from '../lib/i18n'
 
 const when = (iso: string) => {
+  if (isEn) return fmtDeadline(iso)  // 영어는 "Sep 20, 22:00" (docs/12 §3 날짜)
   const d = new Date(iso)
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
@@ -26,29 +29,29 @@ export function TacticComments({ teamId, playKey }: { teamId: number; playKey: s
   })
   const remove = useMutation({
     mutationFn: (id: number) => tacticCommentsApi.remove(teamId, id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: key }); toast('댓글을 삭제했어요.') },
-    onError: (e) => toast(errorMessage(e, '댓글을 삭제하지 못했어요.'), 'error'),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: key }); toast(L('댓글을 삭제했어요.', 'Deleted the comment.')) },
+    onError: (e) => toast(errorMessage(e, L('댓글을 삭제하지 못했어요.', "Couldn't delete the comment.")), 'error'),
   })
   if (list.error instanceof ApiError && list.error.status === 403) return null // 팀원이 아니면 숨긴다
   const items = list.data?.items ?? []
   return (
-    <section aria-label="전술 댓글">
-      <SectionTitle>댓글 {items.length > 0 && <span className="font-normal text-muted">{items.length}</span>}</SectionTitle>
+    <section aria-label={L('전술 댓글', 'Play comments')}>
+      <SectionTitle>{L('댓글', 'Comments')} {items.length > 0 && <span className="font-normal text-muted">{items.length}</span>}</SectionTitle>
       {list.isLoading ? <Spinner /> : (
         <div className="space-y-2">
-          {items.length === 0 && <p className="px-1 text-sm text-muted">아직 댓글이 없어요. 이 전술을 써 보고 느낀 점을 남겨 주세요.</p>}
+          {items.length === 0 && <p className="px-1 text-sm text-muted">{L('아직 댓글이 없어요. 이 전술을 써 보고 느낀 점을 남겨 주세요.', 'No comments yet. Try this play and share what you noticed.')}</p>}
           {items.map((c) => (
             <div key={c.id} className="rounded-2xl border border-line bg-surface px-4 py-3">
               <div className="flex items-center gap-2 text-xs">
-                <span className="font-bold text-ink">{c.author_name}{c.mine && <span className="ml-1 font-normal text-muted">(나)</span>}</span>
+                <span className="font-bold text-ink">{c.author_name}{c.mine && <span className="ml-1 font-normal text-muted">{L('(나)', '(you)')}</span>}</span>
                 <span className="text-faint">{when(c.created_at)}</span>
                 {c.can_delete && (
                   <button
                     type="button" disabled={remove.isPending}
-                    onClick={async () => { if (await confirm({ title: '댓글을 삭제할까요?', body: c.body.length > 60 ? `${c.body.slice(0, 60)}…` : c.body, confirmLabel: '삭제', danger: true })) remove.mutate(c.id) }}
-                    className="-my-2 ml-auto min-h-11 px-2 text-xs text-muted active:text-danger-ink" aria-label={`${c.author_name}의 댓글 삭제`}
+                    onClick={async () => { if (await confirm({ title: L('댓글을 삭제할까요?', 'Delete this comment?'), body: c.body.length > 60 ? `${c.body.slice(0, 60)}…` : c.body, confirmLabel: L('삭제', 'Delete'), danger: true })) remove.mutate(c.id) }}
+                    className="-my-2 ml-auto min-h-11 px-2 text-xs text-muted active:text-danger-ink" aria-label={L(`${c.author_name}의 댓글 삭제`, `Delete comment by ${c.author_name}`)}
                   >
-                    삭제
+                    {L('삭제', 'Delete')}
                   </button>
                 )}
               </div>
@@ -59,14 +62,14 @@ export function TacticComments({ teamId, playKey }: { teamId: number; playKey: s
             className="flex items-end gap-2"
             onSubmit={(e) => { e.preventDefault(); if (text.trim()) add.mutate() }}
           >
-            <label className="sr-only" htmlFor="tactic-comment">댓글</label>
+            <label className="sr-only" htmlFor="tactic-comment">{L('댓글', 'Comment')}</label>
             <textarea
               id="tactic-comment" value={text} onChange={(e) => setText(e.target.value.slice(0, 500))} rows={2}
-              placeholder="이 전술을 써 본 느낌을 남겨 주세요" className="placeholder:text-muted min-h-11 flex-1 resize-none rounded-xl border border-line-field bg-surface px-3 py-2.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
+              placeholder={L('이 전술을 써 본 느낌을 남겨 주세요', 'Share how this play worked for you')} className="placeholder:text-muted min-h-11 flex-1 resize-none rounded-xl border border-line-field bg-surface px-3 py-2.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
             />
-            <Button type="submit" loading={add.isPending} disabled={!text.trim()} className="shrink-0">등록</Button>
+            <Button type="submit" loading={add.isPending} disabled={!text.trim()} className="shrink-0">{L('등록', 'Post comment')}</Button>
           </form>
-          {add.isError && <Alert>{errorMessage(add.error, '댓글을 남기지 못했어요.')}</Alert>}
+          {add.isError && <Alert>{errorMessage(add.error, L('댓글을 남기지 못했어요.', "Couldn't post the comment."))}</Alert>}
         </div>
       )}
     </section>

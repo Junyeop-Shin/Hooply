@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.core import errors
 from app.core.config import get_settings
+from app.core.i18n import L
 from app.core.permissions import (  # noqa: F401 — 재노출 (아래 "권한" 주석)
     caller_player,
     can_manage_guest,
@@ -57,9 +58,9 @@ GUEST_DEFAULT_CONFIDENCE = Decimal(0)
 def require_guest(db: Session, player_id: int) -> Player:
     p = db.get(Player, player_id, options=PLAYER_LOAD)
     if p is None:
-        raise errors.NotFound("이 사람을 찾을 수 없어요.")
+        raise errors.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     if p.kind != PlayerKind.GUEST:
-        raise errors.ValidationError("게스트만 이렇게 고칠 수 있어요.")
+        raise errors.ValidationError(L("게스트만 이렇게 고칠 수 있어요.", "Only guests can be edited this way."))
     return p
 
 
@@ -126,7 +127,10 @@ def apply_guest_grade(db: Session, guest: Player, grade: int | None, by_user_id:
             SkillRatingHistory(
                 player_id=guest.id, source=RatingSource.MANAGER_ADJUST, before_value=before, after_value=after,
                 delta=after - (before or Decimal(0)), ref_type="users", ref_id=by_user_id,
-                reason=f"게스트 실력 {'미지정(팀 평균으로 계산)' if grade is None else f'등급 {grade}'}",
+                reason=L(  # 이력에 저장하는 사유 — 고친 사람의 언어로 남는다
+                    f"게스트 실력 {'미지정(팀 평균으로 계산)' if grade is None else f'등급 {grade}'}",
+                    f"Guest skill: {'not set (counted at the team average)' if grade is None else f'grade {grade}'}",
+                ),
             )
         )
     if prof.quarters_played:
@@ -309,7 +313,7 @@ def merge(db: Session, guest: Player, into_player_id: int) -> Player:
     db.add(
         SkillRatingHistory(
             player_id=target.id, source=RatingSource.MERGE, ref_type="players", ref_id=guest.id,
-            reason=f"게스트 '{guest.display_name}' 기록 합침",
+            reason=L(f"게스트 '{guest.display_name}' 기록 합침", f"Merged the records of guest '{guest.display_name}'"),  # 저장하는 사유 — 합친 사람의 언어로
         )
     )
     db.flush()
@@ -329,7 +333,7 @@ def merge(db: Session, guest: Player, into_player_id: int) -> Player:
 def unmerge(db: Session, guest: Player) -> Player:
     """잘못 이어 준 기록을 되돌린다. 되돌린 짝(게스트, 그 회원)은 "다른 사람" 으로 남겨 병합 후보 · 본인 확인에 다시 뜨지 않게 한다."""
     if guest.merged_into_player_id is None:
-        raise errors.NotFound("기록을 합친 적이 없는 게스트예요.")
+        raise errors.NotFound(L("기록을 합친 적이 없는 게스트예요.", "This guest's records haven't been merged."))
     lock_team_stats(db, guest.team_id)  # 쓰기 전에 (잠금 순서)
     member = db.get(Player, guest.merged_into_player_id)
     merge_records.move_back(db, guest.id, guest.merged_into_player_id)
@@ -429,7 +433,7 @@ def _norm_name(name: str | None) -> str:
     if not name:
         return ""
     n = "".join(name.split()).lower()
-    return n.removeprefix("게스트")
+    return n.removeprefix("게스트")  # i18n-ok — 한국어로 적힌 이름의 접두어를 알아보는 비교 (입력 정규화)
 
 
 def pending_claims(db: Session, user: User) -> list[tuple[Player, Player, dict]]:
@@ -477,9 +481,9 @@ def claim(db: Session, user: User, guest: Player, accept: bool) -> None:
         select(Player).where(Player.user_id == user.id, Player.team_id == guest.team_id, Player.kind == PlayerKind.MEMBER, Player.status == PlayerStatus.ACTIVE)
     )
     if me is None:
-        raise errors.NotAMember("이 팀에 속해 있어야 기록을 가져올 수 있어요.")
+        raise errors.NotAMember(L("이 팀에 속해 있어야 기록을 가져올 수 있어요.", "You have to be in this team to claim the records."))
     if _norm_name(guest.display_name) not in {_norm_name(user.name), _norm_name(user.nickname)}:
-        raise errors.ForbiddenRole("이름이 같은 게스트 기록만 가져올 수 있어요. 다른 이름이면 매니저에게 기록을 합쳐 달라고 말해 주세요.")
+        raise errors.ForbiddenRole(L("이름이 같은 게스트 기록만 가져올 수 있어요. 다른 이름이면 매니저에게 기록을 합쳐 달라고 말해 주세요.", "You can only claim guest records with the same name as yours. If the name is different, ask a manager to merge the records."))
     existing = db.scalar(select(GuestClaim).where(GuestClaim.guest_player_id == guest.id, GuestClaim.user_id == user.id))
     if existing is None:
         existing = GuestClaim(guest_player_id=guest.id, user_id=user.id, status=ClaimStatus.DECLINED)

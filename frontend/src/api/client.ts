@@ -6,6 +6,7 @@ import { setWaking } from '../store/loading'
 import type { ErrorResponse, TokenPair } from './types'
 
 import { API_ORIGIN } from '../lib/env'
+import { L, acceptLanguage } from '../lib/i18n'
 
 export { API_ORIGIN }
 const BASE = `${API_ORIGIN}/api/v1`
@@ -33,7 +34,7 @@ export function errorMessageWithDetails(e: unknown, fallback: string): string {
 }
 
 async function parseError(res: Response): Promise<ApiError> {
-  let body: ErrorResponse = { code: 'UNKNOWN', message: res.status >= 500 ? '문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.' : '처리하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.', details: [] }
+  let body: ErrorResponse = { code: 'UNKNOWN', message: res.status >= 500 ? L('문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.', 'Something went wrong. Try again in a moment.') : L('처리하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.', "Couldn't complete that. Refresh the page and try again."), details: [] }
   try {
     const parsed = (await res.json()) as ErrorResponse | null
     if (parsed && typeof parsed === 'object') body = parsed
@@ -45,7 +46,7 @@ async function parseError(res: Response): Promise<ApiError> {
 
 /** 응답을 이만큼 넘게 기다리면 끊는다. 무료 서버가 잠에서 깨는 데 30~60초 걸리므로 그보다 넉넉히 */
 export const REQUEST_TIMEOUT_MS = 70_000
-export const TIMEOUT_MESSAGE = '응답이 늦어지고 있어요. 잠시 뒤 다시 눌러 주세요.'
+export const TIMEOUT_MESSAGE = L('응답이 늦어지고 있어요. 잠시 뒤 다시 눌러 주세요.', 'The server is taking a while to respond. Try again in a moment.')
 
 /** fetch + 시간 초과. 끊기면 ApiError(code=TIMEOUT) — 화면이 영원히 돌기만 하지 않게 */
 async function fetchWithTimeout(url: string, init: RequestInit, ms = REQUEST_TIMEOUT_MS): Promise<Response> {
@@ -75,7 +76,7 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms = REQUEST_TIM
  */
 export const WAKE_TIMEOUT_MS = 4 * 60_000
 export const WAKE_POLL_MS = 5_000
-export const WAKE_TIMEOUT_MESSAGE = '서버가 아직 깨어나지 않았어요. 잠시 뒤 다시 시도해 주세요.'
+export const WAKE_TIMEOUT_MESSAGE = L('서버가 아직 깨어나지 않았어요. 잠시 뒤 다시 시도해 주세요.', "The server hasn't woken up yet. Try again in a moment.")
 const HEALTH_TIMEOUT_MS = 20_000
 /** 이보다 오래 서버 응답을 받은 적이 없으면 쓰기 전에 서버부터 확인한다. 서버가 잠드는 15분보다 짧게 */
 const REACHED_FRESH_MS = 10 * 60_000
@@ -141,7 +142,7 @@ async function tryRefresh(): Promise<boolean> {
     if (!refreshToken) { if (before) logout(); return false }  // 다른 탭에서 로그아웃했다
     let res: Response
     try {
-      res = await fetchWithTimeout(`${BASE}/auth/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }) })
+      res = await fetchWithTimeout(`${BASE}/auth/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': acceptLanguage }, body: JSON.stringify({ refresh_token: refreshToken }) })
     } catch {
       return false  // 네트워크 오류·시간 초과: 로그아웃하지 않고 이번 요청만 실패시킨다
     }
@@ -163,7 +164,8 @@ export async function api<T>(
 ): Promise<T> {
   const { method = 'GET', body, auth = true } = init
   const doFetch = () => {
-    const headers: Record<string, string> = {}
+    // 서버 문구(오류 · 안내)를 이 화면의 언어로 받는다 — 서버는 이 값이 정확히 en 일 때만 영어로 답한다 (core/i18n)
+    const headers: Record<string, string> = { 'Accept-Language': acceptLanguage }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const token = useAuthStore.getState().accessToken
     if (auth && token) headers.Authorization = `Bearer ${token}`

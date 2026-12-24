@@ -25,8 +25,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.core import errors, ratelimit
-from app.llm import llm_guard
-from app.llm.prompts import PROMPT_VERSION_D, SYSTEM_D, ReasonsD
+from app.core.i18n import L, T, is_en, pick
+from app.llm import llm_guard, prompts
+from app.llm.prompts import PROMPT_VERSION_D
 from app.models import EventPlayAssignment, Player, TacticComment, TacticStar, TeamPlay, User
 from app.models.enums import TeamRole
 from app.schemas.tactic import (
@@ -45,7 +46,8 @@ from app.tactics.extract import ROLE_REASON, extract_roles, positions
 from app.tactics.play import ACTION_LABEL, Play, Point, Role, playability_errors
 from app.tactics.presets import TEAM_KEY_PREFIX, play_key, team_play_id
 
-DEFAULT_SUMMARY = "우리 팀이 만든 전술"
+# 설명을 비우고 저장하면 들어가는 말 — 저장하는 사람의 언어로 적힌다 (저장된 글은 쓴 때의 말 그대로, docs/12)
+DEFAULT_SUMMARY = T("우리 팀이 만든 전술", "A play made by our team")
 COMMENTS_PER_MINUTE = 10
 
 
@@ -57,7 +59,7 @@ def _to_play(body: TeamPlayIn, key: str = "draft") -> Play:
     """편집 중인 값 → Play. 이름·설명이 비어 있어도 검사할 수 있게 채운다. 형식이 틀리면 400."""
     try:
         return Play.model_validate({
-            "key": key, "name": body.name.strip() or "새 전술", "summary": body.summary.strip() or DEFAULT_SUMMARY,
+            "key": key, "name": body.name.strip() or L("새 전술", "New play"), "summary": body.summary.strip() or pick(DEFAULT_SUMMARY),
             "defense": body.defense or body.opp_defense, "opp_defense": body.opp_defense, "screen_call": body.screen_call,
             "situation": body.situation, "counter": body.counter.strip(),
             "start": [p.model_dump() for p in body.start], "ball": body.ball,
@@ -70,7 +72,7 @@ def _to_play(body: TeamPlayIn, key: str = "draft") -> Play:
 
 def check(body: TeamPlayIn) -> PlayCheck:
     if not body.steps:
-        return PlayCheck(playable=False, errors=["단계를 하나 이상 추가해 주세요"], roles=["spacer"] * 5, reasons=[""] * 5)
+        return PlayCheck(playable=False, errors=[L("단계를 하나 이상 추가해 주세요", "Add at least one step")], roles=["spacer"] * 5, reasons=[""] * 5)
     play = _to_play(body)
     found = playability_errors(play)
     extracted = extract_roles(play)
@@ -80,9 +82,9 @@ def check(body: TeamPlayIn) -> PlayCheck:
 def _validated(body: TeamPlayIn) -> tuple[Play, list[str], str]:
     """저장용 검사 → (전술, 역할, 역할 출처)."""
     if not body.name.strip():
-        raise errors.ValidationError("전술 이름을 적어 주세요.")
+        raise errors.ValidationError(L("전술 이름을 적어 주세요.", "Enter a name for the play."))
     if not body.steps:
-        raise errors.ValidationError("단계를 하나 이상 추가해 주세요.")
+        raise errors.ValidationError(L("단계를 하나 이상 추가해 주세요.", "Add at least one step."))
     play = _to_play(body)
     found = playability_errors(play)
     if found:
@@ -106,7 +108,7 @@ def _view(tp: TeamPlay, me: Player, names: dict[int, str]) -> TeamPlayView:
 
 def _require_editor(tp: TeamPlay, me: Player) -> None:
     if not (_is_author(tp, me) or _is_manager(me)):
-        raise errors.ForbiddenRole("만든 사람이나 매니저만 수정하거나 삭제할 수 있어요.")
+        raise errors.ForbiddenRole(L("만든 사람이나 매니저만 수정하거나 삭제할 수 있어요.", "Only the creator or a manager can edit or delete this."))
 
 
 def _user_names(db: Session, ids: set[int | None]) -> dict[int, str]:
@@ -125,7 +127,7 @@ def list_plays(db: Session, team_id: int, me: Player) -> TeamPlayList:
 def _get(db: Session, team_id: int, play_id: int) -> TeamPlay:
     tp = db.get(TeamPlay, play_id)
     if tp is None or tp.team_id != team_id:
-        raise errors.NotFound("없는 전술이에요.")
+        raise errors.NotFound(L("없는 전술이에요.", "That play doesn't exist."))
     return tp
 
 
@@ -186,19 +188,24 @@ def remove(db: Session, team_id: int, play_id: int, me: Player) -> None:
 # ---------------------------------------------------------------------------
 
 
+# 체인 D 에 보내는 재료(자리 이름 · 동작 표기)는 요청의 언어를 따른다 — 영어 요청은 영어 프롬프트(prompts.chain)에 영어 재료를 준다.
+# 영어 동작 표기: "player 5 screens → for player 1 (top)" (prompts.SYSTEM_D_EN 의 보기와 같은 꼴)
+_EN_VERB = {"move": "moves", "dribble": "dribbles", "pass": "passes", "screen": "screens", "cut": "cuts", "handoff": "hands off", "shot": "shoots"}
+
+
 def spot_name(p: Point) -> str:
     """좌표 → "왼쪽 코너" 같은 자리 이름. LLM 에는 좌표 대신 이것만 보낸다."""
     if p.y < 0:
-        return "베이스라인 밖"
-    side = "왼쪽 " if p.x < 0.4 else "오른쪽 " if p.x > 0.6 else ""
+        return L("베이스라인 밖", "behind the baseline")
+    side = L("왼쪽 ", "left ") if p.x < 0.4 else L("오른쪽 ", "right ") if p.x > 0.6 else ""
     z = zone_of(p.x, p.y)
     if z == "three":
-        return f"{side}코너" if p.y < 0.2 and side else "탑" if not side else f"{side}윙"
+        return L(f"{side}코너", f"{side}corner") if p.y < 0.2 and side else L("탑", "top") if not side else L(f"{side}윙", f"{side}wing")
     if z == "paint":
-        return f"{side}블록" if p.y < 0.25 and side else "골밑" if p.y < 0.25 else "페인트 위쪽"
+        return L(f"{side}블록", f"{side}block") if p.y < 0.25 and side else L("골밑", "under the basket") if p.y < 0.25 else L("페인트 위쪽", "upper paint")
     if 0.33 <= p.y <= 0.5:
-        return f"{side}엘보" if side else "자유투 라인"
-    return f"{side}미드레인지"
+        return L(f"{side}엘보", f"{side}elbow") if side else L("자유투 라인", "free throw line")
+    return L(f"{side}미드레인지", f"{side}midrange")
 
 
 def _describe(play: Play, roles: list[Role], hints: list[str]) -> dict[str, Any]:
@@ -207,18 +214,22 @@ def _describe(play: Play, roles: list[Role], hints: list[str]) -> dict[str, Any]
     for k, st in enumerate(play.steps):
         acts = []
         for a in st.actions:
-            label = ACTION_LABEL[a.type]
+            label, verb = ACTION_LABEL[a.type], _EN_VERB[a.type]
             if a.type == "screen":
-                acts.append(f"{a.slot}번 {label} → {a.target}번에게 ({spot_name(a.to)})")  # type: ignore[arg-type]
+                spot = spot_name(a.to)  # type: ignore[arg-type]
+                acts.append(L(f"{a.slot}번 {label} → {a.target}번에게 ({spot})", f"player {a.slot} {verb} → for player {a.target} ({spot})"))
             elif a.type in ("pass", "handoff"):
-                acts.append(f"{a.slot}번 {label} → {a.target}번 ({spot_name(pos[k + 1][a.target - 1])})")  # type: ignore[index]  받는 곳 = 그 단계가 끝난 위치 (전술판 · 역할 추출과 같다)
+                spot = spot_name(pos[k + 1][a.target - 1])  # type: ignore[index]  받는 곳 = 그 단계가 끝난 위치 (전술판 · 역할 추출과 같다)
+                acts.append(L(f"{a.slot}번 {label} → {a.target}번 ({spot})", f"player {a.slot} {verb} → player {a.target} ({spot})"))
             elif a.type == "shot":
-                acts.append(f"{a.slot}번 {label} ({spot_name(pos[k][a.slot - 1])})")
+                spot = spot_name(pos[k][a.slot - 1])
+                acts.append(L(f"{a.slot}번 {label} ({spot})", f"player {a.slot} {verb} ({spot})"))
             else:
-                acts.append(f"{a.slot}번 {label} → {spot_name(a.to)}")  # type: ignore[arg-type]
+                spot = spot_name(a.to)  # type: ignore[arg-type]
+                acts.append(L(f"{a.slot}번 {label} → {spot}", f"player {a.slot} {verb} → {spot}"))
         steps.append({"step": k + 1, "caption": st.caption, "actions": acts})
     return {
-        "situation": "인바운드" if play.situation == "inbound" else "하프코트",
+        "situation": L("인바운드", "inbound") if play.situation == "inbound" else L("하프코트", "half court"),
         "slots": [
             {"slot": i + 1, "start": spot_name(p), "ball": i + 1 == play.ball, "role": roles[i], "hint": hints[i]}
             for i, p in enumerate(play.start)
@@ -231,16 +242,20 @@ def ai_roles(db: Session, body: TeamPlayIn, user: User, *, team_id: int | None =
     """자리마다 왜 그 역할인지 AI 가 한 문장씩 쓴다. 역할은 보낸 값(매니저가 고친 역할) 또는 규칙 추출 그대로다.
     재생할 수 없는 전술이면 422 (먼저 고치게). AI 를 못 쓰면 규칙이 뽑은 이유, 매니저가 바꾼 자리는 역할 설명 한 줄."""
     if not body.steps:
-        raise errors.ValidationError("단계를 하나 이상 추가해 주세요.")
+        raise errors.ValidationError(L("단계를 하나 이상 추가해 주세요.", "Add at least one step."))
     play = _to_play(body)
     found = playability_errors(play)
     if found:
         raise errors.PlayNotPlayable(details=[errors.ErrorDetail(field="steps", reason=m) for m in found])
+    # 영어 요청이면 영어 프롬프트 · 영어 재료 · 영어 검사로 부르고 결과도 따로 캐시한다 (ai_service 의 체인 A~C 와 같은 방식).
+    # 한국어 요청은 프롬프트 · 스키마 · 상한 · 캐시 키가 지금까지와 같다
+    en = is_en()
+    system, schema, max_chars = prompts.chain("D")
     rule = extract_roles(play)
     roles: list[Role] = list(body.roles) if body.roles else [r for r, _ in rule]
     hints = [w if r == rr else "" for r, (rr, w) in zip(roles, rule, strict=True)]  # 규칙과 같은 자리만 동작 근거가 있다
     payload = _describe(play, roles, hints)
-    fallback = {"slots": [{"slot": i + 1, "reason": h or ROLE_REASON[r]} for i, (r, h) in enumerate(zip(roles, hints, strict=True))]}
+    fallback = {"slots": [{"slot": i + 1, "reason": h or pick(ROLE_REASON[r])} for i, (r, h) in enumerate(zip(roles, hints, strict=True))]}
 
     def ordered(o: dict[str, Any]) -> dict[str, Any]:
         """자리 순서로 되돌리고, 숫자 검사에 걸려 비워진 이유는 규칙 · 역할 설명으로 채운다."""
@@ -248,13 +263,13 @@ def ai_roles(db: Session, body: TeamPlayIn, user: User, *, team_id: int | None =
         return {"slots": [{**got[i], "reason": got[i]["reason"] or fallback["slots"][i - 1]["reason"]} for i in range(1, 6)]}
 
     call = llm_guard.ChainCall(
-        chain="D", schema=ReasonsD,
-        messages=[("system", SYSTEM_D), ("human", json.dumps(payload, ensure_ascii=False))],
-        payload=payload, aliases=llm_guard.Aliases(), fallback=fallback,
-        key_parts={"v": PROMPT_VERSION_D, "input": payload},
+        chain="D", schema=schema,
+        messages=[("system", system), ("human", json.dumps(payload, ensure_ascii=False))],
+        payload=payload, aliases=llm_guard.Aliases(en=en), fallback=fallback,
+        key_parts={"v": PROMPT_VERSION_D, "input": payload, **({"lang": "en"} if en else {})},
         extra_check=lambda o: sorted(it.get("slot") for it in o.get("slots", [])) == [1, 2, 3, 4, 5],
         usable=lambda o: len(o.get("slots", [])) == 5,
-        max_chars=60, post=ordered,
+        max_chars=max_chars, post=ordered, en=en,
     )
     out = llm_guard.run(db, call, user_id=user.id, team_id=team_id)  # 팀의 하루 AI 상한에 같이 센다
     return RoleSuggestion(
@@ -271,7 +286,7 @@ def ai_roles(db: Session, body: TeamPlayIn, user: User, *, team_id: int | None =
 def _require_play(db: Session, team_id: int, key: str) -> str:
     play = find_play(db, team_id, key)
     if play is None:
-        raise errors.NotFound("없는 전술이에요.")
+        raise errors.NotFound(L("없는 전술이에요.", "That play doesn't exist."))
     return play_key(play)
 
 
@@ -295,10 +310,10 @@ def comments(db: Session, team_id: int, key: str, me: Player) -> TacticCommentLi
 
 def add_comment(db: Session, team_id: int, key: str, text: str, me: Player) -> TacticCommentView:
     if me.id is None:  # 팀원이 아닌 ADMIN
-        raise errors.NotAMember("팀원만 댓글을 쓸 수 있어요.")
+        raise errors.NotAMember(L("팀원만 댓글을 쓸 수 있어요.", "Only members can comment."))
     body = text.strip()
     if not body:
-        raise errors.ValidationError("댓글 내용을 적어 주세요.")
+        raise errors.ValidationError(L("댓글 내용을 적어 주세요.", "Enter a comment."))
     k = _require_play(db, team_id, key)
     ratelimit.check(f"tactic-comment:{me.id}", COMMENTS_PER_MINUTE, 60)
     c = TacticComment(team_id=team_id, play_key=k, team_play_id=team_play_id(k), author_player_id=me.id, body=body)
@@ -311,9 +326,9 @@ def add_comment(db: Session, team_id: int, key: str, text: str, me: Player) -> T
 def delete_comment(db: Session, team_id: int, comment_id: int, me: Player) -> None:
     c = db.get(TacticComment, comment_id)
     if c is None or c.team_id != team_id:
-        raise errors.NotFound("없는 댓글이에요.")
+        raise errors.NotFound(L("없는 댓글이에요.", "That comment doesn't exist."))
     if c.author_player_id != me.id and not _is_manager(me):
-        raise errors.ForbiddenRole("내가 쓴 댓글만 지울 수 있어요.")
+        raise errors.ForbiddenRole(L("내가 쓴 댓글만 지울 수 있어요.", "You can only delete your own comments."))
     db.delete(c)
     db.commit()
 

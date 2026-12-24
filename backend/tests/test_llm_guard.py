@@ -446,3 +446,72 @@ def test_cleanup_old_results(db):
     assert g.cleanup_old_results(db) == 1
     assert db.scalars(select(LlmResult.cache_key)).all() == ["k1"]
     assert call.chain == "A"
+
+
+# ---------------------------------------------------------------------------
+# 영어 (docs/12) — 영어 화면의 요청은 가명 · 숫자 · 누설 검사도 영어 문장에 맞춘다
+# ---------------------------------------------------------------------------
+
+
+def _aliases_en() -> g.Aliases:
+    a = g.Aliases(en=True)
+    for pid, name in [(11, "허재"), (12, "강동희"), (13, "서장훈")]:
+        a.player(pid, name)
+    a.squad(1, "Black")
+    a.squad(2, "White")
+    return a
+
+
+# 검증: 영어에서는 팀 가명이 낱말(Alpha · Bravo · Charlie)이다 — 관사 "A" 나 포지션 "C" 가 팀 이름으로 바뀌지 않는다
+def test_english_squad_aliases_do_not_collide_with_the_article_a():
+    al = g.Aliases(en=True)
+    assert [al.squad(1, "Black"), al.squad(2, "White"), al.squad(3, "Red")] == ["Alpha", "Bravo", "Charlie"]
+    al.player(13, "서장훈")
+    al.player(11, "허재")
+    text = "A strong inside group for Alpha. P1's screens free up P2, and Bravo runs. Charlie rests while B and C wait."
+    assert al.restore(text) == "A strong inside group for Black. 서장훈's screens free up 허재, and White runs. Red rests while B and C wait."
+    # 한국어 가명은 그대로다
+    ko = g.Aliases()
+    assert [ko.squad(1, "블랙"), ko.squad(2, "화이트"), ko.squad(3, "레드")] == ["A", "B", "D"]
+
+
+# 검증: 영어 농구 용어의 숫자는 입력에 없어도 남긴다. 그 밖의 숫자는 문장째 버린다
+def test_english_terms_are_allowed_and_unknown_numbers_dropped():
+    allowed = g.input_numbers({"x": 0.3})
+    for ok in (
+        "He hits the 3-pointer.", "A 3-point threat from the corner.", "Works against a 2-3 zone.",
+        "Wins 1-on-1 matchups.", "Player 5 screens for player 1.", "The 2nd option is the corner.",
+    ):
+        assert g.filter_numbers(ok, allowed, en=True) == ok
+    assert g.filter_numbers("Shoots 70% from deep. Spaces the floor.", allowed, en=True) == "Spaces the floor."
+    assert g.filter_numbers("The gap is 30%.", allowed, en=True) == "The gap is 30%."
+    # 한국어 검사는 영어 용어를 봐주지 않는다 (예전 그대로)
+    assert g.filter_numbers("He hits the 3-pointer.", allowed) is None
+
+
+# 검증: 영어 누설 검사 — 등급 · 평점 · 순위 · 실력 비교는 막고, 농구에서 흔한 "score"(득점하다)는 막지 않는다
+def test_english_leak_words():
+    for bad in (
+        "P1 has a high grade.", "You are the top-ranked guard.", "Your rating is strong.", "P2 is more skilled than P3.",
+        "Your skill level is high.", "You're in the top tier.", "P1 is a stronger player.", "Your score is the highest.",
+    ):
+        assert g.has_leak({"m": bad}, en=True), bad
+    for fine in ("Look to score off the roll.", "Screen and dive to the rim.", "A great scoring option inside.", "Upgrade the spacing from the corner."):
+        assert not g.has_leak({"m": fine}, en=True), fine
+    assert not g.has_leak({"m": "Your rating is strong."})  # 한국어 검사는 한국어 낱말만 본다
+
+
+# 검증: 영어 호출(en=True)은 영어 규칙으로 검증하고 실명 · 팀 이름을 되돌린다. 누설이면 통째로 버린다
+def test_english_call_restores_names_and_checks_leaks(db, fake_model):
+    fake_model["reply"] = Explain(summary="Alpha is strong inside, and Bravo shoots the 3-pointer.", reasons=["P3 screens for P1. P2 scores 99 a game."])
+    call = _call(aliases=_aliases_en(), en=True, key_parts={"candidate": 1, "lang": "en"})
+    out = g.run(db, call, user_id=1)
+    assert out.fallback is False
+    assert out.output == {"summary": "Black is strong inside, and White shoots the 3-pointer.", "reasons": ["서장훈 screens for 허재."]}
+    fake_model["reply"] = Messages(messages=[Messages.Item(player="P1", message="P1 has the highest grade on the squad.")])
+    leak = _call(
+        chain="B", schema=Messages, aliases=_aliases_en(), en=True, leak_check=True,
+        fallback={"messages": []}, key_parts={"candidate": 2, "lang": "en"},
+    )
+    out = g.run(db, leak, user_id=1)
+    assert out.fallback is True and out.fail_reason == "leak"

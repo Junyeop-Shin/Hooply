@@ -43,9 +43,9 @@ def best_lineup(slot_roles: Sequence[Role], roster: Sequence[PlayerRoles]) -> tu
     "빈 슬롯 하나에 앉힌다"를 고른다. 되짚기용으로 (이전 mask, 앉힌 슬롯) 을 선수 단계마다 남긴다.
     """
     if len(slot_roles) != SLOTS:
-        raise ValueError("슬롯은 5개여야 해요")
+        raise ValueError("슬롯은 5개여야 해요")  # i18n-ok — 내부 오류. 응답으로 나가지 않는다 (부르는 쪽이 먼저 거른다)
     if len(roster) < SLOTS:
-        raise ValueError(f"선수가 {SLOTS}명 이상이어야 해요 (현재 {len(roster)}명)")
+        raise ValueError(f"선수가 {SLOTS}명 이상이어야 해요 (현재 {len(roster)}명)")  # i18n-ok — 내부 오류. 응답으로 나가지 않는다
     dp = [_NEG] * (FULL + 1)
     dp[0] = 0.0
     back: list[list[tuple[int, int] | None]] = []  # back[k][mask] = (이전 mask, 슬롯 or -1)

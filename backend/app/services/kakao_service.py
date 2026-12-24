@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.core import errors
 from app.core.config import get_settings
+from app.core.i18n import L
 from app.models import AuthIdentity, User, UserAvatar
 from app.models.enums import AuthProvider
 from app.schemas.auth import TokenPair
@@ -48,7 +49,7 @@ class KakaoProfile:
 
 def _configured() -> None:
     if not get_settings().kakao_client_id:
-        raise errors.KakaoAuthFailed("카카오 로그인을 아직 쓸 수 없어요.")
+        raise errors.KakaoAuthFailed(L("카카오 로그인을 아직 쓸 수 없어요.", "Kakao login isn't available yet."))
 
 
 def resolve_redirect_uri(requested: str | None) -> str:
@@ -58,10 +59,10 @@ def resolve_redirect_uri(requested: str | None) -> str:
     allowed.discard("")
     if requested is None:
         if not s.kakao_redirect_uri:
-            raise errors.KakaoAuthFailed("카카오 로그인을 아직 쓸 수 없어요.")
+            raise errors.KakaoAuthFailed(L("카카오 로그인을 아직 쓸 수 없어요.", "Kakao login isn't available yet."))
         return s.kakao_redirect_uri
     if requested not in allowed:
-        raise errors.KakaoAuthFailed("이 주소에서는 카카오 로그인을 쓸 수 없어요.")
+        raise errors.KakaoAuthFailed(L("이 주소에서는 카카오 로그인을 쓸 수 없어요.", "Kakao login can't be used from this address."))
     return requested
 
 
@@ -77,9 +78,9 @@ def verify_state(state: str) -> None:
     try:
         payload = jwt.decode(state, s.jwt_secret_key, algorithms=[s.jwt_algorithm])
     except JWTError:
-        raise errors.KakaoAuthFailed("로그인 시간이 지났어요. '카카오로 시작하기'를 다시 눌러 주세요.") from None
+        raise errors.KakaoAuthFailed(L("로그인 시간이 지났어요. '카카오로 시작하기'를 다시 눌러 주세요.", "The login timed out. Tap 'Continue with Kakao' again.")) from None
     if payload.get("type") != "kakao_state":
-        raise errors.KakaoAuthFailed("로그인을 마치지 못했어요. '카카오로 시작하기'를 다시 눌러 주세요.")
+        raise errors.KakaoAuthFailed(L("로그인을 마치지 못했어요. '카카오로 시작하기'를 다시 눌러 주세요.", "The login didn't finish. Tap 'Continue with Kakao' again."))
 
 
 def login_url(redirect_uri: str | None) -> tuple[str, str]:
@@ -100,12 +101,12 @@ def fetch_profile(code: str, redirect_uri: str) -> KakaoProfile:
         with httpx.Client(timeout=10) as client:
             tok = client.post(TOKEN_URL, data=data, headers={"Content-Type": "application/x-www-form-urlencoded;charset=utf-8"})
             if tok.status_code != 200:
-                raise errors.KakaoAuthFailed("카카오 로그인에 실패했어요. 다시 시도해 주세요.")
+                raise errors.KakaoAuthFailed(L("카카오 로그인에 실패했어요. 다시 시도해 주세요.", "Kakao login failed. Try again."))
             me = client.get(ME_URL, headers={"Authorization": f"Bearer {tok.json()['access_token']}"})
             if me.status_code != 200:
-                raise errors.KakaoAuthFailed("카카오에서 프로필을 받지 못했어요.")
+                raise errors.KakaoAuthFailed(L("카카오에서 프로필을 받지 못했어요.", "Couldn't get your profile from Kakao."))
     except httpx.HTTPError:
-        raise errors.KakaoAuthFailed("카카오에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.") from None
+        raise errors.KakaoAuthFailed(L("카카오에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.", "Couldn't connect to Kakao. Try again in a moment.")) from None
     return profile_from(me.json())
 
 
@@ -131,7 +132,7 @@ def login_or_signup(db: Session, p: KakaoProfile) -> tuple[TokenPair, bool]:
     if ident is not None:
         user = db.get(User, ident.user_id)
         if user is None or user.deleted_at is not None:
-            raise errors.KakaoAuthFailed("탈퇴한 계정이에요.")
+            raise errors.KakaoAuthFailed(L("탈퇴한 계정이에요.", "This account has been deleted."))
         # 카카오 CDN 주소는 바뀔 수 있으므로 로그인 때마다 새로 받는다 (11.5절 3항).
         # 단, 직접 올린 사진이 있으면 건드리지 않는다 — 예전에는 여기서 덮어써서 올린 사진이 로그인 한 번에 사라졌다.
         if p.profile_image_url and db.get(UserAvatar, user.id) is None:
@@ -141,7 +142,7 @@ def login_or_signup(db: Session, p: KakaoProfile) -> tuple[TokenPair, bool]:
     email = normalize_email(p.email) if p.email else None  # 이메일 가입과 같은 규칙(소문자)으로 저장 · 비교한다
     if email and db.scalar(select(User.id).where(User.email == email)):
         email = None  # 같은 이메일의 이메일 계정이 이미 있으면 충돌을 피해 이메일 없이 만든다 (5.4절 POSSIBLE_DUPLICATE 는 병합으로 해결)
-    name = (p.nickname or "카카오 회원")[:50]
+    name = (p.nickname or L("카카오 회원", "Kakao user"))[:50]  # 카카오 닉네임이 없을 때의 이름 — 가입하는 사람의 언어로 저장된다
     user = User(email=email, password_hash=None, name=name, nickname=p.nickname[:50] if p.nickname else None, profile_image_url=p.profile_image_url)
     user.identities.append(AuthIdentity(provider=AuthProvider.KAKAO, provider_uid=p.uid, linked_at=datetime.now(UTC)))
     db.add(user)
@@ -173,7 +174,7 @@ def unlink(db: Session, user: User) -> TokenPair:
     카카오가 연결돼 있지 않아도 오류 없이 지금 상태 그대로 새 토큰을 준다.
     """
     if user.password_hash is None:
-        raise errors.ValidationError("이메일 비밀번호가 없는 계정은 카카오 연결을 해제할 수 없어요. 로그인 화면의 '비밀번호 찾기'로 비밀번호를 먼저 만들어 주세요.")
+        raise errors.ValidationError(L("이메일 비밀번호가 없는 계정은 카카오 연결을 해제할 수 없어요. 로그인 화면의 '비밀번호 찾기'로 비밀번호를 먼저 만들어 주세요.", "An account with no email password can't unlink Kakao. Create a password first with 'Forgot password' on the login screen."))
     user.identities[:] = [i for i in user.identities if i.provider != AuthProvider.KAKAO]
     user.token_version = (user.token_version or 0) + 1
     db.commit()

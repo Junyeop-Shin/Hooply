@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import errors
+from app.core.i18n import L
 from app.core.security import generate_team_code
 from app.db.session import lock_team_stats
 from app.models import Player, PlayerProfile, Team, User
@@ -205,7 +206,7 @@ def unremove(db: Session, team: Team, player: Player) -> Player:
     """제외(REMOVED)를 한 사람만 푼다 → LEFT. 지금 팀 코드로 다시 들어올 수 있다 (docs/09 3-7).
     팀 코드 재발급(모두 풀림 · 초대 링크 무효)과 따로 쓴다. 바로 팀원으로 되돌리지는 않는다 — 본인이 다시 들어온다."""
     if player.team_id != team.id or player.status != PlayerStatus.REMOVED:
-        raise errors.ValidationError("제외한 사람만 제외를 해제할 수 있어요.")
+        raise errors.ValidationError(L("제외한 사람만 제외를 해제할 수 있어요.", "You can only undo the removal of someone who was removed."))
     player.status = PlayerStatus.LEFT
     db.commit()
     return player
@@ -214,11 +215,11 @@ def unremove(db: Session, team: Team, player: Player) -> Player:
 def transfer_owner(db: Session, team: Team, me: Player, target: Player) -> Team:
     """팀장을 고른 팀원에게 넘긴다 (docs/09 3-14). 받는 사람은 매니저가 되고, 넘긴 사람은 매니저로 남는다."""
     if me.user_id != team.owner_user_id:
-        raise errors.ForbiddenNotOwner("팀장만 팀장을 넘길 수 있어요.")
+        raise errors.ForbiddenNotOwner(L("팀장만 팀장을 넘길 수 있어요.", "Only the team owner can transfer ownership."))
     if target.team_id != team.id or target.status != PlayerStatus.ACTIVE or target.kind != PlayerKind.MEMBER or target.user_id is None:
-        raise errors.ValidationError("이 팀의 회원에게만 넘길 수 있어요.")
+        raise errors.ValidationError(L("이 팀의 회원에게만 넘길 수 있어요.", "Ownership can only go to a member of this team."))
     if target.id == me.id:
-        raise errors.ValidationError("이미 팀장이에요.")
+        raise errors.ValidationError(L("이미 팀장이에요.", "Already the team owner."))
     if target.role != TeamRole.MANAGER:
         target.role = TeamRole.MANAGER
         target.role_granted_by = me.user_id
@@ -325,7 +326,7 @@ def leave_team(db: Session, team: Team, me: Player) -> None:
     가장 먼저 매니저가 된 사람에게 팀장이 넘어간다. 마지막 남은 사람이 나가면 팀은 PENDING 이 된다. commit 까지.
     """
     if me.status != PlayerStatus.ACTIVE:
-        raise errors.NotAMember("이 팀에 속해 있지 않아요.")
+        raise errors.NotAMember(L("이 팀에 속해 있지 않아요.", "You're not in this team."))
     others_active = db.scalar(
         select(Player.id).where(Player.team_id == team.id, Player.status == PlayerStatus.ACTIVE, Player.kind == PlayerKind.MEMBER, Player.id != me.id).limit(1)
     )
@@ -334,7 +335,7 @@ def leave_team(db: Session, team: Team, me: Player) -> None:
             select(Player).where(Player.team_id == team.id, Player.status == PlayerStatus.ACTIVE, Player.role == TeamRole.MANAGER, Player.id != me.id).order_by(Player.id)
         )
         if heir is None and others_active is not None:
-            raise errors.CannotDemoteLastManager("유일한 매니저는 나갈 수 없어요. 먼저 다른 팀원을 매니저로 지정해 주세요.")
+            raise errors.CannotDemoteLastManager(L("유일한 매니저는 나갈 수 없어요. 먼저 다른 팀원을 매니저로 지정해 주세요.", "The only manager can't leave. Make another member a manager first."))
         if heir is not None and team.owner_user_id == me.user_id:
             team.owner_user_id = heir.user_id
     me.status = PlayerStatus.LEFT

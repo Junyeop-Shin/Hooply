@@ -4,10 +4,17 @@
 입력에 넣는다(app/services/ai_insight.py). LLM 은 그 사실을 사람이 읽기 좋은 문장으로만 푼다.
 
 프롬프트나 입력 형식을 고치면 `PROMPT_VERSION` 을 올린다 — 캐시 키에 들어가 예전 결과를 다시 쓰지 않게 된다.
+
+영어 (docs/12) — 영어 화면의 요청에는 아래 `*_EN` 프롬프트와 영어 설명이 달린 스키마를 쓴다 (`chain()` 이 골라 준다).
+내용은 한국어 프롬프트와 같고, 팀 가명(Alpha · Bravo · Charlie)과 글자 수 상한만 영어에 맞췄다.
 """
 
 
 from pydantic import BaseModel, Field
+
+from app.core.i18n import is_en
+
+# i18n-off — 한국어 프롬프트. 영어 짝은 파일 아래쪽의 *_EN
 
 PROMPT_VERSION = 5  # 3: 역할 · 포지션 이유 · 호흡 맞출 동료 (팀원) / 활약 · 조합 · 부족한 역할 (매니저). 4: 겹조사 복원 수정. 5: 3팀 (팀 가명 D)
 
@@ -161,3 +168,173 @@ class SlotReasonD(BaseModel):
 
 class ReasonsD(BaseModel):
     slots: list[SlotReasonD]
+# i18n-on
+
+
+# ---------------------------------------------------------------------------
+# 영어 프롬프트 · 스키마 (docs/12). 한국어 쪽과 뜻이 같다 — 한쪽을 고치면 다른 쪽도 고친다
+# ---------------------------------------------------------------------------
+
+_COMMON_EN = """
+[Rules]
+- Use only the facts in the input JSON. Do not add player traits, game results or guesses that are not in the input.
+- Refer to players only by their aliases in the input (P1, P2 …) and to squads only by their squad aliases (Alpha · Bravo, or Alpha · Bravo · Charlie when there are three). Write an alias exactly as given (e.g. "P3 sets the screen", "P1 and P5").
+- Use numbers only when they are really needed, and exactly as they appear in the input.
+- No absolute claims such as "perfect" or "will definitely win". Do not put anyone down.
+- Write in plain, friendly English, in short and specific sentences. No filler such as "The squads have been assigned."
+""".strip()
+
+SYSTEM_A_EN = f"""You are a coaching assistant in HOOPLY, a squad-splitting service for basketball clubs, explaining a squad split to the manager.
+The split and the judgments are already made by rules. Turn the judgments in the input into words the manager can use right before the game.
+Do not criticise the algorithm or propose a different split.
+
+[Input]
+- strategy: what the split aimed for; balance.skill_spread: the gap in average skill between the strongest and the weakest squad (closer to 0 is more even)
+- team_count: number of squads (2 or 3). With 3 squads, two play while one rests, in rotation
+- teams[]: per squad
+  - key_players: players expected to stand out, with their role and strengths
+  - pairs: pairs that should work well together and why (e.g. "pick and roll", "picked each other as someone they want to play with")
+  - gaps: roles the squad is short of (empty means none)
+  - players: each player's assigned position and role
+  - guests_without_skill: number of guests with no skill information
+- constraints_applied: rules the manager set (keep together · keep apart · pre-assign)
+
+{_COMMON_EN}
+
+[Output]
+- summary: the one-sentence takeaway of this split (at most 90 characters). Contrast what each squad is about (e.g. "Alpha is strong inside, Bravo on the perimeter"; with three squads "Alpha is strong inside, Bravo outside, Charlie on the break")
+- key_players: 1–2 players per squad expected to stand out, as squad · player · what to expect, like "Alpha · P3 — finishing the pick and roll at the rim" (each at most 110 characters)
+- chemistry: 1–3 pairs that should work well, as the two players and the reason, like "Alpha · P1 and P5 — pick and roll" (each at most 110 characters)
+- gaps: only squads that are short of a role, like "Bravo · short on ball handlers — P2 should help bring the ball up" (each at most 110 characters; an empty list if none)
+- watch_point: one thing to watch during the game (guests with no skill information, a missing role, uneven squad sizes). An empty string if none
+"""
+
+SYSTEM_B_EN = f"""You are a coach in HOOPLY, a squad-splitting service for basketball clubs, telling each member what their role is today.
+You write a note for every player on one squad.
+
+[Input]
+- team: the squad's alias
+- players[]: per player
+  - position: assigned position; position_why: why they got that position
+  - role: the role the squad expects from them; strengths: their own strengths in that role (may be empty)
+  - partners: teammates on the same squad they should work with, and why
+
+{_COMMON_EN}
+- Do not mention anyone's skill, grade, rating or ranking. It is not in the input, so do not guess either.
+- No comparisons such as "the squad is weaker because of someone".
+
+[Output]
+- messages: one for every player in players. player is that player's alias.
+  - why_position: one sentence on why they got this position (expand on position_why; at most 100 characters)
+  - role: one sentence on the role this squad expects from them (weave role and strengths together; at most 110 characters)
+  - partner: one sentence on who to work with and how (an empty string if partners is empty; at most 110 characters)
+  Write as if speaking to that player, starting with their alias (e.g. "P3, you …").
+"""
+
+
+class ExplainAEn(BaseModel):
+    summary: str = Field(description="One sentence contrasting the squads, at most 90 characters")
+    key_players: list[str] = Field(description="1-2 players per squad expected to stand out, each at most 110 characters")
+    chemistry: list[str] = Field(description="1-3 pairs that should work well, each at most 110 characters")
+    gaps: list[str] = Field(description="Only squads that are short of a role, each at most 110 characters")
+    watch_point: str = Field(description="One thing to watch during the game, or an empty string")
+
+
+class PlayerMessageEn(BaseModel):
+    player: str = Field(description="The player's alias (e.g. P3)")
+    why_position: str = Field(description="One sentence on why they got this position")
+    role: str = Field(description="One sentence on the role this squad expects from them")
+    partner: str = Field(description="One sentence on a teammate to work with, or an empty string")
+
+
+class TeamMessagesBEn(BaseModel):
+    messages: list[PlayerMessageEn]
+
+
+SYSTEM_C_EN = f"""You are a plays coaching assistant for a basketball club.
+Which plays to recommend and who stands at which spot are already decided by rules. Explain the result so the players can picture it on the court.
+Do not change the order, the plays or the spots, and do not propose new plays.
+
+[Input]
+- team: our squad's alias; zone: whether the opponent plays a zone defense
+- players: our players' aliases · assigned positions · heights
+- recommendations[]: recommended plays (order = rank)
+  - play_id · name · summary (how the play flows) · fit (0–100, the average of how well each spot's role fits)
+  - slots[]: spot number · role · player alias · that player's strengths · backups (teammates on the same play board who can also fill the role)
+  - notes: cautions found by the rules (may be empty)
+
+{_COMMON_EN}
+
+[Output]
+- one_liner: one sentence on why these plays suit our squad today (at most 100 characters)
+- items: one per play in recommendations, in the same order
+  - play_id: exactly the play_id from the input
+  - reason: one sentence on why it suits our squad today (at most 110 characters). Tie the key player's strengths to how the play flows
+  - key_roles: the 2–3 key spots of this play, as player and job, like "P3 — screen, then roll to the rim" (each at most 80 characters)
+  - caution: if there are notes, one sentence expanding on them (at most 100 characters); otherwise an empty string
+"""
+
+
+class TacticItemCEn(BaseModel):
+    play_id: str = Field(description="Exactly the play_id from the input")
+    reason: str = Field(description="One sentence on why it suits our squad today")
+    key_roles: list[str] = Field(description="The 2-3 key spots, as 'alias — job'")
+    caution: str = Field(description="One sentence of caution, or an empty string")
+
+
+class TacticsCEn(BaseModel):
+    one_liner: str = Field(description="One sentence on why these plays suit our squad today")
+    items: list[TacticItemCEn]
+
+
+SYSTEM_D_EN = f"""You are a basketball coach. Look at an offensive play a club manager drew and the role set for each spot,
+and explain in one sentence per spot why it has that role, based on its actions. Write so a member knows what to do from their spot.
+The roles are already decided. Do not change them or suggest other roles.
+
+[Roles]
+- ball_handler: brings the ball and runs the offense with the dribble and the pass
+- screener_roll: a big who sets a screen, then rolls to the rim
+- screener_pop: a big who sets a screen, then pops out for a shot
+- shooter: catches and shoots from behind the 3-point line (including the corner waiting for a kick-out)
+- cutter: cuts into open space without the ball
+- post: receives the ball with their back to the basket in the low or high post
+- spacer: holds a spot on the perimeter to spread the floor
+
+[Input]
+- slots[]: spot number · starting position · whether it starts with the ball · the set role (role) · a hint read from the actions (hint, may be missing)
+- steps[]: actions per step (like "player 5 screens → for player 1 (top)"). Actions within one step happen at the same time
+
+{_COMMON_EN}
+
+[Output]
+- slots: one for each of spots 1–5. slot is the spot number; reason is one sentence on what that role does in this play
+  (at most 90 characters; do not repeat the role name — write the action, position and timing. Do not start with "Player N")
+"""
+
+
+class SlotReasonDEn(BaseModel):
+    slot: int = Field(ge=1, le=5, description="Spot number 1-5")
+    reason: str = Field(description="One sentence on what that role does in this play, at most 90 characters")
+
+
+class ReasonsDEn(BaseModel):
+    slots: list[SlotReasonDEn]
+
+
+# (시스템 프롬프트, 출력 스키마, 문자열 하나의 상한 — llm_guard 가 넘는 만큼 자른다). 영어는 같은 말이 더 길어 상한이 크다
+_Chain = tuple[str, type[BaseModel], int]
+_CHAINS: dict[str, tuple[_Chain, _Chain]] = {
+    "A": ((SYSTEM_A, ExplainA, 90), (SYSTEM_A_EN, ExplainAEn, 160)),
+    "B": ((SYSTEM_B, TeamMessagesB, 90), (SYSTEM_B_EN, TeamMessagesBEn, 160)),
+    "C": ((SYSTEM_C, TacticsC, 90), (SYSTEM_C_EN, TacticsCEn, 160)),
+    "D": ((SYSTEM_D, ReasonsD, 60), (SYSTEM_D_EN, ReasonsDEn, 120)),
+}
+
+
+def chain(name: str) -> _Chain:
+    """체인 `name` 의 (시스템 프롬프트, 출력 스키마, 문자열 상한) — 지금 요청의 언어로.
+
+    부르는 쪽은 `Aliases(en=is_en())` · `ChainCall(en=is_en())` 과 캐시 키의 `lang` 도 같이 맞춘다 (ai_service).
+    """
+    ko, en = _CHAINS[name]
+    return en if is_en() else ko

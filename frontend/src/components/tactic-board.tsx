@@ -13,6 +13,7 @@ import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } fro
 import type { CourtPoint, Play, PlayAction } from '../api/types'
 import { RIM, frameAt, shownStep, stepStates, zigzag } from '../lib/tactics'
 import { SCREEN_CALL_LABEL, defenseFrameAt, simulateDefense } from '../lib/defense'
+import { L, isEn } from '../lib/i18n'
 
 export const W = 150, H = 140
 export const R = 5.6 // 선수 동그라미 반지름
@@ -120,7 +121,7 @@ export const TacticBoard = memo(function TacticBoard({
   return (
     <div className="space-y-2">
       {/* 자리를 누를 수 있을 때 role="img" 면 안의 버튼이 보조기술에서 사라진다 — 그때만 group */}
-      <svg viewBox={`0 ${-top} ${W} ${H + top}`} className="w-full touch-manipulation select-none rounded-2xl" role={onSlotTap ? 'group' : 'img'} aria-label={`${play.name} 전술판`}>
+      <svg viewBox={`0 ${-top} ${W} ${H + top}`} className="w-full touch-manipulation select-none rounded-2xl" role={onSlotTap ? 'group' : 'img'} aria-label={L(`${play.name} 전술판`, `${play.name} play board`)}>
         <defs>
           <marker id={`ah-${ids}`} viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
             <path d="M0,0 L6,3 L0,6 z" style={{ fill: 'var(--color-ink)' }} />
@@ -132,7 +133,7 @@ export const TacticBoard = memo(function TacticBoard({
         {oob && (
           <g>
             <rect x={0} y={-top} width={W} height={top} style={{ fill: 'var(--color-sunken)' }} />
-            <text x={4} y={-top + 7} fontSize={4.2} style={{ fill: 'var(--color-muted)' }}>코트 밖 (베이스라인 뒤)</text>
+            <text x={4} y={-top + 7} fontSize={4.2} style={{ fill: 'var(--color-muted)' }}>{L('코트 밖 (베이스라인 뒤)', 'Out of bounds (behind the baseline)')}</text>
           </g>
         )}
         <Court />
@@ -144,7 +145,7 @@ export const TacticBoard = memo(function TacticBoard({
           </g>
         )}
         {(
-          <g aria-label="수비">
+          <g aria-label={L('수비', 'Defenders')}>
             {defPos.map((p, i) => (
               <g key={i}>
                 <circle cx={sx(p)} cy={sy(p)} r={DR} style={{ fill: 'var(--color-surface)', stroke: 'var(--color-info-ink)' }} strokeWidth={0.8} strokeDasharray="1.6 1" />
@@ -168,7 +169,7 @@ export const TacticBoard = memo(function TacticBoard({
               onClick={onSlotTap ? () => onSlotTap(i + 1) : undefined}
               onKeyDown={onSlotTap ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSlotTap(i + 1) } } : undefined}
               role={onSlotTap ? 'button' : undefined} tabIndex={onSlotTap ? 0 : undefined}
-              aria-label={onSlotTap ? `${i + 1}번 자리${name ? ` ${name}` : ''}, 사람 바꾸기` : undefined}
+              aria-label={onSlotTap ? L(`${i + 1}번 자리${name ? ` ${name}` : ''}, 사람 바꾸기`, `Spot ${i + 1}${name ? ` ${name}` : ''}, change player`) : undefined}
               className={onSlotTap ? 'group cursor-pointer outline-none' : undefined}
             >
               {onSlotTap && <circle cx={sx(p)} cy={sy(p)} r={R + 4} fill="transparent" />}
@@ -194,22 +195,22 @@ export const TacticBoard = memo(function TacticBoard({
 
       <p className="min-h-10 text-sm text-ink" aria-live="polite">
         {k === null || !play.steps[k] ? (
-          <span className="text-muted">끝났어요 — ▶ 을 누르면 처음부터 다시 재생해요</span>
+          <span className="text-muted">{L('끝났어요 — ▶ 을 누르면 처음부터 다시 재생해요', 'Finished — press ▶ to replay from the start')}</span>
         ) : (
           <><span className="mr-1.5 font-display text-base font-bold text-brand-ink">{k + 1}/{n}</span>{play.steps[k].caption}</>
         )}
-        {defNote && <span className="mt-0.5 block text-xs text-info-ink">수비: {defNote}</span>}
+        {defNote && <span className="mt-0.5 block text-xs text-info-ink">{L('수비:', 'Defense:')} {defNote}</span>}
       </p>
 
       <div className="flex items-center justify-between gap-1">
-        <CtrlButton label="처음" onClick={toStart} disabled={cursor === 0 && !playing}><Icon d="M6 5v14M19 5 9 12l10 7z" /></CtrlButton>
-        <CtrlButton label="이전 단계" onClick={prev} disabled={cursor === 0}><Icon d="M17 5 7 12l10 7z" /></CtrlButton>
-        <CtrlButton label={playing ? '일시정지' : '재생'} onClick={toggle} primary>
+        <CtrlButton label={L('처음', 'Go to start')} onClick={toStart} disabled={cursor === 0 && !playing}><Icon d="M6 5v14M19 5 9 12l10 7z" /></CtrlButton>
+        <CtrlButton label={L('이전 단계', 'Previous step')} onClick={prev} disabled={cursor === 0}><Icon d="M17 5 7 12l10 7z" /></CtrlButton>
+        <CtrlButton label={playing ? L('일시정지', 'Pause') : L('재생', 'Play steps')} onClick={toggle} primary>
           {playing ? <Icon d="M8 5v14M16 5v14" /> : <Icon d="M7 5l12 7-12 7z" />}
         </CtrlButton>
-        <CtrlButton label="다음 단계" onClick={next} disabled={atEnd || playing}><Icon d="M5 5l10 7-10 7zM18 5v14" /></CtrlButton>
+        <CtrlButton label={L('다음 단계', 'Next step')} onClick={next} disabled={atEnd || playing}><Icon d="M5 5l10 7-10 7zM18 5v14" /></CtrlButton>
         <button
-          type="button" onClick={() => setSpeedIdx((speedIdx + 1) % SPEEDS.length)} aria-label={`재생 속도 ${speed}배`}
+          type="button" onClick={() => setSpeedIdx((speedIdx + 1) % SPEEDS.length)} aria-label={L(`재생 속도 ${speed}배`, `Playback speed ${speed}×`)}
           className="min-h-11 min-w-14 rounded-xl border border-line bg-surface px-2 text-sm font-bold text-ink-2 active:bg-sunken"
         >
           {speed}×
@@ -217,10 +218,21 @@ export const TacticBoard = memo(function TacticBoard({
       </div>
       <Legend defense />
       <p className="text-center text-[11px] text-muted">
-        점선 동그라미는 상대 수비예요. <b className="font-semibold text-ink-2">{kind === 'zone' ? '지역 수비(2-3)' : '맨투맨 수비'} · 스크린 {SCREEN_CALL_LABEL[screen]}</b>
-        <span className="block">
-          {kind === 'zone' ? '앞에 2명 · 뒤에 3명이 자리를 지키고' : '한 사람씩 맡아서 막고'}, 스크린을 만나면 {screen === 'switch' ? '막는 사람을 서로 바꾸는(스위치)' : '맡은 사람을 끝까지 따라가는(스테이)'} 수비를 상대로 짠 전술이에요.
-        </span>
+        {isEn ? (
+          <>
+            The dashed circles are the defense. <b className="font-semibold text-ink-2">{kind === 'zone' ? '2-3 zone' : 'Man-to-man'} · {screen === 'switch' ? 'switch on screens' : 'stay on screens'}</b>
+            <span className="block">
+              This play is built against a defense where {kind === 'zone' ? 'two defenders up front and three in back hold their spots' : 'each defender guards one player'} and, on a screen, {screen === 'switch' ? 'the two defenders swap who they guard (switch)' : 'each defender stays with their own player (stay)'}.
+            </span>
+          </>
+        ) : (
+          <>
+            점선 동그라미는 상대 수비예요. <b className="font-semibold text-ink-2">{kind === 'zone' ? '지역 수비(2-3)' : '맨투맨 수비'} · 스크린 {SCREEN_CALL_LABEL[screen]}</b>
+            <span className="block">
+              {kind === 'zone' ? '앞에 2명 · 뒤에 3명이 자리를 지키고' : '한 사람씩 맡아서 막고'}, 스크린을 만나면 {screen === 'switch' ? '막는 사람을 서로 바꾸는(스위치)' : '맡은 사람을 끝까지 따라가는(스테이)'} 수비를 상대로 짠 전술이에요.
+            </span>
+          </>
+        )}
       </p>
     </div>
   )
@@ -318,15 +330,15 @@ export function ActionMark({ a, from, to, arrow, brandArrow }: { a: PlayAction; 
 export const Legend = memo(function Legend({ defense = false }: { defense?: boolean }) {
   const ink = { stroke: 'var(--color-ink)', fill: 'none' }
   const items: [string, ReactNode][] = [
-    ['이동', <line key="m" x1={1} y1={4} x2={19} y2={4} style={ink} strokeWidth={1} />],
-    ['컷', <line key="c" x1={1} y1={4} x2={19} y2={4} style={ink} strokeWidth={2.2} />],
-    ['드리블', <path key="d" d={zigzag(1, 4, 19, 4, 1.8, 3.5)} style={ink} strokeWidth={1} />],
-    ['패스', <line key="p" x1={1} y1={4} x2={19} y2={4} style={ink} strokeWidth={1} strokeDasharray="3 2" />],
-    ['스크린', <g key="s" style={ink}><line x1={1} y1={4} x2={17} y2={4} strokeWidth={1} /><line x1={17} y1={0.5} x2={17} y2={7.5} strokeWidth={2.2} /></g>],
+    [L('이동', 'Move'), <line key="m" x1={1} y1={4} x2={19} y2={4} style={ink} strokeWidth={1} />],
+    [L('컷', 'Cut'), <line key="c" x1={1} y1={4} x2={19} y2={4} style={ink} strokeWidth={2.2} />],
+    [L('드리블', 'Dribble'), <path key="d" d={zigzag(1, 4, 19, 4, 1.8, 3.5)} style={ink} strokeWidth={1} />],
+    [L('패스', 'Pass'), <line key="p" x1={1} y1={4} x2={19} y2={4} style={ink} strokeWidth={1} strokeDasharray="3 2" />],
+    [L('스크린', 'Screen'), <g key="s" style={ink}><line x1={1} y1={4} x2={17} y2={4} strokeWidth={1} /><line x1={17} y1={0.5} x2={17} y2={7.5} strokeWidth={2.2} /></g>],
   ]
-  if (defense) items.push(['수비', <circle key="x" cx={10} cy={4} r={3.2} style={{ fill: 'none', stroke: 'var(--color-info-ink)' }} strokeWidth={1} strokeDasharray="1.6 1" />])
+  if (defense) items.push([L('수비', 'Defender'), <circle key="x" cx={10} cy={4} r={3.2} style={{ fill: 'none', stroke: 'var(--color-info-ink)' }} strokeWidth={1} strokeDasharray="1.6 1" />])
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-muted" aria-label="범례">
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-muted" aria-label={L('범례', 'Legend')}>
       {items.map(([label, icon]) => (
         <span key={label} className="inline-flex items-center gap-1">
           <svg viewBox="0 0 20 8" className="h-2 w-5" aria-hidden="true">{icon}</svg>{label}

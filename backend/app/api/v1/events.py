@@ -36,6 +36,7 @@ from app.api.deps import (
 )
 from app.api.v1._docs import errors
 from app.core import errors as E
+from app.core.i18n import L
 from app.models import Event, Player, Team
 from app.models.enums import AttendanceStatus, EventStatus, TeamRole
 from app.schemas.common import ItemList, Page, PageMeta
@@ -201,7 +202,7 @@ def set_attendance_for(db: DB, me: EventManager, user: CurrentUser, event: Annot
     """
     player = db.get(Player, player_id)
     if player is None:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     row = event_service.set_attendance(db, event, player, body.status, body.note, user)
     db.commit()
     return event_service.attendance_view(db, row, player, user, True)
@@ -229,7 +230,7 @@ def list_attendances(
 
 @router.post(
     "/events/{event_id}/guests", status_code=201, response_model=AttendanceView,
-    responses={200: {"model": GuestSimilar, "description": "동명이인 후보 존재 — existing_player_id 또는 force_new 로 재요청"}},
+    responses={200: {"model": GuestSimilar, "description": "동명이인 후보 존재 — existing_player_id 또는 force_new 로 재요청"}},  # i18n-ok — API 문서
     summary="회차에 게스트 등록",
 )
 def register_event_guest(db: DB, me: EventMember, user: CurrentUser, event: Annotated[Event, Depends(get_event_or_404)], body: EventGuestCreate):

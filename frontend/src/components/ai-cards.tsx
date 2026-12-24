@@ -8,10 +8,11 @@
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { assignmentsApi } from '../api/assignments'
+import { L } from '../lib/i18n'
 import { useDebounced, useTypewriter } from '../lib/typewriter'
 import { Card } from './ui'
 
-const AI_NOTE = 'AI가 쓴 설명이에요 · 팀 배정은 앱이 정했어요'
+const AI_NOTE = L('AI가 쓴 설명이에요 · 팀 배정은 앱이 정했어요', 'Written by AI · the squads were split by the app')
 
 function Frame({ ai, title, children }: { ai: boolean; title: string; children: ReactNode }) {
   return (
@@ -43,7 +44,7 @@ function Caret({ on }: { on: boolean }) {
 function Fallback({ title, text }: { title: string; text: string | null | undefined }) {
   return (
     <Frame ai={false} title={title}>
-      <p className="whitespace-pre-line text-sm text-ink-2">{text || '설명을 불러오지 못했어요.'}</p>
+      <p className="whitespace-pre-line text-sm text-ink-2">{text || L('설명을 불러오지 못했어요.', "Couldn't load the explanation.")}</p>
     </Frame>
   )
 }
@@ -95,18 +96,18 @@ export function AiExplainCard({ candidateId, rosterKey, fallbackText }: { candid
     staleTime: Infinity, retry: false,
   })
   const d = q.data
-  if (q.isError || (d && d.fallback)) return <Fallback title="이렇게 배정한 이유" text={d?.text ?? fallbackText} />
+  if (q.isError || (d && d.fallback)) return <Fallback title={L('이렇게 배정한 이유', 'Why the squads were split this way')} text={d?.text ?? fallbackText} />
   if (!d || settled !== rosterKey) {
-    return <Frame ai title="AI 배정 설명"><Thinking label={settled !== rosterKey ? '바뀐 구성으로 다시 살펴보고 있어요…' : 'AI가 팀 구성을 살펴보고 있어요…'} /></Frame>
+    return <Frame ai title={L('AI 배정 설명', 'AI squad notes')}><Thinking label={settled !== rosterKey ? L('바뀐 구성으로 다시 살펴보고 있어요…', 'Looking again with the changed squads…') : L('AI가 팀 구성을 살펴보고 있어요…', 'AI is looking over the squads…')} /></Frame>
   }
   return (
-    <Frame ai title="AI 배정 설명">
+    <Frame ai title={L('AI 배정 설명', 'AI squad notes')}>
       <TypedSections sections={[
         { items: [d.summary], tone: 'lead' },
-        { title: '활약이 기대돼요', items: d.key_players },
-        { title: '호흡이 좋을 조합', items: d.chemistry },
-        { title: '부족한 역할', items: d.gaps },
-        { title: '경기 중 확인할 점', items: d.watch_point ? [d.watch_point] : [], tone: 'warn' },
+        { title: L('활약이 기대돼요', 'Expected to stand out'), items: d.key_players },
+        { title: L('호흡이 좋을 조합', 'Pairs that should click'), items: d.chemistry },
+        { title: L('부족한 역할', 'Roles in short supply'), items: d.gaps },
+        { title: L('경기 중 확인할 점', 'Watch during the game'), items: d.watch_point ? [d.watch_point] : [], tone: 'warn' },
       ]} />
     </Frame>
   )
@@ -121,14 +122,14 @@ export function AiMessageCard({ eventId, fallbackText }: { eventId: number; fall
   })
   const d = q.data
   if (d && !d.in_assignment) return null
-  if (q.isError || (d && d.fallback)) return <Fallback title="오늘 배정" text={d?.text ?? fallbackText} />
-  if (!d) return <Frame ai title="AI 한마디"><Thinking label="AI가 오늘 내 역할을 정리하고 있어요…" /></Frame>
+  if (q.isError || (d && d.fallback)) return <Fallback title={L('오늘 배정', "Today's squads")} text={d?.text ?? fallbackText} />
+  if (!d) return <Frame ai title={L('AI 한마디', 'A note from AI')}><Thinking label={L('AI가 오늘 내 역할을 정리하고 있어요…', 'AI is working out your role for today…')} /></Frame>
   return (
-    <Frame ai title="AI 한마디">
+    <Frame ai title={L('AI 한마디', 'A note from AI')}>
       <TypedSections sections={[
-        { title: '왜 이 포지션일까요', items: [d.why_position].filter(Boolean) },
-        { title: '오늘 기대하는 역할', items: [d.role].filter(Boolean) },
-        { title: '호흡을 맞출 동료', items: [d.partner].filter(Boolean) },
+        { title: L('왜 이 포지션일까요', 'Why this position'), items: [d.why_position].filter(Boolean) },
+        { title: L('오늘 기대하는 역할', 'Your role today'), items: [d.role].filter(Boolean) },
+        { title: L('호흡을 맞출 동료', 'Teammate to work with'), items: [d.partner].filter(Boolean) },
       ]} />
     </Frame>
   )

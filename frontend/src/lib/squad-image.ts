@@ -8,6 +8,9 @@
  * 레이아웃(layoutSquadImage)은 순수 함수라 테스트할 수 있고, 그리기(renderSquadImage)만 캔버스를 쓴다.
  */
 import { POSITIONS, type Position, type SquadView } from '../api/types'
+// 이 파일은 배치 값(SquadImageLayout)을 `L` 이라 부른다 — 문구 고르기는 `Lx` 라는 이름으로 가져온다 (점검 스크립트가 같이 알아본다)
+import { L as Lx, count } from './i18n'
+import { shownSquadName } from './squads'
 
 export const IMAGE_WIDTH = 1080  // 2배 해상도. 카카오톡에서 540px 로 보인다
 const PAD = 56
@@ -52,7 +55,7 @@ export function layoutSquadImage(input: SquadImageInput): SquadImageLayout {
   const n = Math.max(1, squads.length)
   const colWidth = Math.floor((IMAGE_WIDTH - PAD * 2 - GAP * (n - 1)) / n)
   const columns: SquadColumn[] = squads.map((s, i) => ({
-    title: `${s.squad_name} 팀`,
+    title: Lx(`${s.squad_name} 팀`, `${shownSquadName(s.squad_name)} squad`),
     count: s.members.length,
     dark: s.squad_no !== 2,  // 블랙 · 레드는 어두운 카드
     tone: s.squad_no === 1 ? 'black' : s.squad_no === 3 ? 'red' : 'white',
@@ -65,11 +68,11 @@ export function layoutSquadImage(input: SquadImageInput): SquadImageLayout {
   return {
     width: IMAGE_WIDTH,
     height: HEADER_H + cardHeight + FOOTER_H,
-    header: { title: input.teamName, subtitle: input.eventLine, caption: '배정 결과' },
+    header: { title: input.teamName, subtitle: input.eventLine, caption: Lx('배정 결과', 'Split results') },
     columns,
     cardTop: HEADER_H,
     cardHeight,
-    footer: '실력과 포지션을 맞춰 나눈 팀이에요',
+    footer: Lx('실력과 포지션을 맞춰 나눈 팀이에요', 'Squads balanced by skill and position'),
   }
 }
 
@@ -135,7 +138,7 @@ export function drawSquadImage(ctx: CanvasRenderingContext2D, L: SquadImageLayou
     ctx.fillText(col.title, col.x + SQUAD_PAD, L.cardTop + 48)
     ctx.fillStyle = sub
     ctx.font = `600 24px ${FONT}`
-    const countText = `${col.count}명`
+    const countText = Lx(`${col.count}명`, count(col.count, 'player'))
     ctx.fillText(countText, col.x + col.width - SQUAD_PAD - ctx.measureText(countText).width, L.cardTop + 50)
 
     col.rows.forEach((r, i) => {
@@ -170,11 +173,11 @@ export async function renderSquadImage(input: SquadImageInput, fileName = 'team.
   canvas.width = L.width
   canvas.height = L.height
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('이미지를 만들지 못했어요.')
+  if (!ctx) throw new Error(Lx('이미지를 만들지 못했어요.', "Couldn't create the image."))
   // 캔버스는 아직 안 받은 웹 글꼴을 기다리지 않고 기기 글꼴로 그린다 — 워드마크 글꼴을 먼저 받아 둔다
   await document.fonts?.load(`700 30px ${DISPLAY}`).catch(() => undefined)
   drawSquadImage(ctx, L)
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) throw new Error('이미지를 만들지 못했어요.')
+  if (!blob) throw new Error(Lx('이미지를 만들지 못했어요.', "Couldn't create the image."))
   return { file: new File([blob], fileName, { type: 'image/png' }), width: L.width, height: L.height }
 }

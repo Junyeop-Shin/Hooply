@@ -38,6 +38,7 @@ from app.api.deps import (
 from app.api.v1._docs import errors
 from app.core import errors as E
 from app.core import permissions
+from app.core.i18n import L
 from app.models import Player, Team
 from app.models.enums import TeamRole
 from app.schemas.common import ItemList, PlayerCard
@@ -64,7 +65,7 @@ router = APIRouter(tags=["게스트 관리"])
 
 @router.post(
     "/teams/{team_id}/guests", status_code=201, response_model=PlayerCard,
-    responses={200: {"model": GuestSimilar, "description": "동명이인 후보 존재 — 확인 요청"}},
+    responses={200: {"model": GuestSimilar, "description": "동명이인 후보 존재 — 확인 요청"}},  # i18n-ok — API 문서
     summary="게스트 레코드 등록",
 )
 def create_guest(db: DB, me: TeamMember, user: CurrentUser, team: Annotated[Team, Depends(get_team_or_404)], body: GuestCreate):
@@ -147,7 +148,7 @@ def dismiss_merge_candidate(db: DB, me: TeamManager, team: Annotated[Team, Depen
     guest = guest_service.require_guest(db, body.guest_player_id)
     member = db.get(Player, body.member_player_id)
     if guest.team_id != team.id or member is None:
-        raise E.NotFound("게스트나 팀원을 찾을 수 없어요.")
+        raise E.NotFound(L("게스트나 팀원을 찾을 수 없어요.", "Couldn't find the guest or member."))
     guest_service.dismiss_candidate(db, guest, member)
     return Response(status_code=204)
 

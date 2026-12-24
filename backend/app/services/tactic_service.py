@@ -20,6 +20,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core import errors
+from app.core.i18n import L, pick
 from app.models import (
     AssignmentCandidate,
     Event,
@@ -51,6 +52,7 @@ from app.tactics.presets import (
     PRESETS_VERSION,
     TEAM_KEY_PREFIX,
     get_play,
+    localized,
     play_key,
     team_play_id,
 )
@@ -66,7 +68,7 @@ BACKUP_MAX = 2
 
 
 def presets() -> PresetList:
-    return PresetList(presets_version=PRESETS_VERSION, items=PRESET_LIST)
+    return PresetList(presets_version=PRESETS_VERSION, items=[localized(p) for p in PRESET_LIST])
 
 
 def team_play_to_play(tp: TeamPlay) -> Play:
@@ -169,8 +171,11 @@ def require_attendee(db: Session, event: Event, me: Player, ctx: _Ctx | None) ->
         raise errors.NotAttendee()
 
 
-def _lineup(ctx: _Ctx, squad_no: int, play: Play, *, manager: bool) -> tuple[PlayLineup, float] | None:
+def _lineup(ctx: _Ctx, squad_no: int, play: Play, *, manager: bool, localize: bool = False) -> tuple[PlayLineup, float] | None:
     """(보여 줄 배치, 추천 배치의 적합도). 순위·기준은 추천 배치 적합도로 매기고, 매니저가 바꿔 저장했으면 그 배치를 보여 준다."""
+    # `localize` 는 응답에 그대로 싣는 자리(recommend · play_view)만 켠다 — 프리셋의 이름 · 요약 · 막혔을 때와
+    # 강점 · 부족한 점 이름이 요청의 언어를 따른다. 꺼 두면(기본값) 언제나 한국어다 — 강점 이름은 T 그대로라 부르는 쪽이 pick() 할 수 있다
+    shown = localized(play) if localize else play
     ids = ctx.by_squad[squad_no]
     roster = [ctx.scores[pid] for pid in ids]
     if len(roster) < SLOTS:
@@ -196,27 +201,28 @@ def _lineup(ctx: _Ctx, squad_no: int, play: Play, *, manager: bool) -> tuple[Pla
         if manager:
             alt = max(bench, key=lambda p: p.scores[role], default=None)
             slot.score = round(pr.scores[role] * 100)
-            slot.matched_attrs = pr.matched_attrs(role)
-            slot.missing_attrs = pr.missing_attrs(role)
+            slot.matched_attrs = [pick(a) for a in pr.matched_attrs(role)] if localize else pr.matched_attrs(role)
+            slot.missing_attrs = [pick(a) for a in pr.missing_attrs(role)] if localize else pr.missing_attrs(role)
             slot.alt_player_id = alt.player_id if alt else None
             slot.alt_display_name = name(alt.player_id) if alt else None
         slots.append(slot)
     fit = round(mean(ctx.scores[pid].scores[play.roles[k]] for k, pid in enumerate(seat)) * 100, 1)
     lineup = PlayLineup(
-        play_key=play_key(play), name=play.name, summary=play.summary, defense=play.defense,
-        fit=fit, manual=manual, slots=slots, counter=render_counter(play.counter, [name(pid) for pid in seat]),
+        play_key=play_key(play), name=shown.name, summary=shown.summary, defense=play.defense,
+        fit=fit, manual=manual, slots=slots, counter=render_counter(shown.counter, [name(pid) for pid in seat]),
     )
     return lineup, auto.fit
 
 
-def ranked_lineups(ctx: _Ctx, squad_no: int, *, zone: bool, manager: bool) -> list[PlayLineup]:
+def ranked_lineups(ctx: _Ctx, squad_no: int, *, zone: bool, manager: bool, localize: bool = False) -> list[PlayLineup]:
     """한 팀의 추천: 대상 수비가 맞고 적합도가 기준 이상인 전술 중 상위 TOP_N (적합도 높은 순, 같으면 목록 순서)."""
+    # `localize` 는 `_lineup` 과 같다 — 기본은 꺼져 있어 한국어로 돌려준다
     ok = allowed_defenses(zone)
     ranked = []
     for i, play in enumerate(ctx.plays):
         if play.defense not in ok or play.situation != "half_court":  # 인바운드는 상황 전용이라 오늘 추천에 넣지 않는다
             continue
-        got = _lineup(ctx, squad_no, play, manager=manager)
+        got = _lineup(ctx, squad_no, play, manager=manager, localize=localize)
         if got is not None and got[1] >= FIT_MIN:
             ranked.append((-got[1], i, got[0]))
     ranked.sort(key=lambda t: (t[0], t[1]))
@@ -235,7 +241,7 @@ def recommend(db: Session, event: Event, me: Player, *, squad_no: int | None, zo
             continue
         out.append(SquadRecommendation(
             squad_no=no, squad_name=ctx.names[no], member_count=len(ctx.by_squad[no]),
-            items=ranked_lineups(ctx, no, zone=zone, manager=manager),
+            items=ranked_lineups(ctx, no, zone=zone, manager=manager, localize=True),
         ))
     return TacticRecommendation(
         event_id=event.id, zone=zone, fit_min=FIT_MIN, presets_version=PRESETS_VERSION,
@@ -246,14 +252,14 @@ def recommend(db: Session, event: Event, me: Player, *, squad_no: int | None, zo
 def play_view(db: Session, event: Event, key: str, me: Player) -> EventPlayView:
     play = find_play(db, event.team_id, key)
     if play is None:
-        raise errors.NotFound("없는 전술이에요.")
+        raise errors.NotFound(L("없는 전술이에요.", "That play doesn't exist."))
     ctx = context(db, event)
     require_attendee(db, event, me, ctx)
     manager = _is_manager(me)
     squads: list[SquadBoard] = []
     if ctx is not None:
         for no in sorted(ctx.by_squad):
-            got = _lineup(ctx, no, play, manager=manager)
+            got = _lineup(ctx, no, play, manager=manager, localize=True)
             squads.append(SquadBoard(
                 squad_no=no, squad_name=ctx.names[no],
                 members=[
@@ -263,7 +269,7 @@ def play_view(db: Session, event: Event, key: str, me: Player) -> EventPlayView:
                 lineup=got[0] if got else None,
             ))
     return EventPlayView(
-        play_key=play_key(play), play=play, can_edit=manager, team_id=event.team_id,
+        play_key=play_key(play), play=localized(play), can_edit=manager, team_id=event.team_id,
         my_squad_no=ctx.squad_of(me.id) if ctx else None, squads=squads,
     )
 
@@ -272,22 +278,22 @@ def save_slots(db: Session, event: Event, key: str, body: SlotsIn, by: User, me:
     """매니저가 자리를 바꿔 저장. 다섯 자리를 모두 보내야 하고, 빈 목록이면 저장한 배치를 지워 추천 배치로 돌아간다."""
     play = find_play(db, event.team_id, key)
     if play is None:
-        raise errors.NotFound("없는 전술이에요.")
+        raise errors.NotFound(L("없는 전술이에요.", "That play doesn't exist."))
     cand = adopted_candidate(db, event)
     if cand is None:
         raise errors.NotAdoptedYet()
     by_squad = {sq.squad_no: {s.player_id for s in sq.slots} for sq in cand.squads}
     if body.squad_no not in by_squad:
-        raise errors.NotFound("그날 배정에 없는 팀이에요.")
+        raise errors.NotFound(L("그날 배정에 없는 팀이에요.", "That squad isn't in that day's split."))
     if body.slots and len(body.slots) != SLOTS:
-        raise errors.ValidationError("다섯 자리를 모두 채워 주세요.")
+        raise errors.ValidationError(L("다섯 자리를 모두 채워 주세요.", "Fill all five spots."))
     if len({s.slot for s in body.slots}) != len(body.slots):
-        raise errors.ValidationError("같은 자리에 두 명을 앉힐 수 없어요.")
+        raise errors.ValidationError(L("같은 자리에 두 명을 앉힐 수 없어요.", "Two people can't take the same spot."))
     if len({s.player_id for s in body.slots}) != len(body.slots):
-        raise errors.ValidationError("한 사람을 두 자리에 앉힐 수 없어요.")
+        raise errors.ValidationError(L("한 사람을 두 자리에 앉힐 수 없어요.", "One person can't take two spots."))
     outside = [s.player_id for s in body.slots if s.player_id not in by_squad[body.squad_no]]
     if outside:
-        raise errors.PlayerNotInSquad(details=[errors.ErrorDetail(field="slots", reason="그날 이 팀에 배정되지 않은 선수예요.", context={"player_ids": outside})])
+        raise errors.PlayerNotInSquad(details=[errors.ErrorDetail(field="slots", reason=L("그날 이 팀에 배정되지 않은 선수예요.", "This player wasn't in this squad that day."), context={"player_ids": outside})])
     key_ = play_key(play)
     db.execute(delete(EventPlayAssignment).where(
         EventPlayAssignment.event_id == event.id, EventPlayAssignment.squad_no == body.squad_no,

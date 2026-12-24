@@ -35,6 +35,7 @@ from app.api.deps import (
 from app.api.v1._docs import errors
 from app.core import errors as E
 from app.core import permissions
+from app.core.i18n import L
 from app.models import Event, Player, Team
 from app.models.enums import PlayerStatus
 from app.schemas.common import ItemList
@@ -68,7 +69,7 @@ _TARGET_DOC = """그날 참석자 전원(본인 제외, 게스트 포함)을 한
     - **오류:** `403 SURVEY_NOT_OPEN` — 종료 전. `403 NOT_ATTENDEE`, `404 NOT_FOUND`, `403 NOT_A_MEMBER`.
     - **상태:** `구현됨`.
     - **설계서:** FR-29, F9, 9.4절, 피어 투표 설계, S-16.
-    """
+    """  # i18n-ok — API 문서용 설명
 
 
 @router.get(
@@ -78,7 +79,7 @@ _TARGET_DOC = """그날 참석자 전원(본인 제외, 게스트 포함)을 한
 def vote_targets(db: DB, me: EventMember, event: Annotated[Event, Depends(get_event_or_404)]):
     """피어 투표 후보 명단과 내 제출 상태.
 
-    """ + _TARGET_DOC
+    """ + _TARGET_DOC  # i18n-ok — API 문서용 설명
     return peer_service.targets(db, event, me)
 
 
@@ -89,7 +90,7 @@ def vote_targets(db: DB, me: EventMember, event: Annotated[Event, Depends(get_ev
 def vote_candidates(db: DB, me: EventMember, event: Annotated[Event, Depends(get_event_or_404)]):
     """피어 투표 후보 명단 (피어 투표 설계).
 
-    """ + _TARGET_DOC
+    """ + _TARGET_DOC  # i18n-ok — API 문서용 설명
     return peer_service.targets(db, event, me)
 
 
@@ -146,7 +147,7 @@ def compatible_players(db: DB, user: CurrentUser, player_id: int):
     """
     player = db.get(Player, player_id, options=_PLAYER_LOAD)  # 카드·프로필을 만들 때 쓰이므로 한 번에 읽는다
     if player is None:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     if not _is_own_active(user, player) and not permissions.is_manager(db, user, player.team_id):
         raise E.ForbiddenRole()
     return ItemList(items=peer_service.compatible(db, player))
@@ -169,7 +170,7 @@ def player_stats(db: DB, user: CurrentUser, player_id: int):
     """
     player = db.get(Player, player_id, options=_PLAYER_LOAD)  # 카드·프로필을 만들 때 쓰이므로 한 번에 읽는다
     if player is None:
-        raise E.NotFound("이 사람을 찾을 수 없어요.")
+        raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     is_mgr = permissions.is_manager(db, user, player.team_id)
     if not _is_own_active(user, player) and not is_mgr:
         raise E.ForbiddenRole()
@@ -247,5 +248,5 @@ def leaderboard(
 
     is_mgr = me.role == TeamRole.MANAGER
     if metric == "residual" and not is_mgr:
-        raise E.ForbiddenRole("예상 대비 점수 순위는 매니저만 볼 수 있어요.")
+        raise E.ForbiddenRole(L("예상 대비 점수 순위는 매니저만 볼 수 있어요.", "Only managers can see the ranking by points vs expected."))
     return ItemList(items=peer_service.leaderboard(db, team.id, metric=metric, period=period, include_grade=is_mgr))

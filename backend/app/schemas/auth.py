@@ -12,10 +12,12 @@ GET|PATCH /me, GET /me/teams.
 """
 
 import re
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, EmailStr, Field, SecretStr, field_validator
 
+from app.core.i18n import L
 from app.schemas.common import ORMModel
 
 # 프로필 사진 주소로 받는 것: 카카오 CDN(로그인 때 받은 사진) 또는 이 서비스가 발급한 사진 주소(avatar_service.avatar_url).
@@ -189,6 +191,7 @@ class UserDetail(ORMModel):
     tutorial_state: str = Field(default="DECLINED", description="시작 안내 상태: PENDING(팝업) · ACTIVE(체크리스트) · CLOSED · DONE · DECLINED")
     tutorial_path: str | None = Field(default=None, description="PLAYER(팀 코드로 가입) · MANAGER(팀 만들기). 경로를 고르기 전이면 None")
     tutorial_tips_seen: list[str] = Field(default=[], description="이미 닫은 기능별 첫 안내 id")
+    locale: str = Field(default="ko", description="이 계정이 고른 언어: ko(한국어) · en(English). 화면이 로그인 뒤 이 값으로 맞춘다")
 
 
 class UserUpdate(BaseModel):
@@ -202,12 +205,13 @@ class UserUpdate(BaseModel):
     )
     height_cm: int | None = Field(default=None, ge=120, le=250)
     primary_team_id: int | None = Field(default=None, description="메인 팀으로 설정할 팀. 내가 ACTIVE 로 속한 팀이어야 한다")
+    locale: Literal["ko", "en"] | None = Field(default=None, description="언어: ko · en. 그 밖의 값은 400")
 
     @field_validator("profile_image_url")
     @classmethod
     def _image_host(cls, v: str | None) -> str | None:
         if v is not None and v != "" and not allowed_profile_image_url(v.strip()):
-            raise ValueError("프로필 사진 주소는 카카오 사진이나 직접 올린 사진만 쓸 수 있어요.")
+            raise ValueError(L("프로필 사진 주소는 카카오 사진이나 직접 올린 사진만 쓸 수 있어요.", "A profile photo must be a Kakao photo or one you uploaded."))
         return v.strip() if v else None
 
 

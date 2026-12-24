@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core import errors
 from app.core.errors import ErrorDetail
+from app.core.i18n import L
 from app.db.session import lock_team_stats
 from app.models import ManagerRanking, ManagerRankingEntry, Player, Team, User
 from app.models.enums import PlayerStatus
@@ -109,7 +110,7 @@ def create(db: Session, team: Team, by: User, player_ids: list[int], tiers: list
     """새 정렬 버전 저장. `tiers` 가 있으면 칸 번호(1~5)를, 없으면 한 줄 순위(1..N)를 rank_no 로 넣는다.
     중복 id 는 400, 이 팀의 활성 참가자가 아닌 id 가 있으면 422 PLAYER_NOT_IN_TEAM."""
     if len(set(player_ids)) != len(player_ids):
-        raise errors.ValidationError("같은 사람이 두 번 들어 있어요.")
+        raise errors.ValidationError(L("같은 사람이 두 번 들어 있어요.", "The same person is in there twice."))
     valid = set(
         db.scalars(
             select(Player.id).where(Player.team_id == team.id, Player.status == PlayerStatus.ACTIVE, Player.id.in_(player_ids))
@@ -117,7 +118,7 @@ def create(db: Session, team: Team, by: User, player_ids: list[int], tiers: list
     )
     bad = [pid for pid in player_ids if pid not in valid]
     if bad:
-        raise errors.PlayerNotInTeam(details=[ErrorDetail(field="player_ids", reason=f"이 팀에 없는 사람이 {len(bad)}명 있어요.")])
+        raise errors.PlayerNotInTeam(details=[ErrorDetail(field="player_ids", reason=L(f"이 팀에 없는 사람이 {len(bad)}명 있어요.", f"{len(bad)} {'person is' if len(bad) == 1 else 'people are'} not in this team."))])
     lock_team_stats(db, team.id)  # 정렬을 쓰기 전에 — 뒤따르는 사전값 · 지표 재계산과 잠금 순서를 맞춘다
     for old in db.scalars(select(ManagerRanking).where(ManagerRanking.team_id == team.id, ManagerRanking.is_active.is_(True))).all():
         old.is_active = False

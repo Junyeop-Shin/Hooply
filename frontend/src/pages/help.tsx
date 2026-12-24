@@ -9,6 +9,7 @@ import { authApi, ME_STALE } from '../api/auth'
 import { tutorialApi } from '../api/tutorial'
 import { useIsLoggedIn } from '../store/auth'
 import { CONTACT_EMAIL, HELP_SECTIONS } from '../lib/help-content'
+import { L } from '../lib/i18n'
 import { Badge, Button, Card, SectionTitle } from '../components/ui'
 import { Content, Screen, TopBar } from '../components/layout'
 
@@ -24,16 +25,16 @@ export function HelpPage() {
   }, [target])
   return (
     <Screen>
-      <TopBar title="도움말" back={loggedIn ? '/me' : '/login'} />
+      <TopBar title={L('도움말', 'Help')} back={loggedIn ? '/me' : '/login'} />
       <Content>
-        <p className="px-1 text-sm text-muted">궁금한 주제를 누르면 펼쳐져요. <span className="whitespace-nowrap">매니저 표시가 있는 주제는 매니저만 쓰는 기능이에요.</span></p>
+        <p className="px-1 text-sm text-muted">{L('궁금한 주제를 누르면 펼쳐져요.', 'Tap a topic to open it.')} <span className={L('whitespace-nowrap', '')}>{L('매니저 표시가 있는 주제는 매니저만 쓰는 기능이에요.', 'Topics marked Manager are for managers only.')}</span></p>
         {loggedIn && <RestartTutorial />}
         <div className="space-y-2">
           {HELP_SECTIONS.map((s, i) => (
             <details key={s.id} id={s.id} open={target ? target === s.id : i === 0} className="group rounded-2xl border border-line bg-surface">
               <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
                 <span className="flex-1 font-semibold text-ink">{s.title}</span>
-                {s.manager && <Badge tone="navy">매니저</Badge>}
+                {s.manager && <Badge tone="navy">{L('매니저', 'Manager')}</Badge>}
                 <span className="text-faint transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
               </summary>
               <div className="space-y-4 border-t border-line px-4 pb-4 pt-3">
@@ -67,8 +68,8 @@ function RestartTutorial() {
   if (!me.data || me.data.tutorial_state === 'ACTIVE') return null
   return (
     <Card className="flex items-center justify-between gap-3">
-      <div><p className="text-sm font-semibold text-ink">시작 안내 다시 보기</p><p className="text-xs text-muted">홈에 할 일 목록이 다시 생기고, 기능별 첫 안내도 켜져요.</p></div>
-      <Button variant="link" className="shrink-0 text-sm" loading={restart.isPending} onClick={() => restart.mutate()}>다시 보기</Button>
+      <div><p className="text-sm font-semibold text-ink">{L('시작 안내 다시 보기', 'Restart Getting started')}</p><p className="text-xs text-muted">{L('홈에 할 일 목록이 다시 생기고, 기능별 첫 안내도 켜져요.', 'The to-do list comes back on Home, and first-time tips turn on again.')}</p></div>
+      <Button variant="link" className="shrink-0 text-sm" loading={restart.isPending} onClick={() => restart.mutate()}>{L('다시 보기', 'Restart')}</Button>
     </Card>
   )
 }
@@ -80,21 +81,21 @@ function ContactCard() {
   }
   return (
     <section>
-      <SectionTitle>문의</SectionTitle>
+      <SectionTitle>{L('문의', 'Contact')}</SectionTitle>
       <Card className="space-y-3">
-        <p className="text-sm text-ink-2">오류가 있거나 궁금한 점이 풀리지 않으면 개발자에게 메일을 보내 주세요.</p>
+        <p className="text-sm text-ink-2">{L('오류가 있거나 궁금한 점이 풀리지 않으면 개발자에게 메일을 보내 주세요.', "If something is broken or you can't find an answer, email the developer.")}</p>
         <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5">
           <span className="flex-1 select-all break-all font-semibold text-ink">{CONTACT_EMAIL}</span>
-          <button type="button" onClick={copy} className="min-h-11 shrink-0 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink-2 active:bg-sunken">복사</button>
-          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('[HOOPLY 문의] ')}`} className="flex min-h-11 shrink-0 items-center rounded-lg bg-brand px-3 text-sm font-semibold text-on-brand">메일 쓰기</a>
+          <button type="button" onClick={copy} className="min-h-11 shrink-0 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink-2 active:bg-sunken">{L('복사', 'Copy')}</button>
+          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(L('[HOOPLY 문의] ', '[HOOPLY question] '))}`} className="flex min-h-11 shrink-0 items-center rounded-lg bg-brand px-3 text-sm font-semibold text-on-brand">{L('메일 쓰기', 'Write email')}</a>
         </div>
-        {copied === 'ok' && <p className="text-xs text-ok-ink">주소를 복사했어요.</p>}
-        {copied === 'fail' && <p className="text-xs text-muted">복사하지 못했어요. 주소를 길게 눌러 복사해 주세요.</p>}
+        {copied === 'ok' && <p className="text-xs text-ok-ink">{L('주소를 복사했어요.', 'Address copied.')}</p>}
+        {copied === 'fail' && <p className="text-xs text-muted">{L('복사하지 못했어요. 주소를 길게 눌러 복사해 주세요.', "Couldn't copy. Press and hold the address to copy it.")}</p>}
         <div className="text-xs text-muted">
-          <p className="font-semibold text-ink-2">보낼 때 알려 주시면 빨리 도와드릴 수 있어요</p>
-          <p>팀 이름 · 쓰는 기기(아이폰 · 안드로이드, 카카오톡 안에서 열었는지) · 문제가 생긴 화면 캡처</p>
+          <p className="font-semibold text-ink-2">{L('보낼 때 알려 주시면 빨리 도와드릴 수 있어요', 'Including these helps us answer faster')}</p>
+          <p>{L('팀 이름 · 쓰는 기기(아이폰 · 안드로이드, 카카오톡 안에서 열었는지) · 문제가 생긴 화면 캡처', 'Team name · your device (iPhone or Android, and whether you opened it inside KakaoTalk) · a screenshot of the problem')}</p>
         </div>
-        <p className="text-[11px] text-muted">카카오톡 안에서 열었다면 "메일 쓰기"가 안 열릴 수 있어요. 그때는 주소를 복사해 메일 앱에 붙여 넣어 주세요.</p>
+        <p className="text-[11px] text-muted">{L('카카오톡 안에서 열었다면 "메일 쓰기"가 안 열릴 수 있어요. 그때는 주소를 복사해 메일 앱에 붙여 넣어 주세요.', 'Inside KakaoTalk, "Write email" may not open. In that case, copy the address and paste it into your mail app.')}</p>
       </Card>
     </section>
   )

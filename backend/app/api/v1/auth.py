@@ -31,6 +31,7 @@ from app.api.deps import DB, CurrentUser
 from app.api.v1._docs import errors
 from app.core import errors as E
 from app.core import ratelimit
+from app.core.i18n import L
 from app.models import Player, Team
 from app.models.enums import PlayerKind, PlayerStatus
 from app.schemas.auth import (
@@ -260,7 +261,7 @@ def forgot_password(db: DB, body: ForgotPasswordRequest, background: BackgroundT
     if found is not None:
         from app.services import mail_service
 
-        background.add_task(mail_service.send_password_reset, *found)
+        background.add_task(mail_service.send_password_reset_for, *found)  # (받는 주소, 링크, 계정 언어) — 받는 사람의 언어로
     return {"accepted": True}
 
 
@@ -305,7 +306,7 @@ def get_me(user: CurrentUser):
 
 @router.patch("/me", response_model=UserDetail, summary="내 프로필 수정")
 def update_me(db: DB, user: CurrentUser, body: UserUpdate):
-    """이름·닉네임·프로필 이미지·키·메인 팀을 부분 수정한다.
+    """이름·닉네임·프로필 이미지·키·메인 팀·언어를 부분 수정한다.
 
     - **권한:** 로그인 사용자.
     - **처리:** 본문에 포함된 필드만(`exclude_unset`) `users` 행에 덮어쓰고 커밋한다.
@@ -326,10 +327,10 @@ def update_me(db: DB, user: CurrentUser, body: UserUpdate):
 
         ok = db.scalar(select(Player.id).where(Player.user_id == user.id, Player.team_id == data["primary_team_id"], Player.status == PlayerStatus.ACTIVE))
         if ok is None:
-            raise E.PlayerNotInTeam("내가 속한 팀만 기본 팀으로 정할 수 있어요.")
+            raise E.PlayerNotInTeam(L("내가 속한 팀만 기본 팀으로 정할 수 있어요.", "You can only set a team you're in as your default team."))
     for k, v in data.items():
-        if k == "name" and v is None:
-            continue  # 이름은 비울 수 없다 (None = 변경 없음)
+        if k in ("name", "locale") and v is None:
+            continue  # 이름 · 언어는 비울 수 없다 (None = 변경 없음)
         setattr(user, k, v)
     if "name" in data or "nickname" in data:
         from sqlalchemy import update

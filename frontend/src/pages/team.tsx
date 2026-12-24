@@ -20,6 +20,8 @@ import { shareInvite } from '../lib/team-invite'
 import { PlayerRow } from '../components/player-row'
 import { useMe, useMyTeams } from '../lib/me'
 import { TeamSwitcher } from '../components/team-switcher'
+import { fmtDay } from '../lib/format'
+import { L, count, isEn } from '../lib/i18n'
 
 const EVENTS_PAGE = 5
 /** 일정 탭이 서버에서 한 번에 받는 일정 수. 더 있으면(meta.has_next) "지난 일정 더 불러오기" 로 다음 묶음을 받는다 */
@@ -88,17 +90,17 @@ function TeamDetail({ id }: { id: number }) {
   const voteEvent = pastList.concat(upcomingList).filter((e) => e.survey_open && e.my_attendance === 'ATTEND' && !e.my_survey_submitted && e.event_date >= voteCutoff)
     .sort((a, b) => b.event_date.localeCompare(a.event_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''))[0]
 
-  if (team.isLoading) return <Screen><TopBar title="팀" back="/" /><Spinner page /></Screen>
+  if (team.isLoading) return <Screen><TopBar title={L('팀', 'Team')} back="/" /><Spinner page /></Screen>
   if (team.isError || !team.data) {
     // 내 팀이 아니거나 없는 팀 — 팀을 나간 뒤 뒤로 가기로 되돌아온 경우가 대부분이라 머물 이유가 없다. 홈으로 바꿔치기
     if (team.error instanceof ApiError && (team.error.status === 403 || team.error.status === 404)) return <Navigate to="/" replace />
-    return <Screen><TopBar title="팀" back="/" /><Content><LoadError message={errMsg(team.error, '팀을 불러오지 못했어요.')} onRetry={() => team.refetch()} retrying={team.isFetching} /></Content></Screen>
+    return <Screen><TopBar title={L('팀', 'Team')} back="/" /><Content><LoadError message={errMsg(team.error, L('팀을 불러오지 못했어요.', "Couldn't load the team."))} onRetry={() => team.refetch()} retrying={team.isFetching} /></Content></Screen>
   }
   const t = team.data
   const isManager = t.my_role === 'MANAGER'
   const need = Math.max(0, t.min_members - t.member_count)
   // 일정 등록이 막힌 이유 — 버튼 라벨 대신 버튼 위 한 줄로 보인다
-  const eventBlock = t.status === 'ACTIVE' ? null : t.approval_status !== 'APPROVED' ? '관리자 승인 뒤에 등록할 수 있어요' : `5명이 모이면 일정을 등록할 수 있어요 · 지금 ${t.member_count}명`
+  const eventBlock = t.status === 'ACTIVE' ? null : t.approval_status !== 'APPROVED' ? L('관리자 승인 뒤에 등록할 수 있어요', 'You can create events after an admin approves the team') : L(`5명이 모이면 일정을 등록할 수 있어요 · 지금 ${t.member_count}명`, `You can create events once the team has 5 members · ${t.member_count} now`)
 
   return (
     <Screen>
@@ -108,7 +110,7 @@ function TeamDetail({ id }: { id: number }) {
         right={(
           <div className="-mr-1 flex items-center">
             <TeamSwitcher teams={myTeams} currentId={id} primaryTeamId={me.data?.primary_team_id ?? null} />
-            {isManager && <Link to={`/teams/${id}/members`} className="flex min-h-11 items-center px-2 text-sm font-semibold text-court-300">팀 관리</Link>}
+            {isManager && <Link to={`/teams/${id}/members`} className="flex min-h-11 items-center px-2 text-sm font-semibold text-court-300">{L('팀 관리', 'Manage team')}</Link>}
           </div>
         )}
       />
@@ -116,20 +118,20 @@ function TeamDetail({ id }: { id: number }) {
       <div className="relative overflow-hidden bg-bar px-4 pb-4 text-bar-ink">
         <CourtLines className="-right-16 -top-10 w-56" />
         <div className="relative flex items-end gap-3 text-sm text-bar-sub">
-          <p className="flex shrink-0 items-baseline gap-1">팀원 <span className="font-display text-[40px] font-bold leading-none text-bar-ink">{t.member_count}</span>명</p>
-          <p className="min-w-0 flex-1 truncate pb-0.5">{t.home_court ?? '홈 코트 미정'}</p>
+          <p className="flex shrink-0 items-baseline gap-1">{isEn ? <><span className="font-display text-[40px] font-bold leading-none text-bar-ink">{t.member_count}</span> {t.member_count === 1 ? 'member' : 'members'}</> : <>팀원 <span className="font-display text-[40px] font-bold leading-none text-bar-ink">{t.member_count}</span>명</>}</p>
+          <p className="min-w-0 flex-1 truncate pb-0.5">{t.home_court ?? L('홈 코트 미정', 'Home court not set')}</p>
           <span className="shrink-0 pb-0.5"><TeamStatusBadge status={t.status} approval={t.approval_status} /></span>
         </div>
         {t.status === 'PENDING' && (
           <div className="relative mt-3 rounded-xl bg-white/10 px-3.5 py-3 text-sm">
             <p className="font-semibold">
-              {t.approval_status === 'REJECTED' ? '관리자가 팀 승인을 거절했어요. 문의해 주세요.' : t.approval_status === 'PENDING' ? `관리자 승인을 기다리고 있어요${need > 0 ? ` · ${need}명이 더 모여야 해요` : ''}` : `${need}명 더 모이면 일정을 만들 수 있어요`}
+              {t.approval_status === 'REJECTED' ? L('관리자가 팀 승인을 거절했어요. 문의해 주세요.', 'An admin rejected the team. Contact us.') : t.approval_status === 'PENDING' ? L(`관리자 승인을 기다리고 있어요${need > 0 ? ` · ${need}명이 더 모여야 해요` : ''}`, `Waiting for admin approval${need > 0 ? ` · needs ${count(need, 'more member')}` : ''}`) : L(`${need}명 더 모이면 일정을 만들 수 있어요`, `You can create events once ${count(need, 'more member')} ${need === 1 ? 'joins' : 'join'}`)}
             </p>
             <div data-tutorial="INVITE" className="mt-2 flex items-center justify-between gap-2">
               <span className="font-mono text-lg font-black tracking-[0.25em]">{t.team_code}</span>
               <span className="flex gap-1.5">
-                <button className="min-h-11 rounded-lg bg-brand px-3 text-xs font-semibold text-on-brand" onClick={() => copyText(t.team_code, '팀 코드를 복사했어요.')}>코드 복사</button>
-                <button className="min-h-11 rounded-lg bg-[#FEE500] px-3 text-xs font-semibold text-[#191919]" onClick={() => shareInvite(t.name, t.team_code)}>카카오톡 공유</button>
+                <button className="min-h-11 rounded-lg bg-brand px-3 text-xs font-semibold text-on-brand" onClick={() => copyText(t.team_code, L('팀 코드를 복사했어요.', 'Copied the team code.'))}>{L('코드 복사', 'Copy code')}</button>
+                <button className="min-h-11 rounded-lg bg-[#FEE500] px-3 text-xs font-semibold text-[#191919]" onClick={() => shareInvite(t.name, t.team_code)}>{L('카카오톡 공유', 'Share via KakaoTalk')}</button>
               </span>
             </div>
           </div>
@@ -138,16 +140,16 @@ function TeamDetail({ id }: { id: number }) {
           // 활성 팀에서도 팀원 누구나 친구를 초대할 수 있게 (docs/09 3-16). 이미 굴러가는 팀에서는 초대가 주인공이 아니라
           // 조용한 글자 버튼으로 둔다 — 노란 면은 팀 화면에서 일정보다 먼저 눈에 들어왔다 (docs/10 U-1)
           <div className="relative mt-2 flex items-center justify-between gap-2 text-sm">
-            <span className="text-bar-sub">팀 코드 <button className="min-h-11 font-mono font-bold tracking-[0.15em] text-bar-ink" onClick={() => copyText(t.team_code, '팀 코드를 복사했어요.')} aria-label={`팀 코드 ${t.team_code} 복사`}>{t.team_code}</button></span>
-            <button className="-mr-2 min-h-11 px-2 text-xs font-semibold text-bar-ink underline underline-offset-2" onClick={() => shareInvite(t.name, t.team_code)}>카카오톡으로 초대</button>
+            <span className="text-bar-sub">{L('팀 코드', 'Team code')} <button className="min-h-11 font-mono font-bold tracking-[0.15em] text-bar-ink" onClick={() => copyText(t.team_code, L('팀 코드를 복사했어요.', 'Copied the team code.'))} aria-label={L(`팀 코드 ${t.team_code} 복사`, `Copy team code ${t.team_code}`)}>{t.team_code}</button></span>
+            <button className="-mr-2 min-h-11 px-2 text-xs font-semibold text-bar-ink underline underline-offset-2" onClick={() => shareInvite(t.name, t.team_code)}>{L('카카오톡으로 초대', 'Invite via KakaoTalk')}</button>
           </div>
         )}
       </div>
 
-      <div className="grid grid-cols-4 border-b border-line bg-surface" role="tablist" aria-label="팀 화면">
+      <div className="grid grid-cols-4 border-b border-line bg-surface" role="tablist" aria-label={L('팀 화면', 'Team screen')}>
         {(['events', 'records', 'tactics', 'members'] as const).map((k) => (
           <button key={k} type="button" role="tab" id={`team-tab-${k}`} aria-controls="team-panel" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 text-sm ${tab === k ? 'border-b-[3px] border-brand font-extrabold text-ink' : 'font-semibold text-muted'}`}>
-            {k === 'events' ? '일정' : k === 'records' ? '기록' : k === 'tactics' ? '전술' : `팀원 ${t.member_count}`}
+            {k === 'events' ? L('일정', 'Events') : k === 'records' ? L('기록', 'Records') : k === 'tactics' ? L('전술', 'Plays') : L(`팀원 ${t.member_count}`, `Members ${t.member_count}`)}
           </button>
         ))}
       </div>
@@ -156,7 +158,7 @@ function TeamDetail({ id }: { id: number }) {
         <GuestClaimCards teamId={id} />
         {myTeamProfile && myTeamProfile.self_rank_level === null && (
           <button onClick={() => nav(`/teams/${id}/self-rank`)} className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-brand-line bg-brand-soft px-4 py-3 text-left text-sm font-semibold text-brand-ink">
-            <span>이 팀에서 내 실력 위치를 알려 주세요<br /><span className="text-xs font-normal">팀을 고르게 나누는 데 가장 중요한 질문이에요</span></span>
+            <span>{L('이 팀에서 내 실력 위치를 알려 주세요', 'Tell us your skill level in this team')}<br /><span className="text-xs font-normal">{L('팀을 고르게 나누는 데 가장 중요한 질문이에요', 'The most important question for splitting squads evenly')}</span></span>
             <span>→</span>
           </button>
         )}
@@ -165,18 +167,18 @@ function TeamDetail({ id }: { id: number }) {
           <>
             {voteEvent && (
               <button onClick={() => nav(`/events/${voteEvent.id}/vote`)} className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-brand-line bg-brand-soft px-4 py-2.5 text-left text-sm font-semibold text-brand-ink">
-                <span>{Number(voteEvent.event_date.slice(5, 7))}/{Number(voteEvent.event_date.slice(8, 10))} 경기 어땠어요? 같이 뛰고 싶은 사람 뽑기 (30초)</span><span>→</span>
+                <span>{isEn ? `How was the ${fmtDay(voteEvent.event_date)} game? Pick who you'd like to play with (30 seconds)` : <>{Number(voteEvent.event_date.slice(5, 7))}/{Number(voteEvent.event_date.slice(8, 10))} 경기 어땠어요? 같이 뛰고 싶은 사람 뽑기 (30초)</>}</span><span>→</span>
               </button>
             )}
             {isManager && (
               <div>
                 {eventBlock && <p className="mb-1.5 px-1 text-xs text-muted">{eventBlock}</p>}
-                <Button full variant="secondary" disabled={!!eventBlock} onClick={() => nav(`/teams/${id}/events/new`)}>+ 일정 등록</Button>
+                <Button full variant="secondary" disabled={!!eventBlock} onClick={() => nav(`/teams/${id}/events/new`)}>{L('+ 일정 등록', '+ Create event')}</Button>
               </div>
             )}
             {events.isError && !events.data ? (
               // 못 받았는데 "등록된 일정이 없어요" 를 보여 주면 일정이 지워진 줄 안다
-              <LoadError message={errMsg(events.error, '일정을 불러오지 못했어요.')} onRetry={() => events.refetch()} retrying={events.isFetching} />
+              <LoadError message={errMsg(events.error, L('일정을 불러오지 못했어요.', "Couldn't load events."))} onRetry={() => events.refetch()} retrying={events.isFetching} />
             ) : events.isLoading ? <Spinner /> : sortedEvents.length ? (
               <div className="space-y-2">
                 {sortedEvents.slice(page * EVENTS_PAGE, page * EVENTS_PAGE + EVENTS_PAGE).map((e) => (
@@ -188,9 +190,9 @@ function TeamDetail({ id }: { id: number }) {
                 {/* 쪽 넘김은 목록 아래 — 5개를 읽고 다시 위로 올라가지 않게 */}
                 {sortedEvents.length > EVENTS_PAGE && (
                   <div className="flex items-center justify-between text-xs">
-                    <button disabled={page === 0} onClick={() => setPage(page - 1)} className="min-h-11 rounded-lg px-3 font-semibold text-ink-2 disabled:opacity-30">‹ 이전</button>
-                    <span className="text-center text-muted">{page + 1} / {Math.ceil(sortedEvents.length / EVENTS_PAGE)}{events.hasNextPage ? '+' : ''} · 예정 {upcomingCount}개 · 지난 {sortedEvents.length - upcomingCount}개{events.hasNextPage ? '+' : ''}</span>
-                    <button disabled={(page + 1) * EVENTS_PAGE >= sortedEvents.length} onClick={() => setPage(page + 1)} className="min-h-11 rounded-lg px-3 font-semibold text-ink-2 disabled:opacity-30">다음 ›</button>
+                    <button disabled={page === 0} onClick={() => setPage(page - 1)} className="min-h-11 rounded-lg px-3 font-semibold text-ink-2 disabled:opacity-30">{L('‹ 이전', '‹ Previous')}</button>
+                    <span className="text-center text-muted">{page + 1} / {Math.ceil(sortedEvents.length / EVENTS_PAGE)}{events.hasNextPage ? '+' : ''}{isEn ? <> · {upcomingCount} upcoming · {sortedEvents.length - upcomingCount}{events.hasNextPage ? '+' : ''} past</> : <> · 예정 {upcomingCount}개 · 지난 {sortedEvents.length - upcomingCount}개{events.hasNextPage ? '+' : ''}</>}</span>
+                    <button disabled={(page + 1) * EVENTS_PAGE >= sortedEvents.length} onClick={() => setPage(page + 1)} className="min-h-11 rounded-lg px-3 font-semibold text-ink-2 disabled:opacity-30">{L('다음 ›', 'Next ›')}</button>
                   </div>
                 )}
                 {/* 마지막 쪽까지 봤는데 서버에 더 오래된 일정이 남아 있으면 다음 묶음을 받는다. 못 받았으면 쪽을 넘기지 않고 알린다 (빈 쪽이 되지 않게) */}
@@ -199,14 +201,14 @@ function TeamDetail({ id }: { id: number }) {
                     const before = events.data?.pages.length ?? 0
                     const r = await events.fetchNextPage()
                     if (!r.isError && (r.data?.pages.length ?? 0) > before) setPage((p) => p + 1)
-                    else toast(errMsg(r.error, '지난 일정을 더 불러오지 못했어요.'), 'error')
-                  }}>지난 일정 더 불러오기</Button>
+                    else toast(errMsg(r.error, L('지난 일정을 더 불러오지 못했어요.', "Couldn't load more past events.")), 'error')
+                  }}>{L('지난 일정 더 불러오기', 'Load more past events')}</Button>
                 )}
               </div>
             ) : (
               <EmptyState
-                title="등록된 일정이 없어요"
-                desc={isManager ? (eventBlock ?? "위의 '+ 일정 등록'으로 첫 일정을 만들어 주세요.") : '매니저가 일정을 올리면 여기에 보여요.'}
+                title={L('등록된 일정이 없어요', 'No events yet')}
+                desc={isManager ? (eventBlock ?? L("위의 '+ 일정 등록'으로 첫 일정을 만들어 주세요.", "Create your first event with '+ Create event' above.")) : L('매니저가 일정을 올리면 여기에 보여요.', 'Events show up here once a manager posts one.')}
               />
             )}
           </>
@@ -216,7 +218,7 @@ function TeamDetail({ id }: { id: number }) {
           <TacticsTab teamId={id} />
         ) : players.isLoading ? <Spinner /> : (
           <div className="space-y-2">
-            {players.isError && !players.data && <LoadError message={errMsg(players.error, '팀원을 불러오지 못했어요.')} onRetry={() => players.refetch()} retrying={players.isFetching} />}
+            {players.isError && !players.data && <LoadError message={errMsg(players.error, L('팀원을 불러오지 못했어요.', "Couldn't load members."))} onRetry={() => players.refetch()} retrying={players.isFetching} />}
             {players.data?.items.map((p) => <PlayerRow key={p.id} p={p} isMe={p.id === t.my_player_id} />)}
             <LeaveTeamButton teamId={id} teamName={t.name} />
           </div>
@@ -237,16 +239,16 @@ function LeaveTeamButton({ teamId, teamName }: { teamId: number; teamName: strin
   const leave = useMutation({
     mutationFn: () => teamsApi.leave(teamId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['me'] }); qc.invalidateQueries({ queryKey: ['team'] }); qc.invalidateQueries({ queryKey: ['profile'] }); nav('/', { replace: true }) },
-    onError: (e) => setMsg(errMsg(e, '나가지 못했어요.')),
+    onError: (e) => setMsg(errMsg(e, L('나가지 못했어요.', "Couldn't leave the team."))),
   })
   return (
     <div className="pt-2">
       {msg && <Alert>{msg}</Alert>}
       <button
         className="min-h-11 w-full text-center text-xs text-faint underline underline-offset-2" disabled={leave.isPending}
-        onClick={async () => { if (await confirm({ title: `'${teamName}' 팀에서 나갈까요?`, body: '기록은 남고, 팀 코드로 다시 들어올 수 있어요.', confirmLabel: '나가기', danger: true })) leave.mutate() }}
+        onClick={async () => { if (await confirm({ title: L(`'${teamName}' 팀에서 나갈까요?`, `Leave '${teamName}'?`), body: L('기록은 남고, 팀 코드로 다시 들어올 수 있어요.', 'Your records stay, and you can rejoin with the team code.'), confirmLabel: L('나가기', 'Leave'), danger: true })) leave.mutate() }}
       >
-        팀 나가기
+        {L('팀 나가기', 'Leave team')}
       </button>
     </div>
   )

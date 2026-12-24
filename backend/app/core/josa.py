@@ -5,6 +5,7 @@
 
 import re
 
+# i18n-off — 한국어 조사 자체를 다루는 표 · 정규식. 한국어 문장에서만 쓴다 (docs/12: 조사 처리는 한국어 쪽에서만)
 # (받침 있을 때, 없을 때)
 _PAIRS = {p: pair for pair in [("이", "가"), ("은", "는"), ("을", "를"), ("과", "와"), ("으로", "로")] for p in pair}
 # 바로 뒤에 붙은 조사. 보조사(는·도·만·의·요)가 한 글자 더 붙은 겹조사("와는")까지. 다음 글자가 한글이면 조사가 아니라 낱말
@@ -21,6 +22,7 @@ def josa(word: str, particle: str) -> str:
     if pair[0] == "으로":
         return "로" if final in (0, 8) else "으로"
     return pair[0] if final else pair[1]
+# i18n-on
 
 
 def substitute(text: str, token: str, lookup) -> str:

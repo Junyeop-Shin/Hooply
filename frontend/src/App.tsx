@@ -15,6 +15,7 @@ import { TutorialSpotlight } from './components/tutorial'
 import { ManagerOnly } from './components/manager-only'
 import { isChunkLoadError, reloadForNewVersion } from './lib/stale-chunk'
 import { saveReturnTo, takeReturnTo } from './lib/return-to'
+import { L } from './lib/i18n'
 
 // 배포 전에 열어 둔 탭이 예전 조각 파일을 부르면 실패한다 → 한 번 새로고침해 새 버전을 받는다(새로고침하는 동안은 Spinner)
 const page = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
@@ -98,15 +99,15 @@ export default function App() {
         <Route path="/teams/join" element={<TeamJoinPage />} />          {/* S-06 */}
         <Route path="/teams/:teamId" element={<TeamDetailPage />} />     {/* S-07 */}
         <Route path="/teams/:teamId/members" element={<MembersPage />} /> {/* S-08 */}
-        <Route path="/teams/:teamId/players/:playerId" element={<ManagerOnly title="실력 자세히 보기"><PlayerDetailPage /></ManagerOnly>} /> {/* S-08 → 실력 지표 */}
-        <Route path="/teams/:teamId/records/new" element={<ManagerOnly title="지난 기록 추가"><PastRecordPage /></ManagerOnly>} />       {/* 지난 기록 추가 */}
+        <Route path="/teams/:teamId/players/:playerId" element={<ManagerOnly title={L('실력 자세히 보기', 'Skill details')}><PlayerDetailPage /></ManagerOnly>} /> {/* S-08 → 실력 지표 */}
+        <Route path="/teams/:teamId/records/new" element={<ManagerOnly title={L('지난 기록 추가', 'Add past record')}><PastRecordPage /></ManagerOnly>} />       {/* 지난 기록 추가 */}
         <Route path="/teams/:teamId/leaderboard" element={<LeaderboardPage />} />     {/* 팀 리더보드 */}
         <Route path="/teams/:teamId/self-rank" element={<SelfRankPage />} /> {/* 구 E3 — 팀 가입 직후 */}
-        <Route path="/teams/:teamId/events/new" element={<ManagerOnly title="일정 만들기"><EventCreatePage /></ManagerOnly>} /> {/* S-09 */}
+        <Route path="/teams/:teamId/events/new" element={<ManagerOnly title={L('일정 만들기', 'Create event')}><EventCreatePage /></ManagerOnly>} /> {/* S-09 */}
         <Route path="/events/:eventId" element={<EventDetailPage />} />       {/* S-10 · S-11 */}
-        <Route path="/events/:eventId/edit" element={<ManagerOnly title="일정 수정"><EventCreatePage /></ManagerOnly>} />  {/* S-09 수정 모드 */}
-        <Route path="/teams/:teamId/ranking" element={<ManagerOnly title="실력 정렬"><RankingPage /></ManagerOnly>} />  {/* S-19 */}
-        <Route path="/events/:eventId/assign" element={<ManagerOnly title="팀 배정"><AssignPage /></ManagerOnly>} />  {/* S-12 */}
+        <Route path="/events/:eventId/edit" element={<ManagerOnly title={L('일정 수정', 'Edit event')}><EventCreatePage /></ManagerOnly>} />  {/* S-09 수정 모드 */}
+        <Route path="/teams/:teamId/ranking" element={<ManagerOnly title={L('실력 정렬', 'Skill ranking')}><RankingPage /></ManagerOnly>} />  {/* S-19 */}
+        <Route path="/events/:eventId/assign" element={<ManagerOnly title={L('팀 배정', 'Squad split')}><AssignPage /></ManagerOnly>} />  {/* S-12 */}
         <Route path="/assignments/runs/:runId" element={<RunResultPage />} /> {/* S-13 */}
         <Route path="/events/:eventId/assignment" element={<AdoptedPage />} /> {/* S-14 */}
         <Route path="/events/:eventId/quarters" element={<QuartersPage />} /> {/* S-15 */}

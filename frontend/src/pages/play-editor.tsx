@@ -33,6 +33,7 @@ import { ACTION_LABEL, renderCounter, stepStates } from '../lib/tactics'
 import { useDebounced } from '../lib/typewriter'
 import { clearPlayDraft, playDraftKey, readPlayDraft, writePlayDraft, type PlayDraftBody } from '../lib/play-draft'
 import { useMe } from '../lib/me'
+import { L, isEn } from '../lib/i18n'
 
 const BALL_TYPES: PlayActionType[] = ['dribble', 'pass', 'handoff', 'shot']
 const OFF_TYPES: PlayActionType[] = ['move', 'cut', 'screen']
@@ -40,11 +41,31 @@ const DEFAULT_START: CourtPoint[] = [
   { x: 0.5, y: 0.66 }, { x: 0.85, y: 0.48 }, { x: 0.15, y: 0.48 }, { x: 0.34, y: 0.16 }, { x: 0.66, y: 0.16 },
 ]
 
+// 영어 문장에 쓰는 동작 꼴 — 표의 이름("Screen")을 문장에 끼우지 않고 문장을 통째로 쓴다 (docs/12 4-1)
+const EN_VERB: Record<PlayActionType, string> = { move: 'moves', dribble: 'dribbles', pass: 'passes to', screen: 'screens for', cut: 'cuts', handoff: 'hands off to', shot: 'shoots' }
+/** 영어 동작 문장: "player 5 screens for player 1" · "player 1 dribbles" */
+const actionEn = (a: PlayAction) => `player ${a.slot} ${EN_VERB[a.type]}${a.target ? ` player ${a.target}` : ''}`
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+/** 영어 자동 문장: "Player 5 screens for player 1; player 1 dribbles". 80자(설명 한도)에 다 안 들어가면 들어가는 동작까지만 적고 "…" */
+const autoCaptionEn = (actions: PlayAction[]) => {
+  const parts = actions.map(actionEn)
+  let n = parts.length
+  while (n > 1 && parts.slice(0, n).join('; ').length + (n < parts.length ? 1 : 0) > 80) n--
+  return capital(parts.slice(0, n).join('; ')) + (n < parts.length ? '…' : '')
+}
+
 /** 동작 설명 자동 문장: "5번 스크린 → 1번 · 1번 드리블" */
-const autoCaption = (actions: PlayAction[]) =>
-  actions.map((a) => `${a.slot}번 ${ACTION_LABEL[a.type]}${a.target ? ` → ${a.target}번` : ''}`).join(' · ').slice(0, 80)
+const autoCaption = (actions: PlayAction[]) => (isEn
+  ? autoCaptionEn(actions)
+  : actions.map((a) => `${a.slot}번 ${ACTION_LABEL[a.type]}${a.target ? ` → ${a.target}번` : ''}`).join(' · ').slice(0, 80))
 
 interface Pending { slot: number; type?: PlayActionType; target?: number }
+
+/**
+ * 설명을 비우고 저장하면 서버가 넣어 두는 기본 설명 (team_play_service.DEFAULT_SUMMARY) — 저장한 때의 언어로 남는다.
+ * 고치러 들어오면 사람이 쓴 글이 아니므로 빈 칸으로 보여 준다
+ */
+const DEFAULT_SUMMARIES = ['우리 팀이 만든 전술', 'A play made by our team']  // i18n-ok — 서버에 저장된 값과 견주는 자료
 
 export function PlayEditorPage() {
   const { teamId: tid = '', playId: pidParam } = useParams()
@@ -58,20 +79,20 @@ export function PlayEditorPage() {
   if (existing.data && !existing.data.can_edit) {
     return (
       <Screen>
-        <TopBar title="전술 수정" back={`/tactics/team_${playId}?team=${teamId}`} />
-        <Content><Alert>만든 사람이나 매니저만 수정할 수 있어요.</Alert></Content>
+        <TopBar title={L('전술 수정', 'Edit play')} back={`/tactics/team_${playId}?team=${teamId}`} />
+        <Content><Alert>{L('만든 사람이나 매니저만 수정할 수 있어요.', 'Only the creator or a manager can edit this play.')}</Alert></Content>
       </Screen>
     )
   }
   if (playId !== null && (!existing.data || (!fresh && !existing.isError))) {
     return (
       <Screen>
-        <TopBar title="전술 수정" back={`/teams/${teamId}`} />
-        {existing.isFetching ? <Spinner page /> : <Content><LoadError message={errorMessage(existing.error, '전술을 불러오지 못했어요.')} onRetry={() => existing.refetch()} retrying={existing.isFetching} /></Content>}
+        <TopBar title={L('전술 수정', 'Edit play')} back={`/teams/${teamId}`} />
+        {existing.isFetching ? <Spinner page /> : <Content><LoadError message={errorMessage(existing.error, L('전술을 불러오지 못했어요.', "Couldn't load the play."))} onRetry={() => existing.refetch()} retrying={existing.isFetching} /></Content>}
       </Screen>
     )
   }
-  if (me.isLoading) return <Screen><TopBar title={playId ? '전술 수정' : '새 전술 만들기'} back={`/teams/${teamId}`} /><Spinner page /></Screen>
+  if (me.isLoading) return <Screen><TopBar title={playId ? L('전술 수정', 'Edit play') : L('새 전술 만들기', 'Create a play')} back={`/teams/${teamId}`} /><Spinner page /></Screen>
   return (
     <Editor
       key={playId ?? 'new'} teamId={teamId} playId={playId} userId={me.data?.id ?? 0}
@@ -90,7 +111,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
   const qc = useQueryClient()
   const draftKey = playDraftKey(userId, teamId, playId)  // 편집 중 내용의 보관 키 (아래 "편집 중 내용을 이 탭에 보관")
   const [name, setName] = useState(initial?.name ?? '')
-  const [summary, setSummary] = useState(initial?.summary === '우리 팀이 만든 전술' ? '' : initial?.summary ?? '')
+  const [summary, setSummary] = useState(initial?.summary && DEFAULT_SUMMARIES.includes(initial.summary) ? '' : initial?.summary ?? '')
   const [oppDefense, setOppDefense] = useState<OppDefense>(initial?.opp_defense ?? (initial?.defense === 'zone' ? 'zone' : 'man'))
   const [screenCall, setScreenCall] = useState<ScreenCall>(initial?.screen_call ?? 'stay')
   const [situation, setSituation] = useState<Situation>(initial?.situation ?? 'half_court')
@@ -133,14 +154,14 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
 
   // 편집 중 상태: 고른 단계를 시작할 때의 위치와 공
   const draftPlay: Play = {
-    key: 'draft', name: name || '새 전술', summary, defense: oppDefense, opp_defense: oppDefense, screen_call: screenCall,
+    key: 'draft', name: name || L('새 전술', 'New play'), summary, defense: oppDefense, opp_defense: oppDefense, screen_call: screenCall,
     situation, counter, start, ball, roles: shownRoles, steps,
   }
   const states = stepStates(draftPlay)
   // 미리 보기 전술 — 움직임 · 수비 · 역할이 바뀔 때만 새로 만든다. 이름 · 설명 · 막히면을 칠 때마다 수비 계산을 다시 하지 않게
   const previewRoles = shownRoles.join()
   const preview: Play = useMemo(
-    () => ({ key: 'draft', name: '미리 보기', summary: '', counter: '', defense: oppDefense, opp_defense: oppDefense, screen_call: screenCall, situation, start, ball, roles: previewRoles.split(',') as TacticRole[], steps: cleanSteps }),
+    () => ({ key: 'draft', name: L('미리 보기', 'Preview'), summary: '', counter: '', defense: oppDefense, opp_defense: oppDefense, screen_call: screenCall, situation, start, ball, roles: previewRoles.split(',') as TacticRole[], steps: cleanSteps }),
     [oppDefense, screenCall, situation, start, ball, previewRoles, cleanSteps],
   )
   const k = mode === 'start' ? null : mode
@@ -173,10 +194,10 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
       qc.invalidateQueries({ queryKey: ['tactics', 'team-plays', teamId] })
       qc.removeQueries({ queryKey: ['tactics', 'team-play', teamId, playId] })  // 지운 전술판이 캐시로 다시 그려지지 않게
       qc.invalidateQueries({ queryKey: ['tactics', 'recommend'] })  // 지운 전술이 일정의 추천에 남지 않게
-      toast('전술을 삭제했어요.')
+      toast(L('전술을 삭제했어요.', 'Deleted the play.'))
       finish(`/teams/${teamId}`, 2)  // 팀 → 전술판 → 편집기 를 되감아 팀 화면으로
     },
-    onError: (e) => toast(errorMessage(e, '전술을 삭제하지 못했어요.'), 'error'),
+    onError: (e) => toast(errorMessage(e, L('전술을 삭제하지 못했어요.', "Couldn't delete the play.")), 'error'),
   })
   const leaving = useRef(false)  // 저장 · 삭제로 나갈 때는 묻지 않는다
 
@@ -199,12 +220,12 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
     if (!last) return
     setHistory((h) => h.slice(0, -1))
     restore(last)
-    setSaid('방금 바꾼 내용을 되돌렸어요.')
+    setSaid(L('방금 바꾼 내용을 되돌렸어요.', 'Undid the last change.'))
   }
   const resetAll = async () => {
     if (!(await confirm(playId
-      ? { title: '수정 전 움직임으로 되돌릴까요?', body: '되돌리기(↶)로 다시 가져올 수 있어요.', confirmLabel: '되돌리기' }
-      : { title: '처음부터 다시 그릴까요?', body: '그린 움직임이 모두 지워져요. 되돌리기(↶)로 다시 가져올 수 있어요.', confirmLabel: '처음부터', danger: true }))) return
+      ? { title: L('수정 전 움직임으로 되돌릴까요?', 'Revert to the movements before your edits?'), body: L('되돌리기(↶)로 다시 가져올 수 있어요.', 'You can bring your changes back with Undo (↶).'), confirmLabel: L('되돌리기', 'Revert') }
+      : { title: L('처음부터 다시 그릴까요?', 'Start drawing from scratch?'), body: L('그린 움직임이 모두 지워져요. 되돌리기(↶)로 다시 가져올 수 있어요.', 'All the movements you drew will be cleared. You can bring them back with Undo (↶).'), confirmLabel: L('처음부터', 'Start over'), danger: true }))) return
     remember() // 처음으로 돌린 것도 되돌리기로 취소할 수 있다
     restore(initialShape)
   }
@@ -220,7 +241,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
     window.addEventListener('beforeunload', onUnload)
     return () => window.removeEventListener('beforeunload', onUnload)
   }, [dirty])
-  const askLeave = async () => !dirty || confirm({ title: '저장하지 않고 나갈까요?', body: '그린 움직임과 적은 내용이 사라져요.', confirmLabel: '나가기', cancelLabel: '계속 그리기', danger: true })
+  const askLeave = async () => !dirty || confirm({ title: L('저장하지 않고 나갈까요?', 'Leave without saving?'), body: L('그린 움직임과 적은 내용이 사라져요.', 'The movements you drew and the text you entered will be lost.'), confirmLabel: L('나가기', 'Leave'), cancelLabel: L('계속 그리기', 'Keep drawing'), danger: true })
 
   // 편집 중 내용을 이 탭에 보관 — 브라우저 뒤로 가기 · 제스처 · 새로고침은 beforeBack · beforeunload 가 못 막으므로, 돌아오면 이어서 할지 묻는다
   const current: PlayDraftBody = { name, summary, oppDefense, screenCall, situation, counter, start, ball, steps, edited: [...edited], roles, roleSource }
@@ -232,7 +253,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
     if (!pendingDraft || asked.current) return
     asked.current = true
     const d = pendingDraft
-    confirm({ title: '저장하지 않고 그리던 전술이 있어요', body: '이어서 그릴까요? 버리면 이 화면을 열었을 때의 내용으로 시작해요.', confirmLabel: '이어서 하기', cancelLabel: '버리기' }).then((ok) => {
+    confirm({ title: L('저장하지 않고 그리던 전술이 있어요', 'You have an unsaved play in progress'), body: L('이어서 그릴까요? 버리면 이 화면을 열었을 때의 내용으로 시작해요.', 'Continue drawing it? If you discard it, you start from what this screen had when you opened it.'), confirmLabel: L('이어서 하기', 'Continue'), cancelLabel: L('버리기', 'Discard') }).then((ok) => {
       if (ok) {
         setName(d.name); setSummary(d.summary); setOppDefense(d.oppDefense); setScreenCall(d.screenCall); setSituation(d.situation); setCounter(d.counter)
         setStart(d.start); setBall(d.ball); setSteps(d.steps); setEdited(new Set(d.edited)); setRoles(d.roles); setRoleSource(d.roleSource)
@@ -260,7 +281,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
     const actions = [...kept, a].sort((x, y) => x.slot - y.slot)
     setStep(k, { caption: edited.has(k) ? cur.caption : autoCaption(actions), actions })
     setPending(null)
-    setSaid(`${a.slot}번 ${ACTION_LABEL[a.type]} 동작을 넣었어요.`)
+    setSaid(L(`${a.slot}번 ${ACTION_LABEL[a.type]} 동작을 넣었어요.`, `Added: ${actionEn(a)}.`))
   }
   const removeAction = (i: number) => {
     if (k === null) return
@@ -305,13 +326,13 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
   }
 
   const prompt = k === null
-    ? '동그라미를 끌어 시작 위치를 정해 주세요.'
-    : !pending ? '움직일 사람(동그라미)을 눌러 주세요.'
-      : !pending.type ? `${pending.slot}번이 무엇을 할까요?`
-        : pending.type === 'pass' || pending.type === 'handoff' ? `${pending.slot}번이 누구에게 ${ACTION_LABEL[pending.type]}할까요? 받을 사람을 눌러 주세요.`
-          : pending.type === 'screen' && pending.target === undefined ? `${pending.slot}번이 누구에게 스크린을 걸까요? 동료를 눌러 주세요.`
-            : pending.type === 'screen' ? '스크린을 설 자리를 코트에서 눌러 주세요.'
-              : `${pending.slot}번이 어디로 ${ACTION_LABEL[pending.type]}할까요? 코트를 눌러 주세요.`
+    ? L('동그라미를 끌어 시작 위치를 정해 주세요.', 'Drag the circles to set the starting positions.')
+    : !pending ? L('움직일 사람(동그라미)을 눌러 주세요.', 'Tap the player (circle) you want to move.')
+      : !pending.type ? L(`${pending.slot}번이 무엇을 할까요?`, `What does player ${pending.slot} do?`)
+        : pending.type === 'pass' || pending.type === 'handoff' ? L(`${pending.slot}번이 누구에게 ${ACTION_LABEL[pending.type]}할까요? 받을 사람을 눌러 주세요.`, `Who does player ${pending.slot} ${pending.type === 'pass' ? 'pass' : 'hand off'} to? Tap the receiver.`)
+          : pending.type === 'screen' && pending.target === undefined ? L(`${pending.slot}번이 누구에게 스크린을 걸까요? 동료를 눌러 주세요.`, `Who does player ${pending.slot} screen for? Tap a teammate.`)
+            : pending.type === 'screen' ? L('스크린을 설 자리를 코트에서 눌러 주세요.', 'Tap the court where the screen goes.')
+              : L(`${pending.slot}번이 어디로 ${ACTION_LABEL[pending.type]}할까요? 코트를 눌러 주세요.`, `Where does player ${pending.slot} ${pending.type === 'cut' ? 'cut' : pending.type === 'dribble' ? 'dribble' : 'move'} to? Tap the court.`)
   // 코트에서 목적지를 골라야 하는 때 — 키보드 커서가 여기서 출발한다. 스크린은 받는 동료 바로 옆(스크리너 쪽)에서
   const mover = pending ? before.pos[pending.slot - 1] : null
   const mate = pending?.target !== undefined ? before.pos[pending.target - 1] : null
@@ -322,34 +343,34 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
 
   return (
     <Screen>
-      <TopBar title={playId ? '전술 수정' : '새 전술 만들기'} back={playId ? `/tactics/team_${playId}?team=${teamId}` : `/teams/${teamId}`} beforeBack={askLeave} />
+      <TopBar title={playId ? L('전술 수정', 'Edit play') : L('새 전술 만들기', 'Create a play')} back={playId ? `/tactics/team_${playId}?team=${teamId}` : `/teams/${teamId}`} beforeBack={askLeave} />
       <Content>
         <section className="space-y-3">
-          <Field label="전술 이름" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="예: 우리 팀 픽앤롤" />
-          <Field label="한 줄 설명 (선택)" value={summary} maxLength={80} onChange={(e) => setSummary(e.target.value)} placeholder="예: 빅맨 스크린 뒤 골밑으로" />
-          <Choice label="상대 수비" value={oppDefense} onChange={setOppDefense} options={[['man', '맨투맨'], ['zone', '지역 (2-3)']]} />
-          <Choice label="스크린 대응" value={screenCall} onChange={setScreenCall} options={[['switch', '스위치'], ['stay', '스테이']]} />
+          <Field label={L('전술 이름', 'Play name')} value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder={L('예: 우리 팀 픽앤롤', 'e.g. Our pick and roll')} />
+          <Field label={L('한 줄 설명 (선택)', 'One-line summary (optional)')} value={summary} maxLength={80} onChange={(e) => setSummary(e.target.value)} placeholder={L('예: 빅맨 스크린 뒤 골밑으로', 'e.g. The big screens, then rolls to the rim')} />
+          <Choice label={L('상대 수비', 'Opponent defense')} value={oppDefense} onChange={setOppDefense} options={[['man', L('맨투맨', 'Man-to-man')], ['zone', L('지역 (2-3)', '2-3 zone')]]} />
+          <Choice label={L('스크린 대응', 'Defense on screens')} value={screenCall} onChange={setScreenCall} options={[['switch', L('스위치', 'Switch')], ['stay', L('스테이', 'Stay')]]} />
           <p className="-mt-1 px-1 text-xs text-muted">
-            <span className="block">{oppDefense === 'zone' ? '지역 (2-3): 앞에 2명 · 뒤에 3명이 자리를 지켜요.' : '맨투맨: 한 사람씩 맡아서 막아요.'}</span>
-            <span className="block">{screenCall === 'switch' ? '스위치: 스크린을 만나면 막는 사람을 서로 바꿔요.' : '스테이: 스크린을 만나도 맡은 사람을 끝까지 따라가요.'}</span>
-            <span className="block">전술판의 상대 수비가 이대로 움직이고, 앱도 이 수비를 상대할 때만 이 전술을 추천해요.</span>
+            <span className="block">{oppDefense === 'zone' ? L('지역 (2-3): 앞에 2명 · 뒤에 3명이 자리를 지켜요.', '2-3 zone: two defenders up front and three in back hold their spots.') : L('맨투맨: 한 사람씩 맡아서 막아요.', 'Man-to-man: each defender guards one player.')}</span>
+            <span className="block">{screenCall === 'switch' ? L('스위치: 스크린을 만나면 막는 사람을 서로 바꿔요.', 'Switch: on a screen, the two defenders swap who they guard.') : L('스테이: 스크린을 만나도 맡은 사람을 끝까지 따라가요.', 'Stay: on a screen, each defender stays with their own player.')}</span>
+            <span className="block">{L('전술판의 상대 수비가 이대로 움직이고, 앱도 이 수비를 상대할 때만 이 전술을 추천해요.', 'The defense on the play board moves this way, and the app recommends this play only against this defense.')}</span>
           </p>
-          <Choice label="상황" value={situation} onChange={setSituation} options={[['half_court', '하프코트'], ['inbound', '인바운드']]} />
+          <Choice label={L('상황', 'Situation')} value={situation} onChange={setSituation} options={[['half_court', L('하프코트', 'Half court')], ['inbound', L('인바운드', 'Inbound')]]} />
         </section>
 
         <section className="space-y-2">
           <SectionTitle action={
             <span className="flex gap-3">
-              <button type="button" onClick={undo} disabled={!history.length} className="-my-2 min-h-11 text-sm font-semibold text-brand-ink disabled:opacity-30">↶ 되돌리기</button>
-              <button type="button" onClick={resetAll} disabled={!changed} className="-my-2 min-h-11 text-sm font-semibold text-muted disabled:opacity-30">처음으로</button>
+              <button type="button" onClick={undo} disabled={!history.length} className="-my-2 min-h-11 text-sm font-semibold text-brand-ink disabled:opacity-30">{L('↶ 되돌리기', '↶ Undo')}</button>
+              <button type="button" onClick={resetAll} disabled={!changed} className="-my-2 min-h-11 text-sm font-semibold text-muted disabled:opacity-30">{L('처음으로', 'Reset')}</button>
             </span>
-          }>움직임 그리기</SectionTitle>
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="단계">
-            <StepTab id="step-tab-start" active={mode === 'start'} onClick={() => { setMode('start'); setPending(null) }}>시작 위치</StepTab>
+          }>{L('움직임 그리기', 'Draw the movements')}</SectionTitle>
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label={L('단계', 'Steps')}>
+            <StepTab id="step-tab-start" active={mode === 'start'} onClick={() => { setMode('start'); setPending(null) }}>{L('시작 위치', 'Starting positions')}</StepTab>
             {steps.map((s, i) => (
-              <StepTab key={i} id={`step-tab-${i}`} active={mode === i} onClick={() => { setMode(i); setPending(null) }} warn={!s.actions.length}>{i + 1}단계</StepTab>
+              <StepTab key={i} id={`step-tab-${i}`} active={mode === i} onClick={() => { setMode(i); setPending(null) }} warn={!s.actions.length}>{L(`${i + 1}단계`, `Step ${i + 1}`)}</StepTab>
             ))}
-            <StepTab id="step-tab-add" active={false} onClick={addStep}>+ 단계</StepTab>
+            <StepTab id="step-tab-add" active={false} onClick={addStep}>{L('+ 단계', '+ Add step')}</StepTab>
           </div>
           <div role="tabpanel" aria-labelledby={`step-tab-${mode}`} className="space-y-2">
           <p className="min-h-5 px-1 text-sm font-semibold text-ink" aria-live="polite">{prompt}</p>
@@ -365,45 +386,47 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
           />
           {/* 손가락으로 쓰는 화면에는 필요 없는 안내 — 마우스 · 키보드가 있는 기기에서만 */}
           <p className="hidden px-1 text-xs text-muted [@media(pointer:fine)]:block">
-            키보드로는 동그라미에서 {k === null ? '화살표 키로 옮겨요 (Shift와 함께 누르면 크게).' : 'Enter로 고르고, 목적지는 화살표 키로 옮긴 뒤 Enter로 정해요.'}
+            {isEn
+              ? (k === null ? 'With a keyboard, move a circle with the arrow keys (hold Shift for bigger steps).' : 'With a keyboard, press Enter on a circle to pick it, then move the destination with the arrow keys and press Enter to set it.')
+              : <>키보드로는 동그라미에서 {k === null ? '화살표 키로 옮겨요 (Shift와 함께 누르면 크게).' : 'Enter로 고르고, 목적지는 화살표 키로 옮긴 뒤 Enter로 정해요.'}</>}
           </p>
           {k === null ? (
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-muted">공 시작</span>
+              <span className="text-xs font-semibold text-muted">{L('공 시작', 'Ball starts with')}</span>
               {[1, 2, 3, 4, 5].map((s) => (
-                <button key={s} type="button" aria-pressed={ball === s} onClick={() => { if (s !== ball) { remember(); setBall(s) } }} aria-label={`공 시작 ${s}번`} className={`min-h-11 min-w-11 rounded-full border text-sm font-bold ${ball === s ? 'border-inverse bg-inverse text-on-inverse' : 'border-line bg-surface text-ink-2'}`}>{s}</button>
+                <button key={s} type="button" aria-pressed={ball === s} onClick={() => { if (s !== ball) { remember(); setBall(s) } }} aria-label={L(`공 시작 ${s}번`, `Ball starts with player ${s}`)} className={`min-h-11 min-w-11 rounded-full border text-sm font-bold ${ball === s ? 'border-inverse bg-inverse text-on-inverse' : 'border-line bg-surface text-ink-2'}`}>{s}</button>
               ))}
             </div>
           ) : (
             <div className="space-y-2">
               {pending && !pending.type && (
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="동작 고르기">
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={L('동작 고르기', 'Choose an action')}>
                   {(pending.slot === holder ? BALL_TYPES : OFF_TYPES).map((t) => (
                     <button key={t} type="button" onClick={() => chooseType(t)} className="min-h-11 rounded-full border border-brand-line bg-brand-soft px-3.5 text-sm font-bold text-brand-ink">{ACTION_LABEL[t]}</button>
                   ))}
-                  <button type="button" onClick={() => setPending(null)} className="min-h-11 px-2 text-sm text-muted">취소</button>
+                  <button type="button" onClick={() => setPending(null)} className="min-h-11 px-2 text-sm text-muted">{L('취소', 'Cancel')}</button>
                 </div>
               )}
-              {holder === null && <Alert kind="warn">앞 단계에서 슛을 해서 공이 없어요. 이 단계를 삭제하거나 앞 단계를 수정해 주세요.</Alert>}
+              {holder === null && <Alert kind="warn">{L('앞 단계에서 슛을 해서 공이 없어요. 이 단계를 삭제하거나 앞 단계를 수정해 주세요.', 'A shot was taken in an earlier step, so no one has the ball. Delete this step or edit the earlier one.')}</Alert>}
               <ul className="space-y-1">
                 {steps[k].actions.map((a, i) => (
                   <li key={i} className="flex min-h-11 items-center gap-2 rounded-xl bg-sunken pl-3 text-sm">
-                    <span className="flex-1 text-ink">{a.slot}번 {ACTION_LABEL[a.type]}{a.target ? ` → ${a.target}번` : ''}</span>
-                    <button type="button" onClick={() => removeAction(i)} aria-label={`${a.slot}번 ${ACTION_LABEL[a.type]} 삭제`} className="size-11 shrink-0 text-lg text-faint">×</button>
+                    <span className="flex-1 text-ink">{isEn ? capital(actionEn(a)) : <>{a.slot}번 {ACTION_LABEL[a.type]}{a.target ? ` → ${a.target}번` : ''}</>}</span>
+                    <button type="button" onClick={() => removeAction(i)} aria-label={L(`${a.slot}번 ${ACTION_LABEL[a.type]} 삭제`, `Delete player ${a.slot}'s action`)} className="size-11 shrink-0 text-lg text-faint">×</button>
                   </li>
                 ))}
               </ul>
               <Field
-                label={`${k + 1}단계 설명`} value={steps[k].caption} maxLength={80}
+                label={L(`${k + 1}단계 설명`, `Step ${k + 1} description`)} value={steps[k].caption} maxLength={80}
                 onChange={(e) => { setEdited((s) => new Set(s).add(k)); setStep(k, { ...steps[k], caption: e.target.value }) }}
-                placeholder="비워 두면 앱이 동작을 보고 적어요"
+                placeholder={L('비워 두면 앱이 동작을 보고 적어요', 'Leave blank and the app writes it from the actions')}
               />
-              <Button variant="danger" onClick={deleteStep}>{k + 1}단계 삭제</Button>
+              <Button variant="danger" onClick={deleteStep}>{L(`${k + 1}단계 삭제`, `Delete step ${k + 1}`)}</Button>
             </div>
           )}
           {check.data && !check.data.playable && body.steps.length > 0 && (
             <Alert kind="warn">
-              <span className="block font-semibold">이대로는 재생할 수 없어요</span>
+              <span className="block font-semibold">{L('이대로는 재생할 수 없어요', "This can't be played back as it is")}</span>
               {check.data.errors.map((e) => <span key={e} className="block">{e}</span>)}
             </Alert>
           )}
@@ -412,7 +435,7 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
 
         {playable && (
           <section className="space-y-2">
-            <SectionTitle>미리 보기</SectionTitle>
+            <SectionTitle>{L('미리 보기', 'Preview')}</SectionTitle>
             <TacticBoard key={`${shape}${oppDefense}${screenCall}`} play={preview} />
           </section>
         )}
@@ -423,12 +446,12 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
         />
 
         <section className="space-y-2">
-          <SectionTitle>막히면 (선택)</SectionTitle>
+          <SectionTitle>{L('막히면 (선택)', 'If covered (optional)')}</SectionTitle>
           <CounterInput value={counter} onChange={setCounter} />
-          {counter.trim() && <p className="px-1 text-xs text-muted">미리 보기: {renderCounter(counter)}</p>}
+          {counter.trim() && <p className="px-1 text-xs text-muted">{L('미리 보기:', 'Preview:')} {renderCounter(counter)}</p>}
         </section>
 
-        {save.isError && !saveError && <Alert>{errorMessage(save.error, '저장하지 못했어요.')}</Alert>}
+        {save.isError && !saveError && <Alert>{errorMessage(save.error, L('저장하지 못했어요.', "Couldn't save."))}</Alert>}
         {saveError && (
           <Alert>
             <span className="block font-semibold">{saveError.message}</span>
@@ -436,15 +459,15 @@ function Editor({ teamId, playId, userId, initial, initialSource, updatedAt }: {
           </Alert>
         )}
         {playId && (
-          <Button variant="danger" full loading={remove.isPending} onClick={async () => { if (await confirm({ title: '이 전술을 삭제할까요?', body: '자리 배치와 댓글도 함께 삭제되고 되돌릴 수 없어요.', confirmLabel: '삭제', danger: true })) remove.mutate() }}>
-            전술 삭제
+          <Button variant="danger" full loading={remove.isPending} onClick={async () => { if (await confirm({ title: L('이 전술을 삭제할까요?', 'Delete this play?'), body: L('자리 배치와 댓글도 함께 삭제되고 되돌릴 수 없어요.', "Its lineups and comments are deleted too, and this can't be undone."), confirmLabel: L('삭제', 'Delete'), danger: true })) remove.mutate() }}>
+            {L('전술 삭제', 'Delete play')}
           </Button>
         )}
       </Content>
       <BottomAction>
-        {(!name.trim() || !playable) && <p className="mb-2 px-1 text-xs text-muted" role="status">{!name.trim() ? '전술 이름을 적으면 저장할 수 있어요.' : '움직임을 끝까지 그리면 저장할 수 있어요.'}</p>}
+        {(!name.trim() || !playable) && <p className="mb-2 px-1 text-xs text-muted" role="status">{!name.trim() ? L('전술 이름을 적으면 저장할 수 있어요.', 'Enter a play name to save.') : L('움직임을 끝까지 그리면 저장할 수 있어요.', 'Finish drawing the movements to save.')}</p>}
         <Button full loading={save.isPending} disabled={!name.trim() || !playable} onClick={() => save.mutate()}>
-          {playId ? '수정 내용 저장' : '전술 저장'}
+          {playId ? L('수정 내용 저장', 'Save changes') : L('전술 저장', 'Save play')}
         </Button>
       </BottomAction>
     </Screen>

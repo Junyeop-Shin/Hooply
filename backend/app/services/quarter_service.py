@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core import errors
 from app.core.errors import ErrorDetail
+from app.core.i18n import L
 from app.db.session import lock_team_stats
 from app.models import (
     AssignmentCandidate,
@@ -30,7 +31,14 @@ from app.models import (
     QuarterLineup,
     User,
 )
-from app.models.enums import DEFAULT_SQUAD_NAMES, AttendanceStatus, EventStatus, PlayerStatus, Side
+from app.models.enums import (
+    DEFAULT_SQUAD_NAMES,
+    AttendanceStatus,
+    EventStatus,
+    PlayerStatus,
+    Side,
+    squad_name_en,
+)
 from app.schemas.game import (
     LineupIn,
     LineupView,
@@ -62,10 +70,10 @@ def _validate_matchup(db: Session, event: Event, home: int, away: int, names: di
     """3팀이면 쿼터마다 두 팀을 고른다. 같은 팀끼리, 그날 없는 팀은 안 된다."""
     names = names or _squad_names(db, event)
     if home == away:
-        raise errors.ValidationError("한 쿼터에 같은 팀끼리 뛸 수 없어요. 두 팀을 골라 주세요.")
+        raise errors.ValidationError(L("한 쿼터에 같은 팀끼리 뛸 수 없어요. 두 팀을 골라 주세요.", "A squad can't play itself in a quarter. Pick two squads."))
     bad = [no for no in (home, away) if no not in names]
     if bad:
-        raise errors.ValidationError(f"그날 없는 팀이에요 (팀 {', '.join(map(str, bad))}).")
+        raise errors.ValidationError(L(f"그날 없는 팀이에요 (팀 {', '.join(map(str, bad))}).", f"That squad wasn't there that day (squad {', '.join(map(str, bad))})."))
 
 
 # ---------------------------------------------------------------------------
@@ -82,16 +90,16 @@ def _validate_lineups(db: Session, event: Event, lineups: list[LineupIn], labels
     for side in (Side.BLACK, Side.WHITE):
         n = sum(1 for lineup in lineups if lineup.side == side)
         if n != 5:
-            raise errors.InvalidLineupSize(f"{labels[side]} 팀에 {n}명을 골랐어요. 팀마다 5명을 골라 주세요.")
+            raise errors.InvalidLineupSize(L(f"{labels[side]} 팀에 {n}명을 골랐어요. 팀마다 5명을 골라 주세요.", f"You picked {n} for the {squad_name_en(labels[side])} squad. Pick 5 players for each squad."))
     ids = [lineup.player_id for lineup in lineups]
     if len(set(ids)) != len(ids):
-        raise errors.ValidationError("같은 사람이 두 번 들어 있어요.")
+        raise errors.ValidationError(L("같은 사람이 두 번 들어 있어요.", "The same person is in there twice."))
     players = {p.id: p for p in db.scalars(select(Player).where(Player.id.in_(ids), Player.team_id == event.team_id)).all()}
     into = {pid: p.merged_into_player_id for pid, p in players.items() if p.merged_into_player_id is not None}
     # 게스트 행과 그 게스트를 합친 회원 행이 함께 들어가면 같은 사람이 두 번 세어진다
     people = [into.get(pid, pid) for pid in ids]
     if len(set(people)) != len(people):
-        raise errors.ValidationError("같은 사람이 두 번 들어 있어요 — 게스트 기록과 그 기록을 합친 팀원이 함께 골라졌어요.")
+        raise errors.ValidationError(L("같은 사람이 두 번 들어 있어요 — 게스트 기록과 그 기록을 합친 팀원이 함께 골라졌어요.", "The same person is in there twice — a guest record and the member it was merged into are both picked."))
     new_ids = [pid for pid in ids if pid not in kept]
     if not new_ids:
         return into
@@ -108,7 +116,7 @@ def _validate_lineups(db: Session, event: Event, lineups: list[LineupIn], labels
         if pid not in players or (players[pid].merged_into_player_id or pid) not in member_ok
     ]
     if missing:
-        raise errors.PlayerNotInTeam(details=[ErrorDetail(field="lineups", reason=f"이 팀에 없는 사람이 {len(missing)}명 있어요.")])
+        raise errors.PlayerNotInTeam(details=[ErrorDetail(field="lineups", reason=L(f"이 팀에 없는 사람이 {len(missing)}명 있어요.", f"{len(missing)} {'person is' if len(missing) == 1 else 'people are'} not in this team."))])
     return into
 
 
@@ -201,14 +209,14 @@ def _finish(db: Session, event: Event) -> None:
 def _guard(db: Session, event: Event) -> None:
     """쓰기 경로 공통 — 취소된 일정 거부, 그리고 첫 쓰기 전에 팀 잠금 (모듈 docstring 의 잠금 순서)."""
     if event.status == EventStatus.CANCELED:
-        raise errors.ValidationError("취소된 일정에는 기록을 남길 수 없어요.")
+        raise errors.ValidationError(L("취소된 일정에는 기록을 남길 수 없어요.", "You can't record scores for a canceled event."))
     lock_team_stats(db, event.team_id)
 
 
 def add_quarter(db: Session, event: Event, by: User, body: QuarterIn) -> Quarter:
     _guard(db, event)
     if db.scalar(select(Quarter.id).where(Quarter.event_id == event.id, Quarter.quarter_no == body.quarter_no)):
-        raise errors.QuarterExists(f"{body.quarter_no}쿼터는 이미 기록했어요. 고치려면 기록 화면에서 저장해 주세요.")
+        raise errors.QuarterExists(L(f"{body.quarter_no}쿼터는 이미 기록했어요. 고치려면 기록 화면에서 저장해 주세요.", f"Quarter {body.quarter_no} is already recorded. To change it, save from the record screen."))
     q = Quarter(event_id=event.id, quarter_no=body.quarter_no, black_score=0, white_score=0, duration_min=body.duration_min, recorded_by=by.id)
     db.add(q)
     db.flush()
@@ -224,7 +232,7 @@ def bulk_save(db: Session, event: Event, by: User, body: QuarterBulkSave) -> Qua
     _guard(db, event)
     nos = [q.quarter_no for q in body.quarters]
     if len(set(nos)) != len(nos):
-        raise errors.ValidationError("같은 쿼터 번호가 두 번 들어 있어요.")
+        raise errors.ValidationError(L("같은 쿼터 번호가 두 번 들어 있어요.", "The same quarter number is in there twice."))
     existing = {q.quarter_no: q for q in db.scalars(select(Quarter).where(Quarter.event_id == event.id).options(selectinload(Quarter.lineups))).all()}
     created = updated = deleted = 0
     names = _squad_names(db, event)
@@ -283,7 +291,7 @@ def delete_quarter(db: Session, q: Quarter) -> None:
 def _load(db: Session, quarter_id: int) -> Quarter:
     q = db.get(Quarter, quarter_id, options=[selectinload(Quarter.lineups)], populate_existing=True)
     if q is None:
-        raise errors.NotFound("쿼터를 찾을 수 없어요.")
+        raise errors.NotFound(L("쿼터를 찾을 수 없어요.", "Couldn't find the quarter."))
     return q
 
 

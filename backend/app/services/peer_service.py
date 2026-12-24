@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core import errors
 from app.core.config import get_settings
+from app.core.i18n import L
 from app.db.session import lock_team_stats
 from app.models import (
     AssignmentCandidate,
@@ -46,6 +47,7 @@ from app.models.enums import (
     PlayerStatus,
     TargetSide,
     VoteType,
+    squad_name_en,
 )
 from app.schemas.peer import (
     CompatiblePlayer,
@@ -174,7 +176,7 @@ def submit(db: Session, event: Event, me: Player, body: PostGameSurveyIn) -> Pos
     if not is_open(event):
         raise errors.SurveyNotOpen()
     if my_survey(db, event, respondent.id) is not None:
-        raise errors.AlreadySubmitted("이 일정 투표는 이미 했어요.")
+        raise errors.AlreadySubmitted(L("이 일정 투표는 이미 했어요.", "You've already voted for this event."))
     attendee_ids = {p.id for p in _attending_players(db, event)}
     squads = _squad_of(db, event)
     my_squad = squads.get(respondent.id)
@@ -189,20 +191,23 @@ def submit(db: Session, event: Event, me: Player, body: PostGameSurveyIn) -> Pos
     per_side: dict[TargetSide | None, int] = defaultdict(int)
     for v in body.votes:
         if v.vote_type != VoteType.PLAY_AGAIN:
-            raise errors.ValidationError("'다음에 같이 뛰고 싶은 사람' 투표만 받아요.")
+            raise errors.ValidationError(L("'다음에 같이 뛰고 싶은 사람' 투표만 받아요.", "Only \"Who you'd like to play with\" votes are accepted."))
         if v.target_player_id == respondent.id:
             raise errors.SelfVoteNotAllowed()
         if v.target_player_id not in attendee_ids:
-            raise errors.ValidationError("그날 참석자만 고를 수 있어요.")
+            raise errors.ValidationError(L("그날 참석자만 고를 수 있어요.", "You can only pick people who went that day."))
         if v.target_player_id in seen:
-            raise errors.ValidationError("같은 사람을 두 번 고를 수 없어요.")
+            raise errors.ValidationError(L("같은 사람을 두 번 고를 수 없어요.", "You can't pick the same person twice."))
         seen.add(v.target_player_id)
         per_side[side_of(v.target_player_id)] += 1
     for side, n in per_side.items():
         if side is None and n > 2 * MAX_PER_SIDE:
-            raise errors.ValidationError(f"최대 {2 * MAX_PER_SIDE}명까지 고를 수 있어요.")
+            raise errors.ValidationError(L(f"최대 {2 * MAX_PER_SIDE}명까지 고를 수 있어요.", f"You can pick up to {2 * MAX_PER_SIDE} people."))
         if side is not None and n > MAX_PER_SIDE:
-            raise errors.ValidationError(f"{'같은 팀' if side == TargetSide.SAME_TEAM else '상대 팀'}에서는 최대 {MAX_PER_SIDE}명까지 고를 수 있어요.")
+            raise errors.ValidationError(L(
+                f"{'같은 팀' if side == TargetSide.SAME_TEAM else '상대 팀'}에서는 최대 {MAX_PER_SIDE}명까지 고를 수 있어요.",
+                f"You can pick up to {MAX_PER_SIDE} people from {'your squad' if side == TargetSide.SAME_TEAM else 'the other squad'}.",
+            ))
     lock_team_stats(db, event.team_id)  # 투표 행을 쓰기 전에 (잠금 순서 — recompute_team_chemistry 가 다시 걸어도 재진입)
     survey = PostGameSurvey(event_id=event.id, respondent_player_id=respondent.id, submitted_at=datetime.now(UTC))
     for v in body.votes:
@@ -212,7 +217,7 @@ def submit(db: Session, event: Event, me: Player, body: PostGameSurveyIn) -> Pos
         db.flush()
     except IntegrityError:  # 같은 사람이 두 기기에서 동시에 제출 — 먼저 온 쪽만 남는다
         db.rollback()
-        raise errors.AlreadySubmitted("이 일정 투표는 이미 했어요.") from None
+        raise errors.AlreadySubmitted(L("이 일정 투표는 이미 했어요.", "You've already voted for this event.")) from None
     recompute_team_chemistry(db, event.team_id)
     db.commit()
     return survey
@@ -222,10 +227,14 @@ def share_message(db: Session, event: Event) -> ShareMessage:
     responded, total = progress(db, event)
     link = f"{get_settings().frontend_base_url.rstrip('/')}/events/{event.id}/vote"
     result = _result_line(db, event)
-    text = (
+    # 보내는 사람(매니저)의 언어로 만든다. 영어 날짜는 "Dec 27" (docs/12 문체)
+    text = L(
         f"[HOOPLY] {event.event_date.month}/{event.event_date.day} 경기 어땠어요?\n"
         + (f"결과: {result}\n" if result else "")
-        + f"다음에 같이 뛰고 싶은 사람에게 투표해 주세요 (30초)\n{link}"
+        + f"다음에 같이 뛰고 싶은 사람에게 투표해 주세요 (30초)\n{link}",
+        f"[HOOPLY] How was the game on {event.event_date:%b} {event.event_date.day}?\n"
+        + (f"Result: {result}\n" if result else "")
+        + f"Vote for who you'd like to play with next time (30 seconds)\n{link}",
     )
     return ShareMessage(text=text, link=link, responded=responded, total=total, open=is_open(event), opens_at=opens_at(event))
 
@@ -239,10 +248,17 @@ def _result_line(db: Session, event: Event) -> str | None:
     s = quarter_service.list_quarters(db, event).summary
     if not s.quarter_count:
         return None
+    quarters_en = f"{s.quarter_count} quarter{'' if s.quarter_count == 1 else 's'}"
     if len(s.squads) == 2:
         a, b = s.squads
-        return f"{a.squad_name} {a.points_for} : {b.points_for} {b.squad_name} · {s.quarter_count}쿼터"
-    return " · ".join(f"{t.squad_name} {t.wins}승" for t in s.squads) + f" · {s.quarter_count}쿼터"
+        return L(
+            f"{a.squad_name} {a.points_for} : {b.points_for} {b.squad_name} · {s.quarter_count}쿼터",
+            f"{squad_name_en(a.squad_name)} {a.points_for} : {b.points_for} {squad_name_en(b.squad_name)} · {quarters_en}",
+        )
+    return L(
+        " · ".join(f"{t.squad_name} {t.wins}승" for t in s.squads) + f" · {s.quarter_count}쿼터",
+        " · ".join(f"{squad_name_en(t.squad_name)} {t.wins}W" for t in s.squads) + f" · {quarters_en}",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -577,7 +593,7 @@ def _period_range(period: str) -> tuple[date, date]:
         else:
             raise ValueError(period)
     except ValueError:
-        raise errors.ValidationError("기간을 다시 골라 주세요.") from None
+        raise errors.ValidationError(L("기간을 다시 골라 주세요.", "Pick the period again.")) from None
     return lo, hi
 
 
@@ -724,14 +740,14 @@ def leaderboard(db: Session, team_id: int, *, metric: str, period: str | None, i
         if metric == "attendance":
             n_el = eligible[p.id]
             value = Decimal(str(round(attended[p.id] / n_el, 2))) if n_el else Decimal(0)
-            detail = f"{attended[p.id]}/{n_el}회" if n_el else "해당 없음"
+            detail = L(f"{attended[p.id]}/{n_el}회", f"{attended[p.id]}/{n_el} events") if n_el else L("해당 없음", "No events")
             has_data = n_el > 0
         elif metric == "quarters":
-            value, detail = Decimal(quarters[p.id]), f"{quarters[p.id]}쿼터"
+            value, detail = Decimal(quarters[p.id]), L(f"{quarters[p.id]}쿼터", f"{quarters[p.id]} quarter{'' if quarters[p.id] == 1 else 's'}")
             has_data = quarters[p.id] > 0
         else:
             value = Decimal(str(round(float(residuals[p.id]), 1)))
-            detail = f"출전 {quarters[p.id]}쿼터" if quarters[p.id] else "출전 없음"
+            detail = L(f"출전 {quarters[p.id]}쿼터", f"Played {quarters[p.id]} quarter{'' if quarters[p.id] == 1 else 's'}") if quarters[p.id] else L("출전 없음", "Didn't play")
             has_data = quarters[p.id] > 0
         out.append((has_data, LeaderboardEntry(player=to_card(p, include_grade=include_grade), value=value, detail=detail)))
     # 그 기간에 기록이 아예 없는 사람은 맨 아래로. 0 을 성적으로 치면 못한 사람이 안 나온 사람보다 아래로 간다

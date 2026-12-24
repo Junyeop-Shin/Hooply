@@ -160,6 +160,12 @@ SERIES = [  # (묶음 키, 칸 이름, 그림, 시트 설명)
     ("VOTES", "투표", "ballot", "경기 후 투표에 응답한 만큼 올라가요."),
     ("PLAY_AGAIN", "동료 지목", "people", "'다음에 같이 뛰고 싶은 사람'으로 지목받은 만큼 올라가요."),
 ]
+SERIES_EN = {  # 묶음 키 → (영어 칸 이름, 영어 시트 설명) — 앱에서 L('한국어', 'English') 로 나란히 적힌다 (docs/12)
+    "QUARTERS": ("Quarters played", "Goes up with each recorded quarter you play."),
+    "ATTEND": ("Attendance", "Goes up with each past event you attended."),
+    "VOTES": ("Votes", "Goes up each time you answer a post-game vote."),
+    "PLAY_AGAIN": ("Teammate picks", "Goes up each time someone picks you as a player they'd like to play with."),
+}
 
 
 def svg_file(frame: str, pict: str) -> str:
@@ -175,12 +181,14 @@ def write_ts() -> None:
     # 앱: 잠김 색은 화면 토큰을 따라 다크 모드에서도 자연스럽게
     fr = frames('style="fill:var(--color-line)"', 'style="fill:var(--color-sunken)"')
     js = lambda s: s.replace("\\", "\\\\").replace("`", "\\`")  # noqa: E731
+    q = lambda s: f'"{s}"' if "'" in s else f"'{s}'"  # noqa: E731 — 영어 문구의 따옴표: 아포스트로피가 있으면 큰따옴표로
     lines = [
         "/**",
         " * 배지 아이콘 SVG 조각 — 자동 생성 파일. 직접 고치지 말고 docs/badges/badge_art.py 를 고친 뒤",
         " *   python3 docs/badges/badge_art.py",
         " * 를 실행한다. 조합은 components/badge-icon.tsx, 규칙은 docs/06-배지.md.",
         " */",
+        "import { L } from '../lib/i18n'",
         "export type BadgeFrame = 'locked' | 'single' | 'bronze' | 'silver' | 'gold'",
         f"export type BadgePict = {' | '.join(repr(k) for k in PICTS)}",
         "",
@@ -202,7 +210,10 @@ def write_ts() -> None:
         *[f"  {code}: '{p}',  // {name}" for code, name, p in SINGLES],
         "}",
         "export const SERIES_INFO: Record<string, { title: string; pict: BadgePict; desc: string }> = {",
-        *[f"  {key}: {{ title: '{name}', pict: '{p}', desc: \"{d}\" }}," for key, name, p, d in SERIES],
+        *[
+            f"  {key}: {{ title: L('{name}', {q(SERIES_EN[key][0])}), pict: '{p}', desc: L(\"{d}\", {q(SERIES_EN[key][1])}) }},"
+            for key, name, p, d in SERIES
+        ],
         "}",
         "",
     ]

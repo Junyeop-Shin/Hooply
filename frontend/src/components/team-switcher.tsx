@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import type { TeamMembershipView } from '../api/types'
 import { Badge, Sheet } from './ui'
+import { L, count } from '../lib/i18n'
 
 export function TeamSwitcher({ teams, currentId, primaryTeamId }: { teams: TeamMembershipView[]; currentId: number; primaryTeamId: number | null }) {
   const nav = useNavigate()
@@ -23,10 +24,10 @@ export function TeamSwitcher({ teams, currentId, primaryTeamId }: { teams: TeamM
   return (
     <>
       {/* 남색 머리 위의 글자 버튼 — "팀 관리"와 같은 모양 (docs/11 규칙 9) */}
-      <button type="button" onClick={() => setOpen(true)} className="flex min-h-11 items-center px-2 text-sm font-semibold text-court-300">팀 변경</button>
+      <button type="button" onClick={() => setOpen(true)} className="flex min-h-11 items-center px-2 text-sm font-semibold text-court-300">{L('팀 변경', 'Switch team')}</button>
       {/* 머리(TopBar) 안에 그리면 머리의 쌓임 순서에 갇혀 하단 메뉴 아래로 깔린다 — body 에 바로 그린다 */}
       {open && createPortal(
-        <Sheet label="팀 변경" title="팀 변경" onClose={() => setOpen(false)} tall={false}>
+        <Sheet label={L('팀 변경', 'Switch team')} title={L('팀 변경', 'Switch team')} onClose={() => setOpen(false)} tall={false}>
           <ul className="mt-3 divide-y divide-line">
             {teams.map((t) => {
               const current = t.team_id === currentId
@@ -38,10 +39,10 @@ export function TeamSwitcher({ teams, currentId, primaryTeamId }: { teams: TeamM
                   >
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate text-[15px] font-semibold ${current ? 'text-brand-ink' : 'text-ink'}`}>{t.team_name}</span>
-                      <span className="block text-xs text-muted">{t.role === 'MANAGER' ? '매니저' : '팀원'} · 팀원 {t.member_count}명</span>
+                      <span className="block text-xs text-muted">{L(`${t.role === 'MANAGER' ? '매니저' : '팀원'} · 팀원 ${t.member_count}명`, `${t.role === 'MANAGER' ? 'Manager' : 'Member'} · ${count(t.member_count, 'member')}`)}</span>
                     </span>
-                    {primaryTeamId === t.team_id && <Badge tone="court">기본</Badge>}
-                    {current && <span className="shrink-0 text-xs font-semibold text-brand-ink">지금 보는 팀</span>}
+                    {primaryTeamId === t.team_id && <Badge tone="court">{L('기본', 'Default')}</Badge>}
+                    {current && <span className="shrink-0 text-xs font-semibold text-brand-ink">{L('지금 보는 팀', 'Viewing now')}</span>}
                   </button>
                 </li>
               )

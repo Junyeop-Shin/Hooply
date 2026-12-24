@@ -12,6 +12,7 @@ from datetime import date, datetime, time
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.i18n import L
 from app.models.enums import AttendanceStatus, Position
 from app.schemas.common import ORMModel, PlayerCard
 
@@ -105,7 +106,7 @@ class AttendanceUpdate(BaseModel):
     @classmethod
     def _no_waitlist(cls, v: AttendanceStatus) -> AttendanceStatus:
         if v == AttendanceStatus.WAITLIST:
-            raise ValueError("대기는 정원이 찼을 때 서버가 정해요. 참석(ATTEND)을 보내 주세요.")
+            raise ValueError(L("대기는 정원이 찼을 때 서버가 정해요. 참석(ATTEND)을 보내 주세요.", "Waitlist is set by the server when the event is full. Send Going (ATTEND)."))
         return v
 
 
@@ -194,7 +195,7 @@ class EventGuestUpdate(BaseModel):
     @classmethod
     def _no_waitlist(cls, v: AttendanceStatus | None) -> AttendanceStatus | None:
         if v == AttendanceStatus.WAITLIST:
-            raise ValueError("대기는 정원이 찼을 때 서버가 정해요. 참석(ATTEND)을 보내 주세요.")
+            raise ValueError(L("대기는 정원이 찼을 때 서버가 정해요. 참석(ATTEND)을 보내 주세요.", "Waitlist is set by the server when the event is full. Send Going (ATTEND)."))
         return v
 
 

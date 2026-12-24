@@ -12,6 +12,7 @@ import { useModal } from './use-modal'
 import { API_ORIGIN } from '../api/client'
 import type { ApprovalStatus, SkillGrade, TeamRole, TeamStatus } from '../api/types'
 import { useLoadingMark, useOverlayActive } from '../store/loading'
+import { L } from '../lib/i18n'
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -136,17 +137,17 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'cour
 }
 
 export function TeamStatusBadge({ status, approval }: { status: TeamStatus; approval?: ApprovalStatus }) {
-  if (approval === 'REJECTED') return <Badge>승인 거절</Badge>
-  if (approval === 'PENDING') return <Badge tone="warn">승인 대기</Badge>
-  if (status === 'ACTIVE') return <Badge tone="success">운영 중</Badge>
-  if (status === 'PENDING') return <Badge tone="warn">팀원 모으는 중</Badge>
-  return <Badge>보관된 팀</Badge>
+  if (approval === 'REJECTED') return <Badge>{L('승인 거절', 'Rejected')}</Badge>
+  if (approval === 'PENDING') return <Badge tone="warn">{L('승인 대기', 'Pending approval')}</Badge>
+  if (status === 'ACTIVE') return <Badge tone="success">{L('운영 중', 'Active')}</Badge>
+  if (status === 'PENDING') return <Badge tone="warn">{L('팀원 모으는 중', 'Gathering members')}</Badge>
+  return <Badge>{L('보관된 팀', 'Archived team')}</Badge>
 }
 
 /** 역할 배지 — 글자 수가 달라도 폭을 같게 해서 옆의 실력 배지가 세로로 정렬되게 한다 */
 export function RoleBadge({ role }: { role: TeamRole }) {
   const styles = role === 'MANAGER' ? 'bg-brand-soft text-brand-ink' : 'bg-info-soft text-info-ink'
-  return <span className={cx('inline-flex w-14 items-center justify-center rounded-md py-0.5 text-xs font-bold', styles)}>{role === 'MANAGER' ? '매니저' : '팀원'}</span>
+  return <span className={cx('inline-flex w-14 items-center justify-center rounded-md py-0.5 text-xs font-bold', styles)}>{role === 'MANAGER' ? L('매니저', 'Manager') : L('팀원', 'Member')}</span>
 }
 
 /** 실력 등급 원형 배지. 등급 없음 = 데이터 부족 (5.4절 예외 시나리오) */
@@ -160,7 +161,7 @@ export function GradeDot({ grade, small }: { grade: SkillGrade | null; small?: b
   }
   return (
     <span
-      role="img" aria-label={grade ? `실력 등급 ${grade}` : '실력 정보 없음'}
+      role="img" aria-label={grade ? L(`실력 등급 ${grade}`, `Skill grade ${grade}`) : L('실력 정보 없음', 'No skill data')}
       className={cx(
         'inline-flex shrink-0 items-center justify-center rounded-full font-bold',
         small ? 'size-5 text-[11px]' : 'size-8 text-sm',
@@ -226,7 +227,7 @@ export function Sheet({ label, title, onClose, tall = true, children }: {
         <div className="flex items-start justify-between">
           <h3 className="text-lg font-bold text-ink">{title}</h3>
           {/* 보이는 ×는 작게, 누르는 칸은 44px */}
-          <button type="button" onClick={onClose} aria-label="닫기" className="-mr-2.5 -mt-2.5 flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-faint active:bg-sunken">×</button>
+          <button type="button" onClick={onClose} aria-label={L('닫기', 'Close')} className="-mr-2.5 -mt-2.5 flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-faint active:bg-sunken">×</button>
         </div>
         {children}
       </div>
@@ -252,7 +253,7 @@ export function Spinner({ page = false }: { page?: boolean }) {
 }
 
 /** 불러오지 못했을 때 — 빈 화면("일정이 없어요")으로 오해하지 않게 오류와 다시 시도 버튼을 보여 준다 */
-export function LoadError({ message = '불러오지 못했어요.', onRetry, retrying }: { message?: string; onRetry: () => void; retrying?: boolean }) {
+export function LoadError({ message = L('불러오지 못했어요.', "Couldn't load."), onRetry, retrying }: { message?: string; onRetry: () => void; retrying?: boolean }) {
   return (
     <Alert>
       <div className="flex items-center justify-between gap-3">
@@ -261,7 +262,7 @@ export function LoadError({ message = '불러오지 못했어요.', onRetry, ret
           type="button" onClick={onRetry} disabled={retrying}
           className="-my-2 -mr-1.5 min-h-11 shrink-0 rounded-lg px-3 text-sm font-semibold underline underline-offset-2 disabled:opacity-50"
         >
-          {retrying ? '다시 불러오는 중…' : '다시 시도'}
+          {retrying ? L('다시 불러오는 중…', 'Loading again…') : L('다시 시도', 'Try again')}
         </button>
       </div>
     </Alert>

@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core import errors
+from app.core.i18n import L
 from app.db.session import lock_team_stats
 from app.models import (
     AssignmentCandidate,
@@ -82,7 +83,7 @@ def create_event(db: Session, team: Team, by: User, body: EventCreate) -> Event:
         from app.models.enums import ApprovalStatus
 
         if team.approval_status != ApprovalStatus.APPROVED:
-            raise errors.TeamNotActive("관리자 승인이 끝나면 일정을 만들 수 있어요.")
+            raise errors.TeamNotActive(L("관리자 승인이 끝나면 일정을 만들 수 있어요.", "You can create events once an admin approves the team."))
         raise errors.TeamNotActive()
     # 종료 ≤ 시작은 자정을 넘기는 일정(22:00~00:30)으로 받는다 — ends_at 이 다음 날로 해석한다
     event = Event(team_id=team.id, created_by=by.id, **body.model_dump())
@@ -97,7 +98,7 @@ def create_event(db: Session, team: Team, by: User, body: EventCreate) -> Event:
 def close_rsvp(db: Session, event: Event) -> Event:
     """응답 마감 시각 전에 매니저가 응답을 닫는다 (status OPEN → CLOSED). 이후 본인 응답은 422 RSVP_CLOSED, 매니저 대리 응답은 계속 가능."""
     if event.status != EventStatus.OPEN:
-        raise errors.ValidationError("응답을 받고 있는 일정만 마감할 수 있어요.")
+        raise errors.ValidationError(L("응답을 받고 있는 일정만 마감할 수 있어요.", "You can only close responses for an event that's taking them."))
     event.status = EventStatus.CLOSED
     db.commit()
     return event
@@ -114,13 +115,13 @@ def reopen_rsvp(db: Session, event: Event) -> Event:
     """미리 마감한 응답을 다시 받는다 (CLOSED → OPEN, docs/09 2-2). 팀을 확정한 뒤에는 안 된다 — 확정 뒤 참석 변경은
     매니저만 하기로 했다. 마감 시각이 이미 지났으면 열어도 바로 닫혀 보이므로, 일정 고치기에서 마감을 늦추게 안내한다."""
     if event.status != EventStatus.CLOSED:
-        raise errors.ValidationError("응답을 마감한 일정만 다시 받을 수 있어요.")
+        raise errors.ValidationError(L("응답을 마감한 일정만 다시 받을 수 있어요.", "You can only reopen responses for an event whose responses are closed."))
     if assignment_service.adopted_candidate(db, event) is not None:
-        raise errors.ValidationError("팀을 확정한 일정은 응답을 다시 받을 수 없어요. 참석이 바뀌면 참석 관리에서 대신 바꿔 주세요.")
+        raise errors.ValidationError(L("팀을 확정한 일정은 응답을 다시 받을 수 없어요. 참석이 바뀌면 참석 관리에서 대신 바꿔 주세요.", "Responses can't be reopened after squads are confirmed. If someone's attendance changes, change it for them in Manage attendance."))
     if has_ended(event):
-        raise errors.ValidationError("끝난 일정은 응답을 다시 받을 수 없어요. 참석이 바뀌면 참석 관리에서 대신 바꿔 주세요.")
+        raise errors.ValidationError(L("끝난 일정은 응답을 다시 받을 수 없어요. 참석이 바뀌면 참석 관리에서 대신 바꿔 주세요.", "Responses can't be reopened for an event that has ended. If someone's attendance changes, change it for them in Manage attendance."))
     if _deadline_passed(event):
-        raise errors.ValidationError("응답 마감 시각이 지났어요. 일정 수정에서 마감을 늦추면 다시 받을 수 있어요.")
+        raise errors.ValidationError(L("응답 마감 시각이 지났어요. 일정 수정에서 마감을 늦추면 다시 받을 수 있어요.", "The response deadline has passed. Move the deadline later in Edit event to reopen responses."))
     event.status = EventStatus.OPEN
     db.commit()
     return event
@@ -162,7 +163,7 @@ def delete_event(db: Session, event: Event) -> None:
     경기 기록(쿼터)이 있는 일정(DONE)은 실력 지표의 근거라서 지우지 않는다. 쿼터를 먼저 지우면 지울 수 있다.
     """
     if event.status == EventStatus.DONE:
-        raise errors.ValidationError("경기 기록이 있는 일정은 삭제할 수 없어요. 쿼터 기록을 먼저 삭제해 주세요.")
+        raise errors.ValidationError(L("경기 기록이 있는 일정은 삭제할 수 없어요. 쿼터 기록을 먼저 삭제해 주세요.", "You can't delete an event that has a game record. Delete the quarter scores first."))
     team_id = event.team_id
     guest_ids = list(
         db.scalars(
@@ -352,7 +353,7 @@ def respond(
 ) -> EventAttendance:
     """본인 참석 응답. `history=True` 는 지난 모임을 그대로 재현할 때(데모 데이터)만 — 응답 마감 검사를 건너뛴다."""
     if me.id is None:
-        raise errors.NotAMember("비소속 관리자는 본인 응답을 남길 수 없어요. 참가자 대리 응답을 쓰세요.")
+        raise errors.NotAMember(L("비소속 관리자는 본인 응답을 남길 수 없어요. 참가자 대리 응답을 쓰세요.", "An admin who isn't in the team can't reply for themselves. Reply on a member's behalf instead."))
     if not history and not rsvp_open(event):
         raise errors.RsvpClosed()
     row = _get_row(db, event.id, me.id) or EventAttendance(event_id=event.id, player_id=me.id)
@@ -372,7 +373,7 @@ def set_attendance(
     `over_capacity` — 매니저는 정원을 넘겨 참석으로 넣을 수 있다. False 면 정원이 찼을 때 대기로.
     """
     if player.team_id != event.team_id or player.status != PlayerStatus.ACTIVE:
-        raise errors.NotFound("이 팀 사람이 아니에요.")
+        raise errors.NotFound(L("이 팀 사람이 아니에요.", "This person isn't in this team."))
     row = _get_row(db, event.id, player.id) or EventAttendance(event_id=event.id, player_id=player.id)
     if note is not None:
         row.note = note
@@ -569,11 +570,14 @@ def attendance_list(db: Session, event: Event, me: Player, viewer: User, status_
     bigman = sum(1 for _, p in attend if any(pp.can_play and pp.position in (Position.PF, Position.C) for pp in p.positions))
     warnings = []
     if len(attend) < TEAM_COUNT_DEFAULT * 5:
-        warnings.append(f"{TEAM_COUNT_DEFAULT}팀을 만들려면 최소 {TEAM_COUNT_DEFAULT * 5}명이 필요해요 (현재 {len(attend)}명)")
+        warnings.append(L(
+            f"{TEAM_COUNT_DEFAULT}팀을 만들려면 최소 {TEAM_COUNT_DEFAULT * 5}명이 필요해요 (현재 {len(attend)}명)",
+            f"You need at least {TEAM_COUNT_DEFAULT * 5} people going to make {TEAM_COUNT_DEFAULT} squads (now {len(attend)})",
+        ))
     if attend and handler < TEAM_COUNT_DEFAULT:
-        warnings.append(f"볼 운반(1번)을 맡을 사람이 {handler}명뿐이라 팀마다 1명씩 두기 어려워요")
+        warnings.append(L(f"볼 운반(1번)을 맡을 사람이 {handler}명뿐이라 팀마다 1명씩 두기 어려워요", f"Only {handler} can bring the ball up (PG), so it's hard to put one on every squad"))
     if attend and bigman < TEAM_COUNT_DEFAULT:
-        warnings.append(f"골밑(4·5번)을 맡을 사람이 {bigman}명뿐이라 팀마다 1명씩 두기 어려워요")
+        warnings.append(L(f"골밑(4·5번)을 맡을 사람이 {bigman}명뿐이라 팀마다 1명씩 두기 어려워요", f"Only {bigman} can play inside (PF · C), so it's hard to put one on every squad"))
     summary = AttendanceSummary(
         attend=len(attend),
         absent=sum(1 for row, _ in entries if row and row.status == AttendanceStatus.ABSENT),
@@ -604,18 +608,18 @@ def register_guest(db: Session, event: Event, me: Player, by: User, body: EventG
     `history=True` 는 지난 모임 재현(데모 데이터)용 — 응답 마감 뒤 팀원 등록 금지를 건너뛴다.
     """
     if event.status == EventStatus.CANCELED:
-        raise errors.ValidationError("취소된 일정에는 게스트를 등록할 수 없어요.")
+        raise errors.ValidationError(L("취소된 일정에는 게스트를 등록할 수 없어요.", "You can't add a guest to a canceled event."))
     is_manager = me.role == TeamRole.MANAGER or guest_service.is_manager(db, by, event.team_id)
     if not history and not rsvp_open(event) and not is_manager:
         # 응답 마감 · 팀 확정 뒤 참석 변경은 매니저만 (사용자 결정, docs/09) — 확정한 팀이 매니저 모르게 바뀌지 않게
-        raise errors.RsvpClosed("응답이 마감돼서 매니저만 게스트를 추가할 수 있어요. 매니저에게 알려 주세요.")
+        raise errors.RsvpClosed(L("응답이 마감돼서 매니저만 게스트를 추가할 수 있어요. 매니저에게 알려 주세요.", "Responses are closed, so only a manager can add a guest. Let a manager know."))
     if body.preferred_position and body.preferred_position not in body.playable_positions:
         body = body.model_copy(update={"playable_positions": [body.preferred_position, *body.playable_positions]})  # 선호 포지션은 가능 포지션에 자동 포함
     team = db.get(Team, event.team_id)
     if body.existing_player_id is not None:
         guest = guest_service.require_guest(db, body.existing_player_id)
         if guest.team_id != event.team_id or guest.merged_into_player_id is not None:
-            raise errors.NotFound("이 팀 게스트가 아니에요.")
+            raise errors.NotFound(L("이 팀 게스트가 아니에요.", "This isn't a guest of this team."))
         # 재방문: 새 정보를 주면 고친다 — 단 '고치기' 와 같은 권한(그 게스트를 초대한 사람 · 매니저)일 때만.
         # 그 밖의 팀원은 기록만 이어 붙인다. 등급을 볼 수 없는 팀원이 매니저가 매긴 등급을 모르고 덮어쓰지 않게 (docs/09)
         if guest_service.can_manage_guest(db, by, guest):
@@ -684,7 +688,7 @@ def my_presets(db: Session, team_id: int, by: User) -> list[GuestInvitePreset]:
 def _require_rsvp_open_or_manager(db: Session, event: Event, by: User) -> None:
     """응답 마감 · 팀 확정 뒤 참석 변경은 매니저만 — 게스트 추가와 같은 규칙 (확정한 팀이 매니저 모르게 바뀌지 않게)."""
     if not rsvp_open(event) and not guest_service.is_manager(db, by, event.team_id):
-        raise errors.RsvpClosed("응답이 마감돼서 매니저만 게스트 참석을 바꿀 수 있어요. 매니저에게 알려 주세요.")
+        raise errors.RsvpClosed(L("응답이 마감돼서 매니저만 게스트 참석을 바꿀 수 있어요. 매니저에게 알려 주세요.", "Responses are closed, so only a manager can change a guest's attendance. Let a manager know."))
 
 
 def update_event_guest(db: Session, event: Event, me: Player, by: User, guest: Player, body: EventGuestUpdate) -> AttendanceView:
@@ -694,7 +698,7 @@ def update_event_guest(db: Session, event: Event, me: Player, by: User, guest: P
         _require_rsvp_open_or_manager(db, event, by)
     row = _get_row(db, event.id, guest.id)
     if row is None:
-        raise errors.NotFound("이 일정에 등록하지 않은 게스트예요.")
+        raise errors.NotFound(L("이 일정에 등록하지 않은 게스트예요.", "This guest isn't added to this event."))
     fields = body.model_dump(exclude_unset=True)
     guest_service.update_guest(
         db, guest, by, display_name=body.display_name, skill_grade=body.skill_grade,
@@ -722,7 +726,7 @@ def remove_event_guest(db: Session, event: Event, by: User, guest: Player) -> No
     _require_rsvp_open_or_manager(db, event, by)
     row = _get_row(db, event.id, guest.id)
     if row is None:
-        raise errors.NotFound("이 일정에 등록하지 않은 게스트예요.")
+        raise errors.NotFound(L("이 일정에 등록하지 않은 게스트예요.", "This guest isn't added to this event."))
     was_attending = row.status == AttendanceStatus.ATTEND
     db.delete(row)
     db.flush()

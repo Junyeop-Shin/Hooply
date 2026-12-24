@@ -13,7 +13,8 @@ import { toast } from '../store/feedback'
 import { fmtEvent } from '../lib/format'
 import { invalidateAssignment } from '../lib/invalidate'
 import { isChunkLoadError } from '../lib/stale-chunk'
-import { squadName, squadStyle } from '../lib/squads'
+import { shownSquadName, squadName, squadStyle } from '../lib/squads'
+import { L, isEn, people } from '../lib/i18n'
 import { AiExplainCard, AiMessageCard } from './ai-cards'
 import { FirstTimeTip } from './tutorial'
 import { Badge, Button, Card, GradeDot, LoadError, SectionTitle, Spinner } from './ui'
@@ -33,10 +34,10 @@ export function SquadCard({ squad, picked, onPick, showSkill, highlightId, marks
   return (
     <div className={`min-w-0 rounded-2xl border-2 ${narrow ? 'p-2' : 'p-3'} ${st.card}`}>
       <div className={`flex flex-wrap items-center justify-between gap-1 font-bold ${narrow ? 'text-xs' : 'text-sm'}`}>
-        <span>{title ?? squad.squad_name} ({squad.members.length})</span>
-        {!compact && showSkill && squad.avg_skill !== null && <Badge tone="navy">{narrow ? '' : '평균 '}{Number(squad.avg_skill) > 0 ? '+' : ''}{squad.avg_skill}</Badge>}
+        <span>{title ?? shownSquadName(squad.squad_name)} ({squad.members.length})</span>
+        {!compact && showSkill && squad.avg_skill !== null && <Badge tone="navy">{narrow ? '' : L('평균 ', 'Average ')}{Number(squad.avg_skill) > 0 ? '+' : ''}{squad.avg_skill}</Badge>}
       </div>
-      {!compact && squad.avg_height_cm !== null && <p className={`text-[11px] ${st.sub}`}>{narrow ? '' : '평균 키 '}{squad.avg_height_cm}cm</p>}
+      {!compact && squad.avg_height_cm !== null && <p className={`text-[11px] ${st.sub}`}>{narrow ? '' : L('평균 키 ', 'Average height ')}{squad.avg_height_cm}cm</p>}
       <ul className="mt-2 space-y-1">
         {squad.members.map((m) => {
           const pos = squad.assigned_positions[m.id]
@@ -52,14 +53,14 @@ export function SquadCard({ squad, picked, onPick, showSkill, highlightId, marks
                 <span className={`${narrow ? 'w-4 text-[9px]' : 'w-6 text-[11px]'} shrink-0 font-bold ${st.sub}`}>{pos ?? '—'}</span>
                 {/* 이름이 한 줄을 다 쓰고(길면 줄바꿈), 표시는 이름 아래 작은 줄로 — 옆에 두면 이름이 한두 글자로 잘렸다 */}
                 <span className="min-w-0 flex-1">
-                  <span className="block break-all font-medium leading-tight">{m.display_name}{me ? ' (나)' : ''}</span>
+                  <span className="block break-all font-medium leading-tight">{m.display_name}{me ? L(' (나)', ' (you)') : ''}</span>
                   {(m.kind === 'GUEST' || squad.manual_override_ids.includes(m.id) || marks?.locked.has(m.id) || marks?.pinned.has(m.id) || marks?.sepGroup.has(m.id)) && (
                     <span className="mt-0.5 flex flex-wrap gap-0.5">
-                      {m.kind === 'GUEST' && <span className={chip('bg-sunken text-ink-2')}>{tag('게스트', 'G')}</span>}
-                      {squad.manual_override_ids.includes(m.id) && <span role="img" aria-label="직접 옮김" className={chip('bg-warn-soft text-warn-ink')}>↔</span>}
-                      {marks?.locked.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag('묶음', '묶')}{marks.locked.get(m.id)}</span>}
-                      {marks?.pinned.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag('미리', '미')}</span>}
-                      {marks?.sepGroup.has(m.id) && <span className={chip('bg-danger-soft text-danger-ink')}>{tag('갈라', '갈')}</span>}
+                      {m.kind === 'GUEST' && <span className={chip('bg-sunken text-ink-2')}>{tag(L('게스트', 'Guest'), 'G')}</span>}
+                      {squad.manual_override_ids.includes(m.id) && <span role="img" aria-label={L('직접 옮김', 'Moved by hand')} className={chip('bg-warn-soft text-warn-ink')}>↔</span>}
+                      {marks?.locked.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag(L('묶음', 'Together '), L('묶', 'T'))}{marks.locked.get(m.id)}</span>}
+                      {marks?.pinned.has(m.id) && <span className={chip('bg-info-soft text-info-ink')}>{tag(L('미리', 'Pre-assigned'), L('미', 'P'))}</span>}
+                      {marks?.sepGroup.has(m.id) && <span className={chip('bg-danger-soft text-danger-ink')}>{tag(L('갈라', 'Apart'), L('갈', 'A'))}</span>}
                     </span>
                   )}
                 </span>
@@ -77,8 +78,8 @@ export function SquadCard({ squad, picked, onPick, showSkill, highlightId, marks
 export function MarkLegend({ squads, marks }: { squads: SquadView[]; marks?: Marks }) {
   const has = (set?: { has: (id: number) => boolean }) => !!set && squads.some((s) => s.members.some((m) => set.has(m.id)))
   const items = [
-    has(marks?.locked) && '묶 같은 팀으로 묶음', has(marks?.pinned) && '미 미리 배치', has(marks?.sepGroup) && '갈 갈라놓기',
-    squads.some((s) => s.manual_override_ids.length > 0) && '↔ 직접 옮김',
+    has(marks?.locked) && L('묶 같은 팀으로 묶음', 'T Kept together'), has(marks?.pinned) && L('미 미리 배치', 'P Pre-assigned'), has(marks?.sepGroup) && L('갈 갈라놓기', 'A Kept apart'),
+    squads.some((s) => s.manual_override_ids.length > 0) && L('↔ 직접 옮김', '↔ Moved by hand'),
   ].filter(Boolean)
   return items.length ? <p className="px-1 text-[11px] text-muted">{items.join(' · ')}</p> : null
 }
@@ -95,14 +96,14 @@ export function MyTeamCard({ eventId }: { eventId: number }) {
   if (!v || !mine) return null
   const st = squadStyle(mine.squad_no)
   const pos = v.my_assigned_position && <span className="rounded-md bg-bar-accent px-2 py-0.5 font-display text-lg font-bold leading-tight text-on-bar-accent">{v.my_assigned_position}</span>
-  const label = (cls: string) => <p className={`font-display text-[13px] font-semibold tracking-[0.2em] ${cls}`}><span aria-hidden>MY TEAM</span><span className="sr-only">내 팀</span></p>
-  const count = (sub: string, ink: string) => <span className={`ml-auto flex items-baseline gap-1 text-sm ${sub}`}><span className={`font-display text-[28px] font-bold leading-none ${ink}`}>{mine.members.length}</span>명</span>
+  const label = (cls: string) => <p className={`font-display text-[13px] font-semibold tracking-[0.2em] ${cls}`}><span aria-hidden>{isEn ? 'MY SQUAD' : 'MY TEAM'}</span><span className="sr-only">{L('내 팀', 'My squad')}</span></p>
+  const count = (sub: string, ink: string) => <span className={`ml-auto flex items-baseline gap-1 text-sm ${sub}`}><span className={`font-display text-[28px] font-bold leading-none ${ink}`}>{mine.members.length}</span>{L('명', mine.members.length === 1 ? 'player' : 'players')}</span>
   return (
     // 화이트 카드는 어두운 화면에서도 밝아서 라벨 오렌지를 밝은 화면 값(#b3430c)으로 고정, 짙은 팀은 어두운 바탕과 갈리게 옅은 테두리
     <div className={`rounded-2xl border-2 px-4 py-4 ${st.card} ${mine.squad_no === 2 ? '' : 'ring-1 ring-inset ring-white/10'}`}>
       {label(mine.squad_no === 2 ? 'text-[#b3430c]' : 'text-bar-accent')}
       <div className="mt-1 flex items-center gap-3">
-        <span className="text-[28px] font-black leading-none">{mine.squad_name} 팀</span>
+        <span className="text-[28px] font-black leading-none">{L(`${mine.squad_name} 팀`, `${shownSquadName(mine.squad_name)} squad`)}</span>
         {pos}
         {count(st.sub, '')}
       </div>
@@ -125,11 +126,11 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
       const v = view.data!
       const eventLine = `${fmtEvent(e)}${e.venue ? ` · ${e.venue}` : ''}`
       const { renderSquadImage } = await import('../lib/squad-image')  // 공유를 누를 때만 캔버스 코드를 불러온다
-      const img = await renderSquadImage({ teamName: team.data?.name ?? '팀 배정', eventLine, squads: v.squads }, `팀배정-${e.event_date}.png`)
-      return shareImage(img.file, { title: `${team.data?.name ?? '팀 배정'} · ${fmtEvent(e)}`, description: `배정 결과예요. ${v.squads.map((s) => `${s.squad_name} ${s.members.length}명`).join(' · ')}`, url: `${location.origin}/events/${id}`, width: img.width, height: img.height })
+      const img = await renderSquadImage({ teamName: team.data?.name ?? L('팀 배정', 'Squad split'), eventLine, squads: v.squads }, L(`팀배정-${e.event_date}.png`, `squads-${e.event_date}.png`))
+      return shareImage(img.file, { title: `${team.data?.name ?? L('팀 배정', 'Squad split')} · ${fmtEvent(e)}`, description: L(`배정 결과예요. ${v.squads.map((s) => `${s.squad_name} ${s.members.length}명`).join(' · ')}`, `Here are the squads. ${v.squads.map((s) => `${shownSquadName(s.squad_name)} ${s.members.length}`).join(' · ')}`), url: `${location.origin}/events/${id}`, width: img.width, height: img.height })
     },
     onSuccess: announceShare,  // 다른 공유와 같이 토스트로
-    onError: (err) => toast(isChunkLoadError(err) ? '새 버전이 나왔어요. 새로고침한 뒤 다시 눌러 주세요.' : err instanceof Error ? err.message : '공유하지 못했어요.', 'error'),
+    onError: (err) => toast(isChunkLoadError(err) ? L('새 버전이 나왔어요. 새로고침한 뒤 다시 눌러 주세요.', 'A new version is available. Refresh, then try again.') : err instanceof Error ? err.message : L('공유하지 못했어요.', "Couldn't share."), 'error'),
   })
   const nav = useNavigate()
   const qc = useQueryClient()
@@ -140,13 +141,13 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
       const who = view.data?.unassigned?.find((u) => u.player.id === pid)?.player.display_name
       qc.setQueryData(['events', id, 'adopted'], next)
       invalidateAssignment(qc, id, e.team_id)
-      toast(`${who ?? '선택한 사람'}님을 ${squadName(squad)} 팀에 넣었어요.`)
+      toast(L(`${who ?? '선택한 사람'}님을 ${squadName(squad)} 팀에 넣었어요.`, `Added ${who ?? 'the selected person'} to ${squadName(squad)} squad.`))
     },
-    onError: (err) => toast(errorMessage(err, '팀에 넣지 못했어요.'), 'error'),
+    onError: (err) => toast(errorMessage(err, L('팀에 넣지 못했어요.', "Couldn't add them to the squad.")), 'error'),
   })
   if (view.isLoading) return <Spinner />
   // 확정된 일정에서만 그리므로 못 받은 것은 오류다 — 비워 두면 배정이 사라진 줄 안다
-  if (!view.data) return <LoadError message={errorMessage(view.error, '배정 결과를 불러오지 못했어요.')} onRetry={() => view.refetch()} retrying={view.isFetching} />
+  if (!view.data) return <LoadError message={errorMessage(view.error, L('배정 결과를 불러오지 못했어요.', "Couldn't load the split results."))} onRetry={() => view.refetch()} retrying={view.isFetching} />
   const v = view.data
   const mine = v.squads.find((s) => s.squad_no === v.my_squad_no)
   const others = v.squads.filter((s) => s.squad_no !== v.my_squad_no)
@@ -154,7 +155,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
 
   return (
     <section className="space-y-3">
-      <SectionTitle>배정 결과</SectionTitle>
+      <SectionTitle>{L('배정 결과', 'Split results')}</SectionTitle>
       <FirstTimeTip id="adopted" />  {/* 안내는 내 팀(일정 화면 맨 위 MyTeamCard) 아래 — 가끔 오는 팀원에게는 늘 처음이라 핵심을 가리지 않게 (docs/10 U-6) */}
       {isManager
         ? <AiExplainCard candidateId={v.candidate_id} rosterKey={rosterKey(v.squads)} fallbackText={v.explanation} />
@@ -162,35 +163,35 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
       {isManager && (
         <Card className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-ink">단체방에 팀 구성 보내기</p>
-            <p className="text-xs text-muted">{`${v.squads.length === 3 ? '세' : '두'} 팀 명단을 이미지 한 장으로 보내요.`}</p>
+            <p className="text-sm font-semibold text-ink">{L('단체방에 팀 구성 보내기', 'Send the squads to your group chat')}</p>
+            <p className="text-xs text-muted">{L(`${v.squads.length === 3 ? '세' : '두'} 팀 명단을 이미지 한 장으로 보내요.`, `Sends the ${v.squads.length === 3 ? 'three' : 'two'} squad lists as one image.`)}</p>
           </div>
           <Button variant="secondary" className="shrink-0 px-3 text-sm" onClick={() => share.mutate()} disabled={share.isPending}>
-            {share.isPending ? '만드는 중…' : '카카오톡 공유'}
+            {share.isPending ? L('만드는 중…', 'Creating…') : L('카카오톡 공유', 'Share via KakaoTalk')}
           </Button>
         </Card>
       )}
       {mine ? (
         <>
-          <SquadCard squad={mine} showSkill={isManager} highlightId={me?.id} title={`내 팀 · ${mine.squad_name} 팀`} />
-          {others.map((s) => <SquadCard key={s.squad_no} squad={s} showSkill={isManager} title={`상대 · ${s.squad_name} 팀`} />)}
+          <SquadCard squad={mine} showSkill={isManager} highlightId={me?.id} title={L(`내 팀 · ${mine.squad_name} 팀`, `My squad · ${shownSquadName(mine.squad_name)}`)} />
+          {others.map((s) => <SquadCard key={s.squad_no} squad={s} showSkill={isManager} title={L(`상대 · ${s.squad_name} 팀`, `Opponent · ${shownSquadName(s.squad_name)}`)} />)}
         </>
       ) : (
         <div className={`grid gap-2 ${v.squads.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-          {v.squads.map((s) => <SquadCard key={s.squad_no} squad={s} showSkill={isManager} title={`${s.squad_name} 팀`} narrow={v.squads.length === 3} />)}
+          {v.squads.map((s) => <SquadCard key={s.squad_no} squad={s} showSkill={isManager} title={L(`${s.squad_name} 팀`, `${shownSquadName(s.squad_name)} squad`)} narrow={v.squads.length === 3} />)}
         </div>
       )}
       <MarkLegend squads={v.squads} />
       {isManager && v.editable && (
         <>
           {v.squads.filter((s) => s.members.length < 5).map((s) => (
-            <p key={s.squad_no} className="rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn-ink">{s.squad_name} 팀이 {s.members.length}명이에요. 다른 팀에서 옮기거나, 사람을 더 넣거나, 팀을 다시 배정해 주세요.</p>
+            <p key={s.squad_no} className="rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn-ink">{L(`${s.squad_name} 팀이 ${s.members.length}명이에요. 다른 팀에서 옮기거나, 사람을 더 넣거나, 팀을 다시 배정해 주세요.`, `${shownSquadName(s.squad_name)} squad has only ${people(s.members.length)}. Move someone over from another squad, add more people, or redo the squad split.`)}</p>
           ))}
           {(v.unassigned ?? []).length > 0 && (
             <Card className="space-y-3 border-brand-line">
               <div>
-                <p className="text-sm font-bold text-ink">아직 팀이 없는 사람 {v.unassigned!.length}명</p>
-                <p className="text-xs text-muted">확정한 뒤 참석으로 바뀐 사람이에요. 팀을 고르면 이 사람만 들어가고, 다른 사람의 팀은 바뀌지 않아요.</p>
+                <p className="text-sm font-bold text-ink">{L(`아직 팀이 없는 사람 ${v.unassigned!.length}명`, `Not in a squad yet (${v.unassigned!.length})`)}</p>
+                <p className="text-xs text-muted">{L('확정한 뒤 참석으로 바뀐 사람이에요. 팀을 고르면 이 사람만 들어가고, 다른 사람의 팀은 바뀌지 않아요.', 'These people were marked as going after the squads were confirmed. Pick a squad and only that person is added; no one else moves.')}</p>
               </div>
               {v.unassigned!.map((u) => <UnassignedRow key={u.player.id} u={u} squads={v.squads} busy={add.isPending} onAdd={(squad) => add.mutate({ pid: u.player.id, squad })} />)}
             </Card>
@@ -199,11 +200,11 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
             onClick={() => nav(`/assignments/runs/${v.run_id}`, { state: { fromEvent: true } })}
             className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-left text-sm font-semibold text-ink"
           >
-            <span>팀 수정 <span className="font-normal text-muted">· 옮기기 · 맞바꾸기</span></span><span aria-hidden>→</span>
+            <span>{L('팀 수정', 'Edit squads')} <span className="font-normal text-muted">{L('· 옮기기 · 맞바꾸기', '· move · swap')}</span></span><span aria-hidden>→</span>
           </button>
         </>
       )}
-      {!isManager && <p className="px-1 text-center text-xs text-faint">실력 수치는 표시하지 않아요. 등급은 경기 기록이 저장될 때마다 갱신돼요. 참석이 바뀌면 매니저에게 알려 주세요.</p>}
+      {!isManager && <p className="px-1 text-center text-xs text-faint">{L('실력 수치는 표시하지 않아요. 등급은 경기 기록이 저장될 때마다 갱신돼요. 참석이 바뀌면 매니저에게 알려 주세요.', "Skill numbers aren't shown. Grades update each time a game record is saved. If your attendance changes, tell a manager.")}</p>}
     </section>
   )
 }
@@ -218,11 +219,11 @@ function UnassignedRow({ u, squads, busy, onAdd }: { u: UnassignedAttendee; squa
     <div className="space-y-1.5">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
         <GradeDot grade={p.skill_grade} />{p.display_name}
-        {p.kind === 'GUEST' && <Badge>게스트</Badge>}
-        <span className="text-xs font-normal text-muted">{p.primary_position ?? p.playable_positions[0] ?? '포지션 미입력'}</span>
+        {p.kind === 'GUEST' && <Badge>{L('게스트', 'Guest')}</Badge>}
+        <span className="text-xs font-normal text-muted">{p.primary_position ?? p.playable_positions[0] ?? L('포지션 미입력', 'No position set')}</span>
       </p>
       {allowed.length === 0 ? (
-        <p className="text-xs text-muted">조건 때문에 넣을 수 있는 팀이 없어요. 팀을 다시 배정해 주세요.</p>
+        <p className="text-xs text-muted">{L('조건 때문에 넣을 수 있는 팀이 없어요. 팀을 다시 배정해 주세요.', 'The rules leave no squad this person can join. Redo the squad split.')}</p>
       ) : (
         <div className={`grid gap-1.5 ${allowed.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {allowed.map((s) => {
@@ -232,8 +233,8 @@ function UnassignedRow({ u, squads, busy, onAdd }: { u: UnassignedAttendee; squa
                 key={s.squad_no} type="button" disabled={busy} onClick={() => onAdd(s.squad_no)}
                 className={`min-h-11 rounded-xl border px-2 py-1 text-sm font-semibold disabled:opacity-50 ${rec ? `${squadStyle(s.squad_no).card} ring-2 ring-brand-line` : 'border-line bg-surface text-ink'}`}
               >
-                {s.squad_name} 팀에 넣기
-                <span className={`block text-[11px] font-normal ${rec ? '' : 'text-muted'}`}>{rec ? '추천 · ' : ''}지금 {s.members.length}명</span>
+                {L(`${s.squad_name} 팀에 넣기`, `Add to ${shownSquadName(s.squad_name)}`)}
+                <span className={`block text-[11px] font-normal ${rec ? '' : 'text-muted'}`}>{rec ? L('추천 · ', 'Recommended · ') : ''}{L(`지금 ${s.members.length}명`, `${s.members.length} now`)}</span>
               </button>
             )
           })}
@@ -258,19 +259,19 @@ export function AdoptedSummary({ eventId, isManager }: { eventId: number; isMana
   return (
     <div className="-mt-1 space-y-2 rounded-b-2xl border border-t-0 border-line bg-surface-2 px-3 py-3">
       <div className="flex items-center justify-between px-1">
-        <p className="text-sm font-bold text-ink">팀 배정 확정</p>
-        <button onClick={() => nav(`/events/${eventId}`)} className="-my-2 -mr-1 min-h-11 px-1 text-xs font-semibold text-brand-ink">자세히 →</button>
+        <p className="text-sm font-bold text-ink">{L('팀 배정 확정', 'Squads confirmed')}</p>
+        <button onClick={() => nav(`/events/${eventId}`)} className="-my-2 -mr-1 min-h-11 px-1 text-xs font-semibold text-brand-ink">{L('자세히 →', 'Details →')}</button>
       </div>
       <div className={`grid gap-2 ${ordered.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {ordered.map((s) => (
-          <SquadCard key={s.squad_no} squad={s} showSkill={isManager} highlightId={myId} title={`${s.squad_name} 팀`} compact narrow={ordered.length === 3} />
+          <SquadCard key={s.squad_no} squad={s} showSkill={isManager} highlightId={myId} title={L(`${s.squad_name} 팀`, `${shownSquadName(s.squad_name)} squad`)} compact narrow={ordered.length === 3} />
         ))}
       </div>
       <MarkLegend squads={ordered} />
       {isManager && v.total_score !== null && v.total_score !== undefined && (
         <div className="flex items-center justify-between rounded-lg bg-surface px-3 py-1.5 text-xs">
-          <span className="text-muted">균형 점수</span>
-          <span className="font-bold text-ink">{v.total_score} <span className="text-[11px] font-normal text-faint">낮을수록 고르게 나뉜 거예요</span></span>
+          <span className="text-muted">{L('균형 점수', 'Balance score')}</span>
+          <span className="font-bold text-ink">{v.total_score} <span className="text-[11px] font-normal text-faint">{L('낮을수록 고르게 나뉜 거예요', 'Lower means a more even split')}</span></span>
         </div>
       )}
     </div>

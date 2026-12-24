@@ -7,31 +7,41 @@
 import { RIM_X, RIM_Y, COURT_H, COURT_W } from './court'
 import type { CourtPoint, Defense, Play, PlayAction, PlayActionType, TacticRole } from '../api/types'
 import { substitute } from './josa'
+import { L, isEn } from './i18n'
 
-/** 막혔을 때의 대안: "{5}의 롤이 막히면 {2}에게" → 이름(없으면 "5번")으로. 조사는 받침에 맞춘다 */
+const HANGUL = /[가-힣]/
+
+/**
+ * 막혔을 때의 대안: "{5}의 롤이 막히면 {2}에게" → 이름(없으면 "5번")으로. 조사는 받침에 맞춘다.
+ * 영어 화면에서는 이름이 없으면 "player 5" — 다만 문장이 한국어면(사람이 적어 둔 글은 쓴 때의 말 그대로다) 자리 이름도 "5번" 으로 둔다
+ */
 export function renderCounter(text: string, names?: (string | null)[]): string {
-  return substitute(text, '\\{([1-5])\\}', (k) => names?.[Number(k) - 1] ?? `${k}번`)
+  // i18n-ok — 한국어로 적힌 문장에는 영어 화면에서도 한국어 자리 이름("5번")을 넣는다
+  return substitute(text, '\\{([1-5])\\}', (k) => names?.[Number(k) - 1] ?? L(`${k}번`, HANGUL.test(text) ? `${k}번` : `player ${k}`))
 }
 
 /** 동작 이름 — 백엔드 app/tactics/play.ACTION_LABEL 과 같다 */
 export const ACTION_LABEL: Record<PlayActionType, string> = {
-  move: '이동', dribble: '드리블', pass: '패스', screen: '스크린', cut: '컷', handoff: '핸드오프', shot: '슛',
+  move: L('이동', 'Move'), dribble: L('드리블', 'Dribble'), pass: L('패스', 'Pass'), screen: L('스크린', 'Screen'), cut: L('컷', 'Cut'), handoff: L('핸드오프', 'Handoff'), shot: L('슛', 'Shot'),
 }
 
 export const ROLE_LABEL: Record<TacticRole, string> = {
-  ball_handler: '볼 핸들러',
-  screener_roll: '스크리너(롤)',
-  screener_pop: '스크리너(팝)',
-  shooter: '슈터',
-  cutter: '커터',
-  post: '포스트',
-  spacer: '스페이서',
+  ball_handler: L('볼 핸들러', 'Ball handler'),
+  screener_roll: L('스크리너(롤)', 'Screener (roll)'),
+  screener_pop: L('스크리너(팝)', 'Screener (pop)'),
+  shooter: L('슈터', 'Shooter'),
+  cutter: L('커터', 'Cutter'),
+  post: L('포스트', 'Post'),
+  spacer: L('스페이서', 'Spacer'),
 }
 
+/** 역할 이름 칸의 너비 — 영어는 "Screener (roll)" 이 한 줄에 들어가게 조금 넓다. Tailwind 가 읽도록 클래스 이름을 통째로 적는다 */
+export const ROLE_COL = isEn ? 'w-28' : 'w-[5.5rem]'
+
 export const DEFENSE_LABEL: Record<Defense, string> = {
-  man: '맨투맨 수비용',
-  zone: '지역 수비용',
-  any: '모든 수비',
+  man: L('맨투맨 수비용', 'vs man-to-man'),
+  zone: L('지역 수비용', 'vs zone'),
+  any: L('모든 수비', 'Any defense'),
 }
 
 /** 림 중심 (0~1 좌표) — 슛하면 공이 여기로 간다 */

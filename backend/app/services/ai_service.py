@@ -6,6 +6,9 @@
 
 B 입력에는 실력 값이 없다(NFR-04). 포지션 · 역할 · 본인 강점(설문에서 확인된 것만) · 동료와의 궁합만 보낸다.
 실패하면 기존 규칙 설명 문장(A: candidate.explanation, B: metrics.player_explanation)을 대신 보여 준다.
+
+영어 (docs/12) — 영어 화면의 요청이면 영어 프롬프트 · 영어 재료로 부르고(`prompts.chain`, `_lang`), 결과도 언어별로 따로 캐시한다.
+규칙 설명 문장(폴백)은 배정을 돌릴 때 저장된 것이라 그때의 언어 그대로다.
 """
 
 import json
@@ -14,27 +17,21 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core import errors
-from app.llm import llm_guard
-from app.llm.prompts import (
-    PROMPT_VERSION,
-    SYSTEM_A,
-    SYSTEM_B,
-    SYSTEM_C,
-    ExplainA,
-    TacticsC,
-    TeamMessagesB,
-)
+from app.core.i18n import L, is_en, pick
+from app.llm import llm_guard, prompts
+from app.llm.prompts import PROMPT_VERSION
 from app.models import AssignmentCandidate, Event, Player, User
-from app.models.enums import Position
+from app.models.enums import Position, squad_name_en
 from app.schemas.ai import AiExplanation, AiMessage, AiTacticItem, AiTactics
 from app.services import tactic_service
 from app.services.ai_insight import ROLE_KO, Insight, analyze
-from app.services.assignment_explain import STRATEGY_LABEL
+from app.services.assignment_explain import STRATEGY_LABEL, explanation_of
 from app.services.assignment_service import (
     adopted_candidate,
     constraints_of,
     players_of,
 )
+from app.tactics.roles import NO_SURVEY, NO_SURVEY_GUEST
 
 
 def _pos(value: Any) -> str | None:
@@ -53,11 +50,22 @@ def _json(payload: dict[str, Any]) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
+def _lang() -> tuple[bool, dict[str, str]]:
+    """(영어 요청인가, 캐시 키에 보탤 것). 한국어는 키를 그대로 둔다 — 이미 저장된 결과를 계속 쓴다."""
+    en = is_en()
+    return en, ({"lang": "en"} if en else {})
+
+
+def _squad_names(squads, en: bool) -> dict[int, str]:
+    """복원할 때 쓸 팀 이름. 영어 문장에는 기본 이름(블랙 · 화이트 · 레드)을 Black · White · Red 로 넣는다."""
+    return {sq.squad_no: (squad_name_en(sq.squad_name) if en else sq.squad_name) for sq in squads}
+
+
 def _player_view(ins: Insight, al: llm_guard.Aliases, pid: int) -> dict[str, Any]:
     p = ins.players[pid]
     return {
         "id": al.of(pid), "position": p.position, "position_why": p.position_why,
-        "role": ROLE_KO[p.top_role], "strengths": p.strengths,
+        "role": pick(ROLE_KO[p.top_role]), "strengths": p.strengths,
         "partners": [{"with": al.of(q), "why": why} for q, why in p.partners],
     }
 
@@ -73,8 +81,10 @@ def explain_candidate(db: Session, cand: AssignmentCandidate, user: User) -> AiE
     players = players_of(db, ids)
     event = db.get(Event, cand.run.event_id)
     ins = analyze(db, event, cand, players)
-    names = {sq.squad_no: sq.squad_name for sq in cand.squads}
-    al = llm_guard.Aliases()
+    en, lang_key = _lang()
+    system, schema, max_chars = prompts.chain("A")
+    names = _squad_names(cand.squads, en)
+    al = llm_guard.Aliases(en=en)
     for no, members in roster:
         al.squad(no, names[no])
         for pid, _ in members:
@@ -87,17 +97,17 @@ def explain_candidate(db: Session, cand: AssignmentCandidate, user: User) -> AiE
             "team": al.squad(no, names[no]),
             "size": len(members),
             "key_players": [
-                {"player": al.of(pid), "role": ROLE_KO[ins.players[pid].top_role], "strengths": ins.players[pid].strengths}
+                {"player": al.of(pid), "role": pick(ROLE_KO[ins.players[pid].top_role]), "strengths": ins.players[pid].strengths}
                 for pid in t.key_players
             ],
             "pairs": [{"players": [al.of(a), al.of(b)], "why": why} for a, b, why in t.pairs],
             "gaps": t.gaps,
-            "players": [{"player": al.of(pid), "position": pos, "role": ROLE_KO[ins.players[pid].top_role]} for pid, pos in members],
+            "players": [{"player": al.of(pid), "position": pos, "role": pick(ROLE_KO[ins.players[pid].top_role])} for pid, pos in members],
             "guests_without_skill": (m.get("unknown_skill_per_squad") or [0] * len(roster))[i],
         })
     cs = constraints_of(cand.run)
     payload = {
-        "strategy": STRATEGY_LABEL[cand.strategy],
+        "strategy": pick(STRATEGY_LABEL[cand.strategy]),
         "team_count": len(roster),
         "balance": {"skill_spread": m.get("skill_spread")},
         "teams": teams,
@@ -107,14 +117,14 @@ def explain_candidate(db: Session, cand: AssignmentCandidate, user: User) -> AiE
             "pinned": [{"player": al.of(p.player_id), "team": al.squad(p.squad_no, names.get(p.squad_no, ""))} for p in cs.pins],
         },
     }
-    fallback = {"summary": "", "key_players": [], "chemistry": [], "gaps": [], "watch_point": "", "text": cand.explanation or ""}
+    fallback = {"summary": "", "key_players": [], "chemistry": [], "gaps": [], "watch_point": "", "text": explanation_of(cand, mask=False) or ""}
     call = llm_guard.ChainCall(
-        chain="A", schema=ExplainA,
-        messages=[("system", SYSTEM_A), ("human", _json(payload))],
-        payload=payload, aliases=al, fallback=fallback,
-        key_parts={"v": PROMPT_VERSION, "candidate": cand.id, "strategy": cand.strategy, "input": payload},
+        chain="A", schema=schema,
+        messages=[("system", system), ("human", _json(payload))],
+        payload=payload, aliases=al, fallback=fallback, en=en,
+        key_parts={"v": PROMPT_VERSION, "candidate": cand.id, "strategy": cand.strategy, "input": payload, **lang_key},
         usable=lambda o: bool(o.get("summary")) and bool(o.get("key_players") or o.get("chemistry")),
-        max_chars=90,
+        max_chars=max_chars,
         # 팀마다 활약 2명 · 부족한 역할 1개까지 (3팀이면 6 · 3), 조합은 팀 수만큼
         post=lambda o: {**o, "key_players": o["key_players"][:2 * len(roster)], "chemistry": o["chemistry"][:max(3, len(roster))], "gaps": o["gaps"][:len(roster)]},
     )
@@ -138,15 +148,17 @@ def member_message(db: Session, event: Event, me: Player, user: User) -> AiMessa
         raise errors.NotAdoptedYet()
     roster = _roster(cand)
     mine = next(((no, ms) for no, ms in roster if any(pid == me.id for pid, _ in ms)), None)
-    fallback_text = (cand.metrics or {}).get("player_explanation")
+    fallback_text = explanation_of(cand, mask=True)
     if mine is None:  # 이 배정에 들지 않은 사람 (매니저가 안 뛰는 날 등)
         return AiMessage(in_assignment=False, fallback=True)
     no, members = mine
     all_ids = [pid for _, ms in roster for pid, _ in ms]
     players = players_of(db, all_ids)  # 역할 점수의 기준은 그날 참석자 전원
     ins = analyze(db, event, cand, players)
-    names = {sq.squad_no: sq.squad_name for sq in cand.squads}
-    al = llm_guard.Aliases()
+    en, lang_key = _lang()
+    system, schema, max_chars = prompts.chain("B")
+    names = _squad_names(cand.squads, en)
+    al = llm_guard.Aliases(en=en)
     team = al.squad(no, names[no])
     ids = [pid for pid, _ in members]
     for pid in ids:
@@ -162,12 +174,12 @@ def member_message(db: Session, event: Event, me: Player, user: User) -> AiMessa
         return {"by_player": out}
 
     call = llm_guard.ChainCall(
-        chain="B", schema=TeamMessagesB,
-        messages=[("system", SYSTEM_B), ("human", _json(payload))],
-        payload=payload, aliases=al, fallback={"by_player": {}}, leak_check=True,
-        key_parts={"v": PROMPT_VERSION, "candidate": cand.id, "squad": no, "input": payload},
+        chain="B", schema=schema,
+        messages=[("system", system), ("human", _json(payload))],
+        payload=payload, aliases=al, fallback={"by_player": {}}, leak_check=True, en=en,
+        key_parts={"v": PROMPT_VERSION, "candidate": cand.id, "squad": no, "input": payload, **lang_key},
         usable=lambda o: any(m.get("role") for m in o.get("messages", [])),
-        max_chars=90, post=to_ids,
+        max_chars=max_chars, post=to_ids,
     )
     out = llm_guard.run(db, call, user_id=user.id, team_id=event.team_id)
     mine_msg = out.output.get("by_player", {}).get(str(me.id))
@@ -188,10 +200,13 @@ def _play_id(key: str) -> str:
 
 def _rule_sentence(lu, names: dict[int, str]) -> str:
     """폴백: "적합도 81 · 허재 볼 핸들러(볼 운반·픽앤롤 핸들러) · …" — 강점이 있는 자리만."""
-    parts = [f"적합도 {round(lu.fit)}"]
+    parts = [L(f"적합도 {round(lu.fit)}", f"Fit {round(lu.fit)}")]
     for s in lu.slots:
         if s.matched_attrs:
-            parts.append(f"{names[s.player_id]} {ROLE_KO[s.role]}({'·'.join(s.matched_attrs[:2])})")
+            parts.append(L(
+                f"{names[s.player_id]} {ROLE_KO[s.role]}({'·'.join(s.matched_attrs[:2])})",
+                f"{names[s.player_id]}, {pick(ROLE_KO[s.role])} ({', '.join(s.matched_attrs[:2])})",
+            ))
     return " · ".join(parts)
 
 
@@ -201,33 +216,38 @@ def explain_tactics(db: Session, event: Event, me: Player, user: User, *, squad_
     if ctx is None:
         raise errors.NotAdoptedYet()
     if squad_no not in ctx.by_squad:
-        raise errors.NotFound("그날 배정에 없는 팀이에요.")
-    lineups = tactic_service.ranked_lineups(ctx, squad_no, zone=zone, manager=True)  # 강점은 모두에게 (점수는 넣지 않는다)
+        raise errors.NotFound(L("그날 배정에 없는 팀이에요.", "That squad isn't in that day's split."))
+    # 강점은 모두에게 (점수는 넣지 않는다). localize — 전술 이름 · 요약 · 강점 이름을 요청의 언어로 받는다 (한국어 요청이면 예전과 같은 값)
+    lineups = tactic_service.ranked_lineups(ctx, squad_no, zone=zone, manager=True, localize=True)
     if not lineups:
         return AiTactics(squad_no=squad_no, one_liner="", items=[], fallback=True)
     ids = ctx.by_squad[squad_no]
     names = {pid: ctx.players[pid].display_name for pid in ids}
-    al = llm_guard.Aliases()
-    team = al.squad(squad_no, ctx.names[squad_no])
+    en, lang_key = _lang()
+    system, schema, max_chars = prompts.chain("C")
+    al = llm_guard.Aliases(en=en)
+    team = al.squad(squad_no, squad_name_en(ctx.names[squad_no]) if en else ctx.names[squad_no])
     for pid in ids:
         al.player(pid, names[pid])
     height = {pid: (p.height_cm if p.user is None else p.user.height_cm) for pid, p in ctx.players.items()}
     position = {s.player_id: _pos(s.assigned_position) for sq in ctx.cand.squads for s in sq.slots}
 
+    no_survey = {pick(NO_SURVEY), pick(NO_SURVEY_GUEST)}  # 위에서 요청의 언어로 받았으므로 같은 언어의 표시와 견준다
+
     def notes(lu) -> list[str]:
         out = []
         for s in lu.slots:
-            if any(m.startswith("설문 없음") for m in s.missing_attrs):
-                out.append(f"{al.of(s.player_id)}는 설문 정보가 없어 역할을 추정했어요")
+            if any(m in no_survey for m in s.missing_attrs):
+                out.append(L(f"{al.of(s.player_id)}는 설문 정보가 없어 역할을 추정했어요", f"{al.of(s.player_id)} has no survey answers, so the role is a guess"))
             elif s.score is not None and s.score < 50:
-                out.append(f"{s.slot}번 자리({ROLE_KO[s.role]})는 딱 맞는 사람이 적어요")
+                out.append(L(f"{s.slot}번 자리({ROLE_KO[s.role]})는 딱 맞는 사람이 적어요", f"few players really fit spot {s.slot} ({pick(ROLE_KO[s.role])})"))
         return out[:2]
 
     recs = [
         {
             "play_id": _play_id(lu.play_key), "name": lu.name, "summary": lu.summary, "fit": lu.fit,
             "slots": [
-                {"slot": s.slot, "role": ROLE_KO[s.role], "player": al.of(s.player_id), "strengths": s.matched_attrs[:2],
+                {"slot": s.slot, "role": pick(ROLE_KO[s.role]), "player": al.of(s.player_id), "strengths": s.matched_attrs[:2],
                  "backups": [al.of(b.player_id) for b in s.backups]}
                 for s in lu.slots
             ],
@@ -255,16 +275,16 @@ def explain_tactics(db: Session, event: Event, me: Player, user: User, *, squad_
         return {"one_liner": o.get("one_liner", ""), "items": [{**it, "key_roles": it["key_roles"][:3]} for it in items]}
 
     call = llm_guard.ChainCall(
-        chain="C", schema=TacticsC,
-        messages=[("system", SYSTEM_C), ("human", _json(payload))],
-        payload=payload, aliases=al, fallback=fallback,
+        chain="C", schema=schema,
+        messages=[("system", system), ("human", _json(payload))],
+        payload=payload, aliases=al, fallback=fallback, en=en,
         key_parts={
             "v": PROMPT_VERSION, "presets": tactic_service.PRESETS_VERSION, "team_plays": ctx.plays_rev,
-            "candidate": ctx.cand.id, "squad": squad_no, "input": payload,
+            "candidate": ctx.cand.id, "squad": squad_no, "input": payload, **lang_key,
         },
         extra_check=lambda o: all(it.get("play_id") in play_ids for it in o.get("items", [])),
         usable=lambda o: any(it.get("reason") for it in o.get("items", [])),
-        max_chars=90, post=in_order,
+        max_chars=max_chars, post=in_order,
     )
     out = llm_guard.run(db, call, user_id=user.id, team_id=event.team_id)
     o = out.output

@@ -84,7 +84,7 @@ def notify(method: str, path: str, exc: BaseException) -> None:
         if not _allow(f"{kind}:{method}:{route}", time.monotonic()):
             return
         when = datetime.now(ZoneInfo(s.timezone)).strftime("%Y-%m-%d %H:%M:%S")
-        subject = f"[HOOPLY] 서버 오류 {kind} — {method} {route}"
+        subject = f"[HOOPLY] 서버 오류 {kind} — {method} {route}"  # i18n-ok — 운영자에게 보내는 알림 메일 (한국어 그대로)
         text = "\n".join(
             [
                 f"{when} ({s.timezone})",
@@ -92,9 +92,9 @@ def notify(method: str, path: str, exc: BaseException) -> None:
                 "",
                 f"{kind}: {str(exc)[:MESSAGE_LIMIT]}",
                 "",
-                _where(exc) or "  (오류가 난 자리 정보 없음)",
+                _where(exc) or "  (오류가 난 자리 정보 없음)",  # i18n-ok — 운영자 알림 메일
                 "",
-                f"같은 오류는 {SAME_ERROR_SECONDS // 60}분에 한 번, 모두 합쳐 한 시간에 {MAX_PER_HOUR}통까지만 보냅니다. 전체 기록은 서버 로그에 있습니다.",
+                f"같은 오류는 {SAME_ERROR_SECONDS // 60}분에 한 번, 모두 합쳐 한 시간에 {MAX_PER_HOUR}통까지만 보냅니다. 전체 기록은 서버 로그에 있습니다.",  # i18n-ok — 운영자 알림 메일
             ]
         )
         _spawn(lambda: _send(to, subject, text))

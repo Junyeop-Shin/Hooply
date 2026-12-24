@@ -21,12 +21,13 @@
 import type { CourtPoint, Play } from '../api/types'
 import { COURT_H, COURT_W, RIM_X, RIM_Y } from './court'
 import type { StepState } from './tactics'
+import { L } from './i18n'
 
 export type DefenseKind = 'man' | 'zone'
 export type ScreenCall = 'switch' | 'stay'
 export interface DefenseScheme { kind: DefenseKind; screen: ScreenCall }
 
-export const SCREEN_CALL_LABEL: Record<ScreenCall, string> = { switch: '스위치', stay: '스테이' }
+export const SCREEN_CALL_LABEL: Record<ScreenCall, string> = { switch: L('스위치', 'Switch'), stay: L('스테이', 'Stay') }
 
 /** 한 단계 안에서 수비가 스크린에 반응한 일 */
 export interface ScreenEvent {
@@ -50,10 +51,12 @@ const dist = (a: CourtPoint, b: CourtPoint) => { const [ax, ay] = M(a), [bx, by]
 const clampPt = (p: CourtPoint): CourtPoint => ({ x: Math.min(0.97, Math.max(0.03, p.x)), y: Math.min(0.96, Math.max(0.03, p.y)) })
 const RIM_PT: CourtPoint = N(RIM_X, RIM_Y)
 
+// i18n-off — 한국어 문장에만 쓰는 조사 붙이기 (영어 문장은 아래에서 "defender 1" 로 따로 적는다)
 // "수비 1이 · 수비 2가" — 숫자는 읽는 소리(일·이·삼·사·오)의 받침으로 조사를 고른다
 const HAS_FINAL = [false, true, false, true, false, false] // 인덱스 = 수비 번호 (1 일 · 3 삼 만 받침)
 const xi = (i: number) => `수비 ${i + 1}${HAS_FINAL[i + 1] ? '이' : '가'}`
 const xn = (i: number) => `수비 ${i + 1}${HAS_FINAL[i + 1] ? '은' : '는'}`
+// i18n-on
 
 /** 공격수 P 를 막는 자리 — P 와 림 사이. 공을 가졌으면 1m, 아니면 공과 멀수록 더 처지고 공 쪽으로 조금 기운다 (헬프) */
 export function guardSpot(p: CourtPoint, ball: CourtPoint | null, hasBall: boolean): CourtPoint {
@@ -155,9 +158,15 @@ export function simulateDefense(play: Play, states: StepState[], scheme: Defense
         if (scheme.screen === 'switch') {
           next[chaser] = sc.screener
           next[helper] = sc.target
-          lines.push(`스위치 — ${xi(helper)} ${sc.target}번, ${xi(chaser)} ${sc.screener}번을 막아요`)
+          lines.push(L(
+            `스위치 — ${xi(helper)} ${sc.target}번, ${xi(chaser)} ${sc.screener}번을 막아요`,
+            `Switch — defender ${helper + 1} takes player ${sc.target}, defender ${chaser + 1} takes player ${sc.screener}`,
+          ))
         } else {
-          lines.push(`${xn(chaser)} 스크린을 돌아 ${sc.target}번을 계속 따라가고, ${xn(helper)} 잠깐 도운 뒤 ${sc.screener}번에게 돌아가요`)
+          lines.push(L(
+            `${xn(chaser)} 스크린을 돌아 ${sc.target}번을 계속 따라가고, ${xn(helper)} 잠깐 도운 뒤 ${sc.screener}번에게 돌아가요`,
+            `Defender ${chaser + 1} goes around the screen and stays with player ${sc.target}, while defender ${helper + 1} helps briefly and returns to player ${sc.screener}`,
+          ))
         }
         evs.push({ kind: scheme.screen, at: sc.at, chaser, helper })
       } else {
@@ -165,8 +174,14 @@ export function simulateDefense(play: Play, states: StepState[], scheme: Defense
         const chaser = nearest(pos[k], sc.at)
         const helper = nearest(pos[k], sc.at, new Set([chaser]))
         lines.push(scheme.screen === 'switch'
-          ? `지역 수비 스위치 — ${xn(chaser)} 자리를 지키고 ${sc.target}번은 ${xi(helper)} 넘겨받아요`
-          : `${xi(chaser)} 스크린을 돌아 자기 자리로 돌아가요 (한 박자 늦어요)`)
+          ? L(
+            `지역 수비 스위치 — ${xn(chaser)} 자리를 지키고 ${sc.target}번은 ${xi(helper)} 넘겨받아요`,
+            `Zone switch — defender ${chaser + 1} holds the spot and defender ${helper + 1} picks up player ${sc.target}`,
+          )
+          : L(
+            `${xi(chaser)} 스크린을 돌아 자기 자리로 돌아가요 (한 박자 늦어요)`,
+            `Defender ${chaser + 1} goes around the screen and back to the spot (a beat late)`,
+          ))
         evs.push({ kind: scheme.screen, at: sc.at, chaser, helper: scheme.screen === 'switch' ? helper : null })
       }
     }
