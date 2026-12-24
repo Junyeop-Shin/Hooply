@@ -73,7 +73,7 @@ export const SPOTLIGHT: Record<string, { title: string; text: string }> = {
 export const FLOW: Record<'PLAYER' | 'MANAGER', string[]> = {
   PLAYER: [
     L('매니저가 팀을 배정하면 일정 화면에서 내 팀과 포지션을 확인해요.', 'When the manager splits the squads, check your squad and position on the event screen.'),
-    L('경기가 끝나면 팀 화면에 투표 배너가 떠요. 다음에 같이 뛰고 싶은 사람을 골라요.', 'After the game, a vote banner appears on the Team screen. Pick who you\'d like to play with next time.'),
+    L('경기가 끝나면 홈과 팀 화면에 투표 안내가 떠요. 다음에 같이 뛰고 싶은 사람을 골라요.', 'After the game, a vote prompt appears on Home and the Team screen. Pick who you\'d like to play with next time.'),
     L('매니저가 경기 기록을 올리면 기록 탭에서 내 추세와 배지를 볼 수 있어요.', 'Once the manager records the scores, you can see your trend and badges in Records.'),
   ],
   MANAGER: [

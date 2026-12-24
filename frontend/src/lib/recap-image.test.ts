@@ -15,7 +15,6 @@ const me: RecapMe = {
   teammates: [{ name: '박도윤', quarters: 20 }, { name: '이서준', quarters: 15 }, { name: '최민재', quarters: 14 }, { name: '정우진', quarters: 9 }],
   best_partner: { name: '정우진', together: 11, wins: 6, losses: 5 }, most_faced: { name: '강태오', quarters: 29 },
   best_quarter: { date: '2026-11-15', quarter_no: 4, our_score: 20, their_score: 6 }, best_day: { date: '2026-11-08', quarters: 7, wins: 5 },
-  colors: [{ squad_no: 2, quarters: 43 }, { squad_no: 1, quarters: 12 }],
 }
 
 /** 눈이 글자 영역 밖(가장자리)에만, 눈밭 위에만 있는지 */

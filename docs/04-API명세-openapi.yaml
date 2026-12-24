@@ -5748,16 +5748,6 @@ components:
       - quarter_no
       - our_score
       - their_score
-    RecapColor:
-      properties:
-        squad_no:
-          type: integer
-        quarters:
-          type: integer
-      type: object
-      required:
-      - squad_no
-      - quarters
     RecapCount:
       properties:
         name:
@@ -5826,10 +5816,6 @@ components:
         best_day:
           $ref: '#/components/schemas/RecapBestDay'
           nullable: true
-        colors:
-          items:
-            $ref: '#/components/schemas/RecapColor'
-          type: array
       type: object
       required:
       - name
@@ -5846,7 +5832,6 @@ components:
       - most_faced
       - best_quarter
       - best_day
-      - colors
     RecapPartner:
       properties:
         name:

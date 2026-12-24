@@ -11,7 +11,7 @@ const me: RecapMe = {
   name: '김하늘', attended: 9, attendance: [true, true, false, true, true, true, true, true, true, true], quarters: 40, minutes: 330, points_for: 410,
   quarter_wins: 18, quarter_draws: 4, quarter_losses: 18,
   teammates: [{ name: '박도윤', quarters: 22 }], best_partner: null, most_faced: null,
-  best_quarter: { date: '2026-11-14', quarter_no: 3, our_score: 18, their_score: 7 }, best_day: null, colors: [],
+  best_quarter: { date: '2026-11-14', quarter_no: 3, our_score: 18, their_score: 7 }, best_day: null,
 }
 const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, show_banner: true, team, me, ...over })
 
@@ -192,10 +192,9 @@ describe('recapText — 장마다의 문장', () => {
     expect(t.mates.facedRecord(29)).toBe('29쿼터를 상대로 만났어요')
   })
 
-  it('최고의 쿼터 · 최고의 날 · 입은 색', () => {
+  it('최고의 쿼터 · 최고의 날', () => {
     expect(t.best.when('2026-11-15', 4)).toBe('11월 15일 4쿼터')
     expect(t.best.dayRecord('2026-11-08', 7, 5)).toBe('11월 8일 · 7쿼터 중 5승')
-    expect(t.best.colorsRecord([{ squad_no: 1, quarters: 12 }, { squad_no: 2, quarters: 43 }])).toBe('화이트 43쿼터 · 블랙 12쿼터')
   })
 
   it('연도 뒤의 조사를 읽는 소리에 맞춘다', () => {
@@ -262,7 +261,6 @@ describe('recapText — 영어 화면 (docs/12)', () => {
     expect(en.mates.partnerRecord(11, 6, 5)).toBe('6W 5L in 11 quarters together')
     expect(en.best.when('2026-11-15', 4)).toBe('Nov 15, quarter 4')
     expect(en.best.dayRecord('2026-11-08', 7, 5)).toBe('Nov 8 · won 5 of 7 quarters')
-    expect(en.best.colorsRecord([{ squad_no: 1, quarters: 12 }, { squad_no: 2, quarters: 43 }])).toBe('White 43 quarters · Black 12 quarters')
     expect(en.image.bestQuarterValue('2026-11-15', 4, 18, 7)).toBe('Nov 15 Q4 · 18 : 7')
     expect(en.image.perfectValue(['A', 'B', 'C', 'D', 'E'], 12)).toBe('A · B · C +2 more (all 12)')
     expect(en.share.sayMine(2026)).toBe('Your 2026 in one card')

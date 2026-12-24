@@ -413,7 +413,7 @@ export function EventDetailPage() {
         ) : (
           <>
             {attendanceBlock}
-            {/* 경기 후 투표 진입은 팀 화면의 일정 배너에서만 (사용자 결정). 여기서는 매니저 독려 카드만 */}
+            {/* 경기 후 투표 진입은 홈 머리의 LAST GAME 줄과 팀 화면의 일정 배너에서만 (사용자 결정). 여기서는 매니저 독려 카드만 */}
             {!(isManager && past) && surveyBlock}
           </>
         )}

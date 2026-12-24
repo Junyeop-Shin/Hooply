@@ -64,7 +64,8 @@ describe('HomePage — 다음 일정에 바로 응답', () => {
 
     vi.mocked(eventsApi.list).mockResolvedValue(page([event({ my_attendance: 'ATTEND', attend_count: 6 })]))
     answer({} as AttendanceView)
-    await waitFor(() => expect(eventsApi.list).toHaveBeenCalledTimes(2))  // 저장되면 목록을 다시 받는다
+    // 저장되면 다가오는 일정을 다시 받는다 — 지난 경기 투표용으로 받는 최근 일정 요청(from 없음)은 세지 않는다
+    await waitFor(() => expect(vi.mocked(eventsApi.list).mock.calls.filter(([, p]) => p?.from)).toHaveLength(2))
     expect(pressed(await rsvp(), '참석')).toBe('true')
   })
 

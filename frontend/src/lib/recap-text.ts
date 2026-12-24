@@ -3,12 +3,11 @@
  *
  * 문구는 `recapText` 하나에 모은다 — 리캡의 다른 파일에는 글자를 직접 적지 않는다. 영어는 다른 화면처럼 쓴 자리에
  * 나란히 적는다(`L('한국어', 'English')`, docs/12). 날짜 · 시각 · 조사 · 단수 복수처럼 말마다 다른 것도 그래서 여기에 있다.
- * 팀 색 이름(블랙 · 화이트 · 레드)만 lib/squads 에서 가져온다.
+ * 팀 색 이름(블랙 · 화이트 · 레드)만 여기 없다 — 쓰는 쪽이 lib/squads 에서 가져온다.
  */
 import type { RecapMe, RecapTeam, RecapView } from '../api/types'
 import { MONTH_SHORT } from './format'
 import { L } from './i18n'
-import { squadName } from './squads'
 
 // ── 계산 ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -277,9 +276,6 @@ export const recapText = {
     when: (date: string, quarterNo: number) => L(`${day(date)} ${quarterNo}쿼터`, `${day(date)}, quarter ${quarterNo}`),
     day: L('최고의 날', 'Best day'),
     dayRecord: (date: string, quarters: number, wins: number) => L(`${day(date)} · ${quarters}쿼터 중 ${wins}승`, `${day(date)} · won ${wins} of ${many(quarters, 'quarter')}`),
-    colors: L('올해 입은 색', 'Colors you wore this year'),
-    colorsRecord: (colors: RecapMe['colors']) =>
-      [...colors].sort((a, b) => b.quarters - a.quarters || a.squad_no - b.squad_no).map((c) => L(`${squadName(c.squad_no)} ${c.quarters}쿼터`, `${squadName(c.squad_no)} ${many(c.quarters, 'quarter')}`)).join(' · '),
   },
 
   // 올해 뛴 쿼터가 없는 팀원

@@ -49,7 +49,6 @@ from app.schemas.game import DEFAULT_DURATION_MIN
 from app.schemas.recap import (
     RecapBestDay,
     RecapBestQuarter,
-    RecapColor,
     RecapCount,
     RecapDuo,
     RecapMe,
@@ -282,7 +281,6 @@ class Season:
         minutes = points_for = 0
         mates: dict[int, _Record] = defaultdict(_Record)  # 같은 편이던 사람
         faced: Counter[int] = Counter()  # 상대편이던 사람
-        colors: Counter[int] = Counter()  # 팀 번호 → 뛴 쿼터
         days: dict[dt.date, _Record] = defaultdict(_Record)
         best_quarter: tuple[int, int, dt.date, int, int] | None = None  # (점수 차, 우리 득점, 날짜, 쿼터 번호, 상대 득점)
         for g in self._games:
@@ -294,7 +292,6 @@ class Season:
             days[g.date].add(mine.margin)
             minutes += g.minutes
             points_for += mine.score
-            colors[mine.squad_no] += 1
             for p in mine.people:
                 if p != me:
                     mates[p].add(mine.margin)
@@ -334,7 +331,6 @@ class Season:
                 if best_quarter else None
             ),
             best_day=RecapBestDay(date=best_day[3], quarters=best_day[4].quarters, wins=best_day[0]) if best_day else None,
-            colors=[RecapColor(squad_no=no, quarters=n) for no, n in sorted(colors.items(), key=lambda x: (-x[1], x[0]))],
         )
 
 

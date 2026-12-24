@@ -175,7 +175,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: 'vote', title: L('경기 후 투표', 'Post-game vote'),
     items: [
       { q: L('투표는 언제, 무엇을 하나요?', 'When is the vote, and what do I vote on?'), a: [
-        L('일정이 끝나는 시각이 지나면 팀 화면에 투표 배너가 떠요.', 'Once the event\'s end time has passed, a vote banner appears on the Team screen.'),
+        L('일정이 끝나는 시각이 지나면 홈과 팀 화면에 투표 안내가 떠요.', 'Once the event\'s end time has passed, a vote prompt appears on Home and the Team screen.'),
         L('"다음에 같이 뛰고 싶은 사람"을 우리 팀과 상대 팀에서 최대 2명씩 골라요. 아무도 안 골라도 되고, 이유를 함께 고를 수도 있어요.', 'Pick "Who you\'d like to play with next time": up to 2 each from your squad and the opponents. You can pick no one, and you can also choose reasons.'),
         L('서로 뽑은 사이는 다음 팀 배정의 친화도 우선 배정안에 반영해요. 누가 누구를 뽑았는지는 화면에 보이지 않아요.', 'People who picked each other are reflected in the Chemistry first option of the next squad split. Who picked whom is never shown.'),
       ] },

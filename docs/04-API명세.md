@@ -52,7 +52,7 @@
 | TacticRecommendation, SquadRecommendation, EventPlayView, PresetList, Play, TeamPlayIn, TeamPlayView, TeamPlayList, PlayCheck, RoleSuggestion, TacticStars, TacticCommentIn, TacticCommentView, TacticCommentList | 전술 · 팀 전술 · 댓글 · 별표 (docs/07) |
 | AiExplanation, AiMessage, AiTactics | AI 설명 (체인 A · B · C, 체인 D 는 RoleSuggestion) |
 | BadgeView, MonthlyMarginView, MonthlyMarginEntry, TutorialView, TutorialStep, TutorialUpdate | 기록 탭 배지 · 월간 코트 마진 · 시작 안내 |
-| RecapView, RecapTeam, RecapMe, RecapSquad, RecapCount, RecapDuo, RecapPartner, RecapBestQuarter, RecapBestDay, RecapColor | 연말 리캡 — 팀의 한 해(`RecapTeam`)와 내 기록(`RecapMe`). 이름 · 쿼터 수 · 득점 · 승패뿐, 실력 수치는 없다 |
+| RecapView, RecapTeam, RecapMe, RecapSquad, RecapCount, RecapDuo, RecapPartner, RecapBestQuarter, RecapBestDay | 연말 리캡 — 팀의 한 해(`RecapTeam`)와 내 기록(`RecapMe`). 이름 · 쿼터 수 · 득점 · 승패뿐, 실력 수치는 없다 |
 
 ## 4. 엔드포인트 요약 (123개, `/health` 포함)
 

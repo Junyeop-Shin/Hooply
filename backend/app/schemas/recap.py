@@ -63,13 +63,6 @@ class RecapBestDay(BaseModel):
     wins: int = Field(description="그중 이긴 쿼터 수")
 
 
-class RecapColor(BaseModel):
-    """그 팀 색으로 뛴 쿼터 수."""
-
-    squad_no: int = Field(description="팀 번호 — 1 블랙 · 2 화이트 · 3 레드")
-    quarters: int
-
-
 class RecapTeam(BaseModel):
     """팀의 한 해 — 팀원 모두에게 같은 내용."""
 
@@ -105,7 +98,6 @@ class RecapMe(BaseModel):
     most_faced: RecapCount | None = Field(description="상대편으로 가장 많이 만난 사람")
     best_quarter: RecapBestQuarter | None = Field(description="가장 크게 이긴 쿼터. 이긴 쿼터가 없으면 null")
     best_day: RecapBestDay | None = Field(description="3쿼터 이상 뛰고 1승 이상인 날 중 가장 많이 이긴 날")
-    colors: list[RecapColor] = Field(description="팀 색별 뛴 쿼터 수, 많은 순")
 
 
 class RecapView(BaseModel):

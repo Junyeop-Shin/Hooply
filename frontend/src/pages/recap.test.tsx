@@ -36,7 +36,6 @@ const me: RecapMe = {
   teammates: [{ name: '박도윤', quarters: 20 }, { name: '이서준', quarters: 15 }, { name: '최민재', quarters: 14 }],
   best_partner: { name: '정우진', together: 11, wins: 6, losses: 5 }, most_faced: { name: '강태오', quarters: 29 },
   best_quarter: { date: '2026-11-15', quarter_no: 4, our_score: 20, their_score: 6 }, best_day: { date: '2026-11-08', quarters: 7, wins: 5 },
-  colors: [{ squad_no: 2, quarters: 43 }, { squad_no: 1, quarters: 12 }],
 }
 // 여는 시각은 시간대 표기 없이 — 어느 시간대에서 돌려도 "저녁 7시" 로 읽힌다
 const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, show_banner: true, team, me, ...over })
@@ -237,7 +236,9 @@ describe('RecapPage — 기록에서 고른 장', () => {
     expect(await title('올해 최고의 쿼터')).toBeInTheDocument()
     expect(screen.getByText('11월 15일 4쿼터')).toBeInTheDocument()
     expect(screen.getByText('11월 8일 · 7쿼터 중 5승')).toBeInTheDocument()
-    expect(screen.getByText('화이트 43쿼터 · 블랙 12쿼터')).toBeInTheDocument()
+    // 팀 색별 쿼터 수("올해 입은 색")는 싣지 않는다
+    expect(screen.queryByText('올해 입은 색')).not.toBeInTheDocument()
+    expect(screen.queryByText(/화이트 \d+쿼터/)).not.toBeInTheDocument()
   })
 
   it('올해 뛴 쿼터가 적으면(8쿼터 미만) 같이 뛴 사람에 순위 숫자를 붙이지 않고, 제목도 "가장 많이"를 뺀다', async () => {
@@ -290,7 +291,7 @@ describe('RecapPage — 기록에서 고른 장', () => {
 
   it('올해 뛴 쿼터가 없는 팀원에게는 내 장 하나에 그 사실과 나온 날을 보여 준다', async () => {
     const attendance = [true, false, true, false, false, true, false, false, false, false]
-    vi.mocked(recapApi.get).mockResolvedValue(view({ me: { ...me, quarters: 0, attended: 3, attendance, teammates: [], best_partner: null, most_faced: null, best_quarter: null, best_day: null, colors: [] } }))
+    vi.mocked(recapApi.get).mockResolvedValue(view({ me: { ...me, quarters: 0, attended: 3, attendance, teammates: [], best_partner: null, most_faced: null, best_quarter: null, best_day: null } }))
     renderRecap()
     await open()
     expect(position()).toHaveTextContent('5장 중 2장째')

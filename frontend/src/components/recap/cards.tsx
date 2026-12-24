@@ -279,7 +279,7 @@ export function MatesCard({ me }: { me: RecapMe }) {
   )
 }
 
-/** ⑤ 최고의 쿼터, 그 아래 최고의 날과 올해 입은 색 */
+/** ⑤ 최고의 쿼터, 그 아래 최고의 날 */
 export function BestCard({ me }: { me: RecapMe }) {
   const q = me.best_quarter
   if (!q) return null
@@ -289,7 +289,6 @@ export function BestCard({ me }: { me: RecapMe }) {
       <Duel left={{ label: t.best.us, value: q.our_score }} right={{ label: t.best.them, value: q.their_score }} />
       <Say>{t.best.when(q.date, q.quarter_no)}</Say>
       {me.best_day && <Panel label={t.best.day} title={t.best.dayRecord(me.best_day.date, me.best_day.quarters, me.best_day.wins)} />}
-      {me.colors.length > 0 && <Panel className={me.best_day ? 'mt-2' : 'mt-4'} label={t.best.colors} title={t.best.colorsRecord(me.colors)} />}
     </>
   )
 }

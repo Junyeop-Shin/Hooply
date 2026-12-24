@@ -37,7 +37,7 @@ TEAM_KEYS = {
 }
 ME_KEYS = {
     "name", "attended", "attendance", "quarters", "minutes", "points_for", "quarter_wins", "quarter_draws", "quarter_losses",
-    "teammates", "best_partner", "most_faced", "best_quarter", "best_day", "colors",
+    "teammates", "best_partner", "most_faced", "best_quarter", "best_day",
 }
 
 
@@ -105,7 +105,6 @@ def test_my_numbers_for_a_small_hand_made_season():
     assert (q.date, q.quarter_no, q.our_score, q.their_score) == (D("2026-03-08"), 1, 12, 4)
     # 3쿼터 이상 뛰고 1승 이상인 날 중 가장 많이 이긴 날. 3월 15일은 두 쿼터뿐이라 후보가 아니다
     assert (me.best_day.date, me.best_day.quarters, me.best_day.wins) == (D("2026-03-08"), 3, 3)
-    assert [(c.squad_no, c.quarters) for c in me.colors] == [(1, 6), (2, 2)]
 
 
 # 검증: 팀 요약 — 일정 · 기록한 날 · 쿼터 · 팀별 득점과 이긴 쿼터 · 무승부 · 뛴 사람 · 게스트 · 개근 · 출전 상위 3
@@ -201,7 +200,6 @@ def test_three_squad_day_follows_the_matchup_of_each_quarter():
     me = s.me_view(1)
     assert (me.quarters, me.minutes, me.points_for) == (3, 24, 29)
     assert (me.quarter_wins, me.quarter_draws, me.quarter_losses) == (2, 1, 0)
-    assert [(c.squad_no, c.quarters) for c in me.colors] == [(1, 2), (3, 1)]
     assert (me.best_quarter.quarter_no, me.best_quarter.our_score, me.best_quarter.their_score) == (4, 12, 5)
     assert (me.best_day.date, me.best_day.quarters, me.best_day.wins) == (D("2026-06-07"), 3, 2)
     assert [(t.name, t.quarters) for t in me.teammates] == [("나래", 2), ("마루", 1)]
@@ -237,7 +235,7 @@ def test_season_without_records_is_zeros_and_nulls():
     assert s.me_view(1).model_dump() == {
         "name": "가람", "attended": 0, "attendance": [], "quarters": 0, "minutes": 0, "points_for": 0, "quarter_wins": 0,
         "quarter_draws": 0, "quarter_losses": 0, "teammates": [], "best_partner": None, "most_faced": None, "best_quarter": None,
-        "best_day": None, "colors": [],
+        "best_day": None,
     }
 
 
@@ -406,7 +404,7 @@ def test_recap_opens_for_members_and_previews_for_managers(client, signup, club,
     assert empty.json()["me"] == {
         "name": "남의팀", "attended": 0, "attendance": [], "quarters": 0, "minutes": 0, "points_for": 0, "quarter_wins": 0,
         "quarter_draws": 0, "quarter_losses": 0, "teammates": [], "best_partner": None, "most_faced": None, "best_quarter": None,
-        "best_day": None, "colors": [],
+        "best_day": None,
     }
 
     # 열린 뒤 — 팀원도 팀 요약과 자기 기록을 본다
@@ -448,7 +446,7 @@ def test_recap_counts_recorded_quarters_from_db(client, signup, club, monkeypatc
     view, _ = _recap(tid, me, AFTER)
     assert (view.team.events_total, view.team.first_date, view.team.squads) == (0, None, [])
     assert view.is_open and view.show_banner is False  # 기록한 쿼터가 없으면 열려 있어도 홈에 띠를 띄우지 않는다 — 보여 줄 것이 없다
-    assert (view.me.name, view.me.quarters, view.me.attendance, view.me.colors) == ("최준용", 0, [], [])
+    assert (view.me.name, view.me.quarters, view.me.attendance) == ("최준용", 0, [])
 
     # 9월 6일 — 12명 전원 참석, 게스트 한 명. 블랙(상위 5명) 대 화이트(하위 4명 + 게스트) 두 쿼터: 10:8, 6:6(6분)
     e1 = _event(client, club, "2026-09-06")
@@ -502,14 +500,12 @@ def test_recap_counts_recorded_quarters_from_db(client, signup, club, monkeypatc
     assert (mine.most_faced.name, mine.most_faced.quarters) == ("김단비", 2)
     assert (mine.best_quarter.date, mine.best_quarter.quarter_no, mine.best_quarter.our_score, mine.best_quarter.their_score) == (D("2026-09-06"), 1, 10, 8)
     assert mine.best_day is None and mine.best_partner is None
-    assert [(c.squad_no, c.quarters) for c in mine.colors] == [(1, 2), (3, 2)]  # 블랙 2 · 레드 2 — 같으면 팀 번호순
 
     # 합친 회원 본인이 보면 게스트 시절 기록이 자기 것
     view, _ = _recap(tid, new_pid, AFTER)
     assert (view.me.name, view.me.quarters, view.me.minutes, view.me.points_for) == ("최단골", 2, 14, 14)
     assert (view.me.quarter_wins, view.me.quarter_draws, view.me.quarter_losses) == (0, 1, 1)
     assert (view.me.attended, view.me.attendance) == (1, [False, True, False])
-    assert [(c.squad_no, c.quarters) for c in view.me.colors] == [(2, 2)]
     assert [(t.name, t.quarters) for t in view.me.teammates] == [("김단비", 2), ("김진", 2), ("라건아", 2)]
     assert (view.me.most_faced.name, view.me.most_faced.quarters) == ("양희승", 2)
     assert view.me.best_quarter is None and view.me.best_day is None

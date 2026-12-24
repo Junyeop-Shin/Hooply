@@ -19,6 +19,7 @@ import { invalidateEvent } from '../lib/invalidate'
 import { josa } from '../lib/josa'
 import { useMe, useMyTeams } from '../lib/me'
 import { L, count, isEn } from '../lib/i18n'
+import { pendingVote, voteCutoff } from '../lib/vote-prompt'
 import { shownSquadName } from '../lib/squads'
 
 /** 내 모든 팀의 아직 진행하지 않은 일정 (가까운 순). 지난 일정은 팀 화면 일정 탭에서 본다 */
@@ -42,6 +43,9 @@ function useUpcoming(teamIds: number[]) {
   }
 }
 
+/** 팀의 최근 일정 20개(최신순 — 예정 일정도 든다). "기록 안 한 일정"과 "지난 경기 투표"가 같은 열쇠로 한 번만 받는다 */
+const recentQuery = (teamId: number) => ({ queryKey: ['events', 'team', teamId, 'recent', 20], queryFn: () => eventsApi.list(teamId, { size: 20 }) })
+
 const SKIP_KEY = 'hooply-unrecorded-skip'
 function readSkipped(): number[] {
   try { return JSON.parse(localStorage.getItem(SKIP_KEY) ?? '[]') as number[] } catch { return [] }
@@ -54,7 +58,7 @@ function readSkipped(): number[] {
  */
 function useUnrecorded(teams: { team_id: number; role: TeamRole }[]) {
   const results = useQueries({
-    queries: teams.map((t) => ({ queryKey: ['events', 'team', t.team_id, 'recent', 20], queryFn: () => eventsApi.list(t.team_id, { size: 20 }) })),
+    queries: teams.map((t) => recentQuery(t.team_id)),
   })
   const [skipped, setSkipped] = useState(readSkipped)
   const skip = (eventId: number) => {
@@ -75,6 +79,20 @@ function useUnrecorded(teams: { team_id: number; role: TeamRole }[]) {
     .filter((e) => e.quarter_count === 0 && e.attend_count >= 10 && !skipped.includes(e.id))
     .sort((a, b) => b.event_date.localeCompare(a.event_date))
   return { events, skip }
+}
+
+/**
+ * 내가 뛴 지난 경기의 투표 안내 — 팀마다 가장 최근 경기 하나를 보고(lib/vote-prompt), 그중 가장 최근 것 하나만 머리에 올린다.
+ * 그래서 일반 팀원의 팀도 최근 일정을 받는다 — 매니저 · 기록원의 팀은 "기록 안 한 일정"이 받아 둔 것을 같이 쓴다
+ */
+function usePendingVote(teamIds: number[]) {
+  const results = useQueries({ queries: teamIds.map(recentQuery) })
+  const [openedAt] = useState(() => Date.now())  // 화면을 연 시각 — 렌더마다 달라지지 않게
+  const cutoff = voteCutoff(openedAt)
+  return results
+    .map((r) => pendingVote(r.data?.items ?? [], cutoff))
+    .filter((e): e is EventView => e !== null)
+    .sort((a, b) => b.event_date.localeCompare(a.event_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''))[0] ?? null
 }
 
 /** 기록 안 한 일정 — 하나면 한 줄, 여럿이면 개수를 보여 주고 펴서 하나씩 */
@@ -117,6 +135,7 @@ export function HomePage() {
   const shownLater = showAll ? later : later.slice(0, 3)
   const displayName = me.data ? (me.data.nickname ?? me.data.name) : ''
   const { events: unrecorded, skip: skipUnrecorded } = useUnrecorded(teamList.filter((t) => t.role !== 'PLAYER'))
+  const lastGame = usePendingVote(teamList.map((t) => t.team_id))
 
   return (
     <Screen>
@@ -138,6 +157,7 @@ export function HomePage() {
           </div>
         )}
         <div className="relative">
+          {lastGame && <LastGame e={lastGame} teamName={teamList.length > 1 ? nameOf(lastGame.team_id) : undefined} />}
           {unrecorded.length > 0 && <Unrecorded events={unrecorded} onSkip={skipUnrecorded} />}
           {me.data && !me.data.onboarding_completed && me.data.tutorial_state !== 'ACTIVE' ? (  /* 시작 안내 중이면 체크리스트가 대신 안내한다 */
             <Link to="/survey" className="mt-3 flex min-h-11 items-center justify-between rounded-xl border border-brand-line bg-brand-soft px-4 py-3 text-sm font-semibold text-brand-ink">
@@ -292,6 +312,28 @@ function NextEvent({ e, teamName }: { e: EventView; teamName?: string }) {
         } />
       </p>
     </div>
+  )
+}
+
+/**
+ * 홈 머리의 "지난 경기" (docs/11 규칙 2 · 3) — 위의 NEXT GAME 과 짝을 이루는 한 줄. 내가 뛴 가장 최근 경기에 아직 투표하지 않았을 때만
+ * 보이고(lib/vote-prompt), 누르면 그 경기의 투표 화면이다. 닫는 버튼은 없다 — 투표를 내거나 일주일이 지나면 사라진다.
+ * 상자 없이 가는 선 하나로 다음 경기와 가른다. 좁은 화면 · 긴 영어 문구는 날짜 아래로 줄이 넘어간다
+ */
+function LastGame({ e, teamName }: { e: EventView; teamName?: string }) {
+  const { md, dow, ko } = dateParts(e.event_date)
+  return (
+    <Link to={`/events/${e.id}/vote`} state={{ from: '/' }} className="mt-[18px] flex items-center gap-3 border-t border-white/15 pt-4">
+      <span className="min-w-0 flex-1">
+        <span className="block font-display text-[13px] font-semibold leading-tight tracking-[0.2em] text-bar-accent"><span aria-hidden>LAST GAME</span><span className="sr-only">{L('지난 경기', 'Last game')}</span></span>
+        <span className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <span className="whitespace-nowrap font-display text-2xl font-semibold leading-none tracking-[0.02em]"><span aria-hidden>{md} {dow}</span><span className="sr-only">{ko}</span></span>
+          <span className="text-[15px] font-semibold">{L('같이 뛰고 싶은 사람 뽑기', "Pick who you'd like to play with")}</span>
+        </span>
+        {teamName && <span className="mt-1 block truncate text-[13px] text-bar-sub">{teamName}</span>}
+      </span>
+      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white/50 pb-0.5 text-lg leading-none">›</span>
+    </Link>
   )
 }
 

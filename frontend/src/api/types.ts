@@ -865,7 +865,6 @@ export interface RecapMe {
   most_faced: { name: string; quarters: number } | null
   best_quarter: { date: string; quarter_no: number; our_score: number; their_score: number } | null
   best_day: { date: string; quarters: number; wins: number } | null
-  colors: { squad_no: number; quarters: number }[]
 }
 
 /** team · me 는 여는 시각 전의 팀원에게 null. me 는 팀에 속하지 않은 전역 관리자에게도 null */

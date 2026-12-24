@@ -21,6 +21,7 @@ import { PlayerRow } from '../components/player-row'
 import { useMe, useMyTeams } from '../lib/me'
 import { TeamSwitcher } from '../components/team-switcher'
 import { fmtDay } from '../lib/format'
+import { pendingVote, voteCutoff } from '../lib/vote-prompt'
 import { L, count, isEn } from '../lib/i18n'
 
 const EVENTS_PAGE = 5
@@ -85,10 +86,9 @@ function TeamDetail({ id }: { id: number }) {
   const nextAdoptedId = sortedEvents.find((e) => e.adopted_candidate_id && e.event_date >= today)?.id
   const upcomingCount = upcomingList.length
   // 경기 후 투표 안내는 일주일 안에 끝난 일정 중 가장 최근 하나만 — 지난 일정마다 띠가 쌓이지 않게 (docs/09 3-9).
+  // 그 일정에 투표했으면 그 전 일정으로 되돌아가 묻지 않는다 — 홈의 LAST GAME 줄과 같은 규칙이다 (lib/vote-prompt).
   // 지난 기록 추가로 넣은 몇 달 전 경기도 여기서 걸러진다. 투표 화면 자체는 링크로 계속 열 수 있다
-  const voteCutoff = localISODate(new Date(openedAt - 7 * 86_400_000))
-  const voteEvent = pastList.concat(upcomingList).filter((e) => e.survey_open && e.my_attendance === 'ATTEND' && !e.my_survey_submitted && e.event_date >= voteCutoff)
-    .sort((a, b) => b.event_date.localeCompare(a.event_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''))[0]
+  const voteEvent = pendingVote(all, voteCutoff(openedAt))
 
   if (team.isLoading) return <Screen><TopBar title={L('팀', 'Team')} back="/" /><Spinner page /></Screen>
   if (team.isError || !team.data) {
