@@ -60,11 +60,13 @@ export function QuartersPage() {
   const [openOther, setOpenOther] = useState<Record<string, boolean>>({})  // "다른 팀" 명단을 편 칸 (쿼터 index + 칸)
   const [openQ, setOpenQ] = useState<Record<number, boolean>>({})  // 쿼터 번호 → 편/접은 상태. 없으면 5명씩 채운 쿼터는 접고 마지막 쿼터는 편다
 
-  const isManager = ev.data?.my_role === 'MANAGER'
+  const role = ev.data?.my_role
+  const isManager = role === 'MANAGER'
+  const isRecorder = role === 'RECORDER'  // 기록원 — 팀 배정이 확정된 일정만 기록한다 (아래 canRecord)
   const teamId = ev.data?.team_id
   // 명단에 넣을 수 있는 사람 전체 — 팀 회원과 팀의 게스트 기록까지 (참석 응답을 안 한 사람도 포함)
-  const members = useQuery({ queryKey: ['team', teamId, 'players'], queryFn: () => teamsApi.players(teamId!), enabled: !!teamId && !!isManager })
-  const teamGuests = useQuery({ queryKey: ['team', teamId, 'guests'], queryFn: () => teamsApi.guests(teamId!), enabled: !!teamId && !!isManager })
+  const members = useQuery({ queryKey: ['team', teamId, 'players'], queryFn: () => teamsApi.players(teamId!), enabled: !!teamId && (isManager || isRecorder) })
+  const teamGuests = useQuery({ queryKey: ['team', teamId, 'guests'], queryFn: () => teamsApi.guests(teamId!), enabled: !!teamId && (isManager || isRecorder) })
 
   /** id → 카드. 참석자·팀 회원·게스트·확정 배정·이미 저장된 라인업을 모두 합친다 */
   const people = useMemo(() => {
@@ -82,6 +84,8 @@ export function QuartersPage() {
   /** 팀 번호 → 확정 배정 명단 */
   const squadIds = useMemo(() => Object.fromEntries((adopted.data?.squads ?? []).map((s) => [s.squad_no, s.members.map((m) => m.id)])) as Record<number, number[]>, [adopted.data])
   const hasAssignment = (squadIds[1]?.length ?? 0) > 0
+  // 입력할 수 있는 사람: 매니저는 언제나, 기록원은 확정된 팀이 있을 때만 (서버도 그 밖에는 403 FORBIDDEN_ROLE)
+  const canRecord = isManager || (isRecorder && hasAssignment)
   const teamCount = Math.max(2, adopted.data?.squads.length ?? 2)
   const squadNos = useMemo(() => Array.from({ length: teamCount }, (_, i) => i + 1), [teamCount])
   // 저장된 편 이름은 한국어 기본값이라 영어 화면에서는 shownSquadName 으로 바꿔 보인다 (한국어 화면에서는 저장된 그대로)
@@ -156,14 +160,14 @@ export function QuartersPage() {
   // 임시 저장 — 누를 때마다 쓰지 않고 입력이 0.3초 멈추면 한 번. 바탕이 된 서버 기록(base)을 같이 적는다 — 초안을 만들 때의 것
   const flush = useRef(() => {})
   useEffect(() => {
-    if (!quarters || !isManager) return
+    if (!quarters || !canRecord) return
     const write = () => {
       try { localStorage.setItem(draftKey(id), JSON.stringify({ quarters, extra, base: base.current?.key ?? serverBase })) } catch { /* ignore */ }
     }
     flush.current = write
     const t = setTimeout(write, 300)
     return () => clearTimeout(t)
-  }, [quarters, extra, id, isManager, serverBase])
+  }, [quarters, extra, id, canRecord, serverBase])
   // 0.3초가 되기 전에 화면을 떠나거나 창을 닫아도 마지막 입력이 남게 — 떠날 때 한 번 더 쓴다
   useEffect(() => {
     const f = () => flush.current()
@@ -244,7 +248,8 @@ export function QuartersPage() {
   const total = quarters.reduce((a, q) => ({ black: a.black + q.black_score, white: a.white + q.white_score }), { black: 0, white: 0 })
   const savedCount = saved.data?.summary.quarter_count ?? 0
   const { full, later, blocked } = splitForSave(quarters, fromServer.map((q) => q.quarter_no))
-  const clearAll = quarters.length === 0 && savedCount > 0  // 마지막 쿼터까지 지웠다 — 저장하면 기록 전체를 지운다
+  const emptied = quarters.length === 0 && savedCount > 0  // 마지막 쿼터까지 지웠다
+  const clearAll = emptied && isManager  // 저장하면 기록 전체를 지운다 — 매니저만 (기록원이 보내면 서버가 403)
   const onSave = async () => {
     if (clearAll && !(await confirm({ title: L('경기 기록을 모두 삭제할까요?', 'Delete the whole game record?'), body: L(`저장된 ${savedCount}쿼터와 출전 기록이 삭제되고, 실력 지표도 기록 전으로 돌아가요. 삭제한 뒤에는 팀을 다시 배정할 수 있어요.`, `Deletes the ${count(savedCount, 'saved quarter')} and who played in each, and skill ratings go back to where they were before this record. After deleting, you can split squads again.`), confirmLabel: L('모두 삭제', 'Delete all'), danger: true }))) return
     save.mutate(full)
@@ -295,8 +300,8 @@ export function QuartersPage() {
     adoptServer(fromServer.length ? fromServer : [seeded()])
   }
 
-  // ---- 플레이어: 읽기 전용 ----
-  if (!isManager) {
+  // ---- 플레이어 · 확정된 팀이 없는 일정의 기록원: 읽기 전용 ----
+  if (!canRecord) {
     const s = saved.data?.summary
     const has = !!s && s.quarter_count > 0
     const myId = att.data?.my_player_id ?? adopted.data?.my_player_id ?? null
@@ -308,7 +313,11 @@ export function QuartersPage() {
           ? <SquadTable squads={s.squads} quarters={s.quarter_count} />
           : <ScoreBoard black={s.black_total} white={s.white_total} sub={L(`${s.quarter_count}쿼터 · 블랙 ${s.black_wins}승 · 화이트 ${s.white_wins}승`, `${count(s.quarter_count, 'quarter')} · Black ${s.black_wins}W · White ${s.white_wins}W`)} />)}
         <Content>
-          {!has ? <Alert kind="info">{L('매니저가 경기 뒤에 기록하면 여기에 보여요.', 'Shows up here once a manager records a game.')}</Alert> : (
+          {/* 기록이 이미 있는 일정은 팀을 새로 확정할 수 없다 — "확정하면 적을 수 있다"는 말은 기록이 없을 때만 */}
+          {isRecorder && <Alert kind="info">{has
+            ? L('기록원은 팀 배정이 확정된 일정만 기록할 수 있어요. 이 기록을 고치려면 매니저에게 알려 주세요.', 'A scorekeeper can only record events whose squads are confirmed. To change this record, let a manager know.')
+            : L('기록원은 팀 배정이 확정된 일정만 기록할 수 있어요. 매니저가 팀을 확정하면 여기서 바로 적을 수 있어요.', 'A scorekeeper can only record events whose squads are confirmed. Once a manager confirms the squads, you can record right here.')}</Alert>}
+          {!has ? !isRecorder && <Alert kind="info">{L('매니저가 경기 뒤에 기록하면 여기에 보여요.', 'Shows up here once a manager records a game.')}</Alert> : (
             <>
               {saved.data!.items.map((q) => {
                 const played = q.lineups.some((l) => l.player_id === myId)
@@ -333,7 +342,7 @@ export function QuartersPage() {
     )
   }
 
-  // ---- 매니저: 입력 ----
+  // ---- 매니저 · 기록원: 입력 ----
   return (
     <Screen>
       <TopBar title={L('경기 기록', 'Game record')} back={`/events/${id}`} right={three ? undefined : <span className="mr-2 text-sm font-bold"><span className={scoreTone(total.black, total.white)}>{L('블랙', 'Black')} <span className="font-display text-lg">{total.black}</span></span> <span className="text-faint">:</span> <span className={scoreTone(total.white, total.black)}><span className="font-display text-lg">{total.white}</span> {L('화이트', 'White')}</span></span>} />
@@ -380,6 +389,7 @@ export function QuartersPage() {
         {/* 서버 기록을 지금 받은 상태일 때만 저장한다 (불러오기에 실패한 채로 저장하면 서버 쿼터를 덮어쓴다) */}
         {saved.isError && <div className="mb-2"><LoadError message={L('저장된 기록을 다시 확인하지 못했어요. 다시 불러온 뒤 저장할 수 있어요.', "Couldn't recheck the saved record. You can save once it reloads.")} onRetry={() => saved.refetch()} retrying={saved.isFetching} /></div>}
         {conflict ? <p className="mb-2 px-1 text-xs text-warn-ink">{L('다른 기기에서 기록이 바뀌어 저장할 수 없어요. 위에서 다시 불러와 주세요.', "The record was changed on another device, so you can't save. Reload it above.")}</p>
+          : emptied && !isManager ? <p className="mb-2 px-1 text-xs text-warn-ink">{L('경기 기록을 모두 지우는 것은 매니저만 할 수 있어요. 쿼터를 하나 이상 남겨 주세요.', 'Only a manager can delete the whole game record. Keep at least one quarter.')}</p>
           : blocked.length > 0 ? <p className="mb-2 px-1 text-xs text-muted">{L(`${blocked.map((q) => q.quarter_no).join(', ')}쿼터는 저장된 기록이라 팀별로 5명씩 맞춰야 저장할 수 있어요.`, `${quartersEn(blocked.map((q) => q.quarter_no))}: already saved, so each squad needs exactly 5 players before you can save.`)}</p>
           : quarters.length > 0 && full.length === 0 ? <p className="mb-2 px-1 text-xs text-muted">{L('쿼터마다 팀별로 5명씩 골라야 저장할 수 있어요.', 'To save, pick 5 players for each squad in every quarter.')}</p>
           : later.length > 0 && <p className="mb-2 px-1 text-xs text-muted">{L('5명씩 채운 쿼터만 저장하고, 나머지는 이 기기에 남겨 둬요.', 'Only quarters with 5 players per squad are saved; the rest stay on this device.')}</p>}

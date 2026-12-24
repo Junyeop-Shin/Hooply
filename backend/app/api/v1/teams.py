@@ -208,16 +208,17 @@ def list_players(
 @router.patch(
     "/teams/{team_id}/players/{player_id}/role", response_model=PlayerCard,
     responses=errors(_403="FORBIDDEN_ROLE", _422="CANNOT_DEMOTE_LAST_MANAGER"),
-    summary="매니저 권한 부여/회수",
+    summary="역할 바꾸기 (매니저 · 기록원 지정/해제)",
 )
 def update_role(db: DB, me: TeamManager, team: Annotated[Team, Depends(get_team_or_404)], player_id: int, body: RoleUpdate):
-    """팀원의 역할을 MANAGER 또는 PLAYER로 바꾼다.
+    """팀원의 역할을 MANAGER · RECORDER(기록원) · PLAYER 로 바꾼다.
 
     - **권한:** **팀장**(팀을 만든 사람, `teams.owner_user_id`) 또는 ADMIN. 위임받은 매니저는 남의 역할을 바꿀 수 없고
-      (플레이어 < 매니저 < 팀장 3단계) **스스로 매니저를 그만두는 것**(자기 자신을 PLAYER 로)만 할 수 있다.
-    - **처리:** 대상이 이 팀의 참가자인지 확인한다. 게스트에게는 매니저 권한을 줄 수 없다.
-      MANAGER → PLAYER 회수 시 팀에 다른 활성 매니저가 남아 있어야 한다. 팀장이 스스로 내려오면 가장 먼저
+      (플레이어 < 기록원 < 매니저 < 팀장) **스스로 매니저를 그만두는 것**(자기 자신을 PLAYER 로)만 할 수 있다.
+    - **처리:** 대상이 이 팀의 참가자인지 확인한다. 게스트에게는 역할을 줄 수 없다.
+      MANAGER 에서 내릴 때(PLAYER · RECORDER)는 팀에 다른 활성 매니저가 남아 있어야 한다. 팀장이 스스로 내려오면 가장 먼저
       매니저가 된 사람(players.id 최소)에게 팀장 권한이 넘어간다. 부여 시 `role_granted_by`에 부여한 사용자를 기록한다.
+      기록원은 팀 배정이 확정된 일정의 경기 기록만 쓸 수 있고, 실력 지표는 일반 팀원처럼 보지 못한다.
     - **오류:** `404 NOT_FOUND` — 팀 또는 팀원 없음. `403 FORBIDDEN_ROLE` — 매니저가 아님.
       `400 VALIDATION_ERROR` — 게스트에게 권한 부여 시도.
       `422 CANNOT_DEMOTE_LAST_MANAGER` — 마지막 매니저의 권한 회수.
@@ -228,13 +229,15 @@ def update_role(db: DB, me: TeamManager, team: Annotated[Team, Depends(get_team_
     if target is None or target.team_id != team.id:
         raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
     if target.kind == PlayerKind.GUEST:
+        if body.role == TeamRole.RECORDER:
+            raise E.ValidationError(L("게스트는 기록원이 될 수 없어요.", "A guest can't be a scorekeeper."))
         raise E.ValidationError(L("게스트에게는 매니저 권한을 줄 수 없어요.", "A guest can't be made a manager."))
     # 권한 부여·회수는 팀장(팀을 만든 사람, teams.owner_user_id)만. 위임받은 매니저는 다른 사람의 역할을 바꿀 수 없다.
     # 다만 스스로 매니저를 그만두는 것은 누구나 (docs/09 3-14) — 마지막 매니저 검사는 아래에서 똑같이 한다
     resigning = target.id == me.id and body.role == TeamRole.PLAYER
     if me.user_id != team.owner_user_id and (me.id is not None) and not resigning:  # id 가 None 이면 비소속 ADMIN 의 가상 매니저
-        raise E.ForbiddenRole(L("팀장(팀을 만든 매니저)만 매니저 권한을 바꿀 수 있어요.", "Only the team owner (the manager who created the team) can change manager roles."))
-    if body.role == TeamRole.PLAYER and target.role == TeamRole.MANAGER:
+        raise E.ForbiddenRole(L("팀장(팀을 만든 매니저)만 역할을 바꿀 수 있어요.", "Only the team owner (the manager who created the team) can change roles."))
+    if body.role != TeamRole.MANAGER and target.role == TeamRole.MANAGER:
         others = db.scalars(
             select(Player).where(
                 Player.team_id == team.id, Player.role == TeamRole.MANAGER,
@@ -247,7 +250,7 @@ def update_role(db: DB, me: TeamManager, team: Annotated[Team, Depends(get_team_
             # 팀장이 스스로 내려오면 가장 먼저 매니저가 된 사람(players.id 가 가장 작은 매니저)에게 팀장 권한이 넘어간다
             team.owner_user_id = others[0].user_id
     target.role = body.role
-    target.role_granted_by = me.user_id if body.role == TeamRole.MANAGER else None
+    target.role_granted_by = me.user_id if body.role != TeamRole.PLAYER else None
     db.commit()
     return player_service.to_card(target, include_grade=True)
 

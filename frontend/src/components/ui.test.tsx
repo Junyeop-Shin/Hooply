@@ -2,7 +2,7 @@
 import { render, screen } from '@testing-library/react'
 import { fireEvent } from '@testing-library/dom'
 import { describe, expect, it } from 'vitest'
-import { Avatar } from './ui'
+import { Avatar, RoleBadge } from './ui'
 
 describe('Avatar', () => {
   it('사진이 없으면 이름 첫 글자를 보여준다', () => {
@@ -21,6 +21,17 @@ describe('Avatar', () => {
     render(<Avatar name="서장훈" src="/api/v1/users/9/avatar?v=zzz" />)
     fireEvent.error(screen.getByRole('presentation', { hidden: true }))
     expect(screen.getByText('서')).toBeInTheDocument()
+  })
+})
+
+describe('RoleBadge', () => {
+  it('매니저 · 기록원 · 팀원을 저마다 다른 이름으로 보인다', () => {
+    const { rerender } = render(<RoleBadge role="MANAGER" />)
+    expect(screen.getByText('매니저')).toBeInTheDocument()
+    rerender(<RoleBadge role="RECORDER" />)
+    expect(screen.getByText('기록원')).toBeInTheDocument()
+    rerender(<RoleBadge role="PLAYER" />)
+    expect(screen.getByText('팀원')).toBeInTheDocument()
   })
 })
 

@@ -6,7 +6,7 @@ import { errorMessage as errMsg } from '../api/client'
 import { teamsApi } from '../api/teams'
 import { useMe } from '../lib/me'
 import { confirm, toast } from '../store/feedback'
-import type { PlayerCard, PlayerCardDetailed, Position, TeamDetail } from '../api/types'
+import type { PlayerCard, PlayerCardDetailed, Position, TeamDetail, TeamRole } from '../api/types'
 import { Alert, Avatar, Button, Card, Field, LoadError, SectionTitle, Sheet, Spinner } from '../components/ui'
 import { Content, Screen, TopBar, useFinish } from '../components/layout'
 import { GuestRecordsSection } from '../components/guest-records'
@@ -58,10 +58,16 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
   const [open, setOpen] = useState<number | null>(null)  // 관리 메뉴가 펼쳐진 회원
   // 결과 알림은 모두 토스트로 — 목록 아래쪽에서 누르면 화면 위 Alert 는 보이지 않는다
   const setRole = useMutation({
-    mutationFn: ({ pid, role }: { pid: number; role: 'MANAGER' | 'PLAYER' }) => teamsApi.setRole(id, pid, role),
+    // was: 바꾸기 전 역할 — 해제했을 때 무엇을 해제했는지 알리려고
+    mutationFn: ({ pid, role }: { pid: number; role: TeamRole; was: TeamRole }) => teamsApi.setRole(id, pid, role),
     onSuccess: (_, v) => {
       refresh(); setOpen(null)
-      toast(v.role === 'MANAGER' ? L('매니저로 지정했어요.', 'Made them a manager.') : L('매니저 권한을 해제했어요.', 'Removed the manager role.'))
+      toast(
+        v.role === 'MANAGER' ? L('매니저로 지정했어요.', 'Made them a manager.')
+          : v.role === 'RECORDER' ? L('기록원으로 지정했어요. 팀 배정이 확정된 일정의 경기 기록을 넣을 수 있어요.', 'Made them a scorekeeper. They can record games for events whose squads are confirmed.')
+          : v.was === 'RECORDER' ? L('기록원을 해제했어요.', 'Removed the scorekeeper role.')
+          : L('매니저 권한을 해제했어요.', 'Removed the manager role.'),
+      )
       if (v.pid === t.my_player_id && v.role === 'PLAYER') finish(`/teams/${id}`, 1)  // 본인 해제 → 이 화면을 볼 수 없다. 들어온 팀 화면으로 되감는다
     },
     onError: (e) => toast(errMsg(e, L('권한을 바꾸지 못했어요.', "Couldn't change the role.")), 'error'),
@@ -86,7 +92,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
         if (!ok) return
       }
     }
-    setRole.mutate({ pid: p.id, role: demote ? 'PLAYER' : 'MANAGER' })
+    setRole.mutate({ pid: p.id, role: demote ? 'PLAYER' : 'MANAGER', was: p.role })
   }
   const transfer = useMutation({
     mutationFn: (pid: number) => teamsApi.transferOwner(id, pid),
@@ -202,7 +208,7 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
                           // 위임받은 매니저도 스스로 그만둘 수 있다 (docs/09 3-14)
                           <button className="min-h-11 rounded-xl bg-surface text-xs font-semibold text-ink shadow-sm active:bg-sunken disabled:opacity-50" disabled={setRole.isPending} onClick={() => changeRole(p, isMe, managers)}>{L('매니저 그만두기', 'Step down as manager')}</button>
                         ) : (
-                          <button className="min-h-11 rounded-xl bg-surface px-1 text-xs font-semibold leading-tight text-muted shadow-sm" onClick={() => toast(L('매니저 지정 · 해제는 팀장(팀을 만든 사람)만 할 수 있어요.', 'Only the owner (the person who created the team) can make or remove managers.'))}>{L('팀장만 바꿀 수 있어요', 'Only the owner can change this')}</button>
+                          <button className="min-h-11 rounded-xl bg-surface px-1 text-xs font-semibold leading-tight text-muted shadow-sm" onClick={() => toast(L('매니저 · 기록원 지정과 해제는 팀장(팀을 만든 사람)만 할 수 있어요.', 'Only the owner (the person who created the team) can make or remove managers and scorekeepers.'))}>{L('팀장만 바꿀 수 있어요', 'Only the owner can change this')}</button>
                         )}
                         <button
                           className="min-h-11 rounded-xl bg-surface px-1 text-xs font-semibold text-danger-ink shadow-sm active:bg-danger-soft disabled:text-faint disabled:opacity-60"
@@ -215,6 +221,18 @@ function MembersManager({ team: t }: { team: TeamDetail }) {
                         <button className="col-span-3 min-h-11 rounded-xl bg-surface text-xs font-semibold text-ink shadow-sm active:bg-sunken" onClick={() => { setPosOrder(p.playable_positions); setPosFor(p) }}>
                           {L('포지션 수정', 'Edit positions')}{p.playable_positions.length === 0 ? L(' (아직 없음)', ' (none yet)') : ''}
                         </button>
+                        {isOwner && p.role !== 'MANAGER' && (
+                          // 기록원 — 팀 배정이 확정된 일정의 경기 기록만 넣는 팀원. 매니저 지정과 같이 팀장만 준다 (매니저는 이미 기록할 수 있어 버튼이 없다)
+                          <>
+                            <button
+                              className="col-span-3 min-h-11 rounded-xl bg-surface text-xs font-semibold text-ink shadow-sm active:bg-sunken disabled:opacity-50" disabled={setRole.isPending}
+                              onClick={() => setRole.mutate({ pid: p.id, role: p.role === 'RECORDER' ? 'PLAYER' : 'RECORDER', was: p.role })}
+                            >
+                              {p.role === 'RECORDER' ? L('기록원 해제', 'Remove scorekeeper') : L('기록원 지정', 'Make scorekeeper')}
+                            </button>
+                            <p className="col-span-3 -mt-1 px-1 text-[11px] text-muted">{L('기록원은 팀 배정이 확정된 일정의 경기 기록만 넣어요. 팀원들의 실력은 볼 수 없어요.', "A scorekeeper only records games for events whose squads are confirmed. They can't see members' skill.")}</p>
+                          </>
+                        )}
                         {isOwner && !isMe && (
                           <button
                             className="col-span-3 min-h-11 rounded-xl bg-surface text-xs font-semibold text-ink shadow-sm active:bg-sunken disabled:opacity-50" disabled={transfer.isPending}

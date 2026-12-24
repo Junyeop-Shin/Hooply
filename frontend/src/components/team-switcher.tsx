@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import type { TeamMembershipView } from '../api/types'
+import { ROLE_LABEL, type TeamMembershipView } from '../api/types'
 import { Badge, Sheet } from './ui'
 import { L, count } from '../lib/i18n'
 
@@ -39,7 +39,7 @@ export function TeamSwitcher({ teams, currentId, primaryTeamId }: { teams: TeamM
                   >
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate text-[15px] font-semibold ${current ? 'text-brand-ink' : 'text-ink'}`}>{t.team_name}</span>
-                      <span className="block text-xs text-muted">{L(`${t.role === 'MANAGER' ? '매니저' : '팀원'} · 팀원 ${t.member_count}명`, `${t.role === 'MANAGER' ? 'Manager' : 'Member'} · ${count(t.member_count, 'member')}`)}</span>
+                      <span className="block text-xs text-muted">{L(`${ROLE_LABEL[t.role]} · 팀원 ${t.member_count}명`, `${ROLE_LABEL[t.role]} · ${count(t.member_count, 'member')}`)}</span>
                     </span>
                     {primaryTeamId === t.team_id && <Badge tone="court">{L('기본', 'Default')}</Badge>}
                     {current && <span className="shrink-0 text-xs font-semibold text-brand-ink">{L('지금 보는 팀', 'Viewing now')}</span>}

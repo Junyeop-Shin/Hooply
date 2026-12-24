@@ -1,7 +1,8 @@
 """공통 의존성 — DB 세션, 현재 사용자, 전역/팀 단위 권한 (3.1절 액터 정의, 3.3절 권한 매트릭스).
 
 권한은 **전역 권한**(`users.global_role`: ADMIN/USER)과 **팀 단위 권한**(`players.role`:
-MANAGER/PLAYER)으로 나뉜다. 한 사람이 A팀에서는 매니저, B팀에서는 플레이어일 수 있으므로 팀 권한은
+MANAGER/RECORDER/PLAYER)으로 나뉜다. 기록원(RECORDER)은 경기 기록을 쓰는 것 말고는 일반 팀원과 같다 —
+매니저 검사(`role == MANAGER`)를 통과하지 못하므로 실력 지표가 내려가는 응답은 그대로 받지 못한다. 한 사람이 A팀에서는 매니저, B팀에서는 플레이어일 수 있으므로 팀 권한은
 항상 "이 팀에서의 `players` 행"을 통해 판단한다.
 
 의존성 체인 (라우터에서는 `Annotated` 별칭으로 사용)
@@ -13,9 +14,11 @@ MANAGER/PLAYER)으로 나뉜다. 한 사람이 A팀에서는 매니저, B팀에�
         │           └─ require_team_manager ▶ Player (TeamManager) role == MANAGER
         ├─ get_event_or_404(event_id) ▶ Event
         │     └─ require_event_member ▶ Player (EventMember)      event.team_id 기준 동일 흐름
-        │           └─ require_event_manager ▶ Player (EventManager)
-        └─ require_run/candidate/quarter/guest_manager(경로의 그 ID) ▶ 그 행 (RunManager · CandidateManager ·
-              QuarterManager · GuestManager)   행을 읽고 → 그 행이 속한 팀의 매니저인지 (core/permissions.is_manager)
+        │           ├─ require_event_manager ▶ Player (EventManager)
+        │           └─ require_event_recorder ▶ Player (EventRecorder) 매니저, 또는 기록원 + 확정된 팀 배정
+        ├─ require_run/candidate/guest_manager(경로의 그 ID) ▶ 그 행 (RunManager · CandidateManager · GuestManager)
+        │     행을 읽고 → 그 행이 속한 팀의 매니저인지 (core/permissions.is_manager)
+        └─ require_quarter_recorder(quarter_id) ▶ Quarter (QuarterRecorder)   그 팀의 매니저 · 기록원인지
 
 각 단계가 던지는 오류 (7.4절)
 - 토큰 없음·만료·위조·삭제된 계정        → `401 TOKEN_EXPIRED`
@@ -187,10 +190,42 @@ def require_event_manager(player: Annotated[Player, Depends(require_event_member
     return player
 
 
+def _check_record_role(db: Session, role: TeamRole | None, event_id: int) -> None:
+    """경기 기록을 쓸 수 있는 역할인가 — 매니저는 언제나, 기록원은 팀 배정이 확정된 일정에서만. 아니면 `403 FORBIDDEN_ROLE`.
+
+    기록원은 실력 지표를 못 보는 팀원이다. 확정된 팀이 있어야 그 명단대로 기록할 수 있고, 참석자만으로 기록하거나
+    일정째 새로 만드는 일(지난 기록 추가)은 매니저만 한다.
+    """
+    if role == TeamRole.MANAGER:
+        return
+    if role != TeamRole.RECORDER:
+        raise errors.ForbiddenRole()
+    if not permissions.has_adopted_assignment(db, event_id):
+        raise errors.ForbiddenRole(L(
+            "기록원은 팀 배정이 확정된 일정만 기록할 수 있어요. 매니저에게 알려 주세요.",
+            "A scorekeeper can only record events whose squads are confirmed. Let a manager know.",
+        ))
+
+
+def require_event_recorder(
+    db: DB, event: Annotated[Event, Depends(get_event_or_404)], player: Annotated[Player, Depends(require_event_member)],
+) -> Player:
+    """일정이 속한 팀의 매니저(또는 ADMIN), 또는 기록원(팀 배정이 확정된 일정에서만)만 통과.
+
+    돌려주는 값은 호출자의 `players` 행 — 매니저만 되는 일(기록 전체 삭제 등)은 라우터가 `role` 로 가른다.
+
+    오류: `403 FORBIDDEN_ROLE` — 일반 팀원이거나, 기록원인데 확정된 팀 배정이 없음.
+    """
+    _check_record_role(db, player.role, event.id)
+    return player
+
+
 EventMember = Annotated[Player, Depends(require_event_member)]
 """경로 `{event_id}` 일정의 팀 참가자(또는 ADMIN). 404 / 403 NOT_A_MEMBER 가능."""
 EventManager = Annotated[Player, Depends(require_event_manager)]
 """경로 `{event_id}` 일정의 팀 매니저(또는 ADMIN). 404 / 403 NOT_A_MEMBER / 403 FORBIDDEN_ROLE 가능."""
+EventRecorder = Annotated[Player, Depends(require_event_recorder)]
+"""경로 `{event_id}` 일정의 경기 기록을 쓸 수 있는 사람 — 매니저(또는 ADMIN) · 기록원(팀 배정이 확정된 일정). 404 / 403 가능."""
 
 
 # ---------------------------------------------------------------------------
@@ -233,13 +268,19 @@ def require_candidate_manager(db: DB, user: CurrentUser, candidate_id: Annotated
     return cand
 
 
-def require_quarter_manager(db: DB, user: CurrentUser, quarter_id: Annotated[int, Path()]) -> Quarter:
-    """경로의 `quarter_id`(쿼터)가 속한 팀의 매니저(또는 ADMIN)만 통과. 반환값은 그 쿼터(라인업 포함).
+def require_quarter_recorder(db: DB, user: CurrentUser, quarter_id: Annotated[int, Path()]) -> Quarter:
+    """경로의 `quarter_id`(쿼터)가 속한 팀의 매니저(또는 ADMIN) · 기록원만 통과. 반환값은 그 쿼터(라인업 포함).
 
-    오류: `404 NOT_FOUND` — 쿼터 없음. `403 FORBIDDEN_ROLE` — 그 팀의 매니저가 아님.
+    기록원은 팀 배정이 확정된 일정의 쿼터만 (`_check_record_role`). 매니저만 되는 일(마지막 쿼터 삭제)은 라우터가
+    `permissions.is_manager` 로 가른다.
+
+    오류: `404 NOT_FOUND` — 쿼터 없음. `403 FORBIDDEN_ROLE` — 그 팀의 매니저 · 기록원이 아님.
     """
     q = quarter_service.get_quarter(db, quarter_id)
-    _require_event_team_manager(db, user, q.event_id)
+    if user.global_role != GlobalRole.ADMIN:
+        event = db.get(Event, q.event_id)
+        me = permissions.caller_player(db, user, event.team_id)
+        _check_record_role(db, me.role if me is not None else None, event.id)
     return q
 
 
@@ -261,7 +302,7 @@ RunManager = Annotated[AssignmentRun, Depends(require_run_manager)]
 """경로 `{run_id}` 배정 실행 — 그 팀의 매니저(또는 ADMIN)만. 404 / 403 FORBIDDEN_ROLE 가능."""
 CandidateManager = Annotated[AssignmentCandidate, Depends(require_candidate_manager)]
 """경로 `{candidate_id}` 배정안 — 그 팀의 매니저(또는 ADMIN)만. 404 / 403 FORBIDDEN_ROLE 가능."""
-QuarterManager = Annotated[Quarter, Depends(require_quarter_manager)]
-"""경로 `{quarter_id}` 쿼터 — 그 팀의 매니저(또는 ADMIN)만. 404 / 403 FORBIDDEN_ROLE 가능."""
+QuarterRecorder = Annotated[Quarter, Depends(require_quarter_recorder)]
+"""경로 `{quarter_id}` 쿼터 — 그 팀의 매니저(또는 ADMIN) · 기록원만. 404 / 403 FORBIDDEN_ROLE 가능."""
 GuestManager = Annotated[Player, Depends(require_guest_manager)]
 """경로 `{player_id}` 게스트 — 그 팀의 매니저(또는 ADMIN)만. 404 / 400(게스트 아님) / 403 FORBIDDEN_ROLE 가능."""

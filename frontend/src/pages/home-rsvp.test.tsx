@@ -172,4 +172,25 @@ describe('HomePage — 밀린 경기 기록', () => {
     await userEvent.click(screen.getAllByRole('button', { name: '기록 안 함' })[0])  // 하나 남으면 한 줄로
     expect(await screen.findByText('11/22 기록이 없어요')).toBeInTheDocument()
   })
+
+  it('기록원에게도 알리되, 기록할 수 있는 일정(팀 배정이 확정된 일정)만', async () => {
+    vi.mocked(authApi.myTeams).mockResolvedValue({ items: [{ ...team, role: 'RECORDER' }] })
+    const ended = (id: number, date: string, over: Partial<EventView> = {}) =>
+      event({ id, event_date: date, status: 'CLOSED', survey_open: true, rsvp_open: false, attend_count: 12, my_role: 'RECORDER', ...over })
+    vi.mocked(eventsApi.list).mockReset().mockResolvedValue(page([ended(5, '2026-11-29'), ended(4, '2026-11-22', { adopted_candidate_id: 9 })]))
+    renderHome()
+    expect(await screen.findByText('11/22 기록이 없어요')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '기록하기' })).toHaveAttribute('href', '/events/4/quarters')
+    expect(screen.queryByText(/11\/29/)).not.toBeInTheDocument()  // 팀을 나누지 않은 날은 기록원이 적을 수 없다
+  })
+
+  it('일반 팀원에게는 밀린 기록을 묻지 않는다', async () => {
+    vi.mocked(authApi.myTeams).mockResolvedValue({ items: [team] })
+    vi.mocked(eventsApi.list).mockReset().mockResolvedValue(page([
+      event({ id: 4, event_date: '2026-11-22', status: 'CLOSED', survey_open: true, rsvp_open: false, attend_count: 12, adopted_candidate_id: 9 }),
+    ]))
+    renderHome()
+    await screen.findByText('일요 코트메이트')
+    expect(screen.queryByRole('link', { name: '기록하기' })).not.toBeInTheDocument()
+  })
 })

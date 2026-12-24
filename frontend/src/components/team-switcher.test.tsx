@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { TeamMembershipView } from '../api/types'
 import { TeamSwitcher } from './team-switcher'
 
-const team = (team_id: number, team_name: string, role: 'MANAGER' | 'PLAYER' = 'PLAYER'): TeamMembershipView => ({
+const team = (team_id: number, team_name: string, role: TeamMembershipView['role'] = 'PLAYER'): TeamMembershipView => ({
   team_id, team_name, team_code: `CODE${team_id}`, team_status: 'ACTIVE', approval_status: 'APPROVED', player_id: team_id * 10, role, member_count: 12,
 })
 const SUNDAY = team(1, '일요 코트메이트', 'MANAGER'), WEDNESDAY = team(2, '수요 픽업')
@@ -59,6 +59,14 @@ describe('TeamSwitcher', () => {
     await userEvent.click(screen.getByRole('button', { name: /수요 픽업/ }))
     expect(screen.getByTestId('where')).toHaveTextContent('/teams/2')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('팀마다 내 역할을 알려 준다 — 매니저 · 기록원 · 팀원', async () => {
+    renderAt([SUNDAY, WEDNESDAY, team(3, '금요 야간', 'RECORDER')], 1, 1)
+    await userEvent.click(screen.getByRole('button', { name: '팀 변경' }))
+    expect(screen.getByRole('button', { name: /일요 코트메이트/ })).toHaveTextContent('매니저 · 팀원 12명')
+    expect(screen.getByRole('button', { name: /수요 픽업/ })).toHaveTextContent('팀원 · 팀원 12명')
+    expect(screen.getByRole('button', { name: /금요 야간/ })).toHaveTextContent('기록원 · 팀원 12명')
   })
 
   it('지금 보는 팀을 고르면 옮기지 않고 목록만 닫는다', async () => {

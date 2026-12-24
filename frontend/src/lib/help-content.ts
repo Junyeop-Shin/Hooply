@@ -164,6 +164,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         L('경기가 끝난 뒤 여러 쿼터를 한 화면에서 이어서 적고 한 번에 저장하면 돼요. 저장 전 입력은 폰에 임시로 남아서 창을 닫아도 잃어버리지 않아요.', 'After the game you can enter several quarters on one screen and save them at once. Unsaved entries are kept on your phone, so closing the window doesn\'t lose them.'),
         L('개인 득점 같은 세부 기록은 적지 않아요. 누가 뛰었는지와 점수만으로 충분해요.', 'Details such as individual points are not recorded. Who played and the scores are enough.'),
       ] },
+      { q: L('매니저가 아닌 사람도 기록할 수 있나요?', "Can someone who isn't a manager record games?"), a: [
+        L('팀장이 팀 관리에서 팀원 옆 ⋯ → "기록원 지정"을 누르면 그 팀원이 기록원이 돼요. 기록원은 팀 배정이 확정된 일정의 경기 기록을 넣고 고칠 수 있어요. 명단에 없는 사람을 넣거나, 한 쿼터도 안 뛴 참석자를 불참으로 바꾸는 것도요.', 'When the owner taps ⋯ next to a member in Manage team → "Make scorekeeper", that member becomes a scorekeeper. A scorekeeper can enter and edit game records for events whose squads are confirmed, including adding people who aren\'t on the roster and marking people who didn\'t play a quarter as not going.'),
+        L('기록원은 팀원들의 실력을 볼 수 없어요. 일정 만들기, 팀 배정, 기록 전체 삭제, 지난 기록 추가는 매니저만 해요.', "A scorekeeper can't see members' skill. Creating events, splitting squads, deleting a whole game record and adding past records are for managers only."),
+      ] },
       { q: L('앱을 쓰기 전 모임 기록도 남길 수 있나요?', 'Can I add games from before we used the app?'), a: [L('팀 관리의 "지난 기록 추가"에서 날짜와 참석자를 고르면 경기 기록 화면으로 이어져요. 그날 온 게스트도 이름으로 추가할 수 있어요.', 'Use "Add past record" in Manage team: choose the date and who attended, and you continue to the score entry screen. Guests who came that day can be added by name.')] },
     ],
   },
@@ -201,7 +205,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     id: 'manage', title: L('팀 관리', 'Manage team'), manager: true,
     items: [
       { q: L('매니저는 무엇을 할 수 있나요?', 'What can managers do?'), a: [
-        L('팀 화면 오른쪽 위 "팀 관리"에서 팀 정보 수정, 팀 코드 재발급, 팀원 제외를 할 수 있어요. 다른 팀원을 매니저로 지정하거나 해제하고 팀장을 넘기는 것은 팀장만 할 수 있어요. 매니저는 자기 메뉴에서 스스로 그만둘 수 있어요. 팀원 메뉴의 "포지션 수정"은 이 팀에만 적용돼요.', 'Under "Manage team" at the top right of the Team screen, managers can edit team details, reissue the team code and remove members. Only the owner can make or remove managers and transfer ownership. Managers can step down from their own menu. "Edit positions" in a member\'s menu applies to this team only.'),
+        L('팀 화면 오른쪽 위 "팀 관리"에서 팀 정보 수정, 팀 코드 재발급, 팀원 제외를 할 수 있어요. 다른 팀원을 매니저 · 기록원으로 지정하거나 해제하고 팀장을 넘기는 것은 팀장만 할 수 있어요. 매니저는 자기 메뉴에서 스스로 그만둘 수 있어요. 팀원 메뉴의 "포지션 수정"은 이 팀에만 적용돼요.', 'Under "Manage team" at the top right of the Team screen, managers can edit team details, reissue the team code and remove members. Only the owner can make or remove managers and scorekeepers, and transfer ownership. Managers can step down from their own menu. "Edit positions" in a member\'s menu applies to this team only.'),
         L('"실력 정렬"에서 팀원을 A(가장 잘함)~E 다섯 칸에 나누면 설문 결과와 반반 섞여 처음 실력에 반영돼요. 같은 칸은 같은 실력으로 봐요. 저장한 정렬은 "지난 정렬"에서 불러와 다시 저장할 수 있어요. 지난 정렬 뒤에 들어온 사람은 "아직 칸 없음"에 따로 있고, 칸에 넣은 사람만 저장돼요.', 'In "Skill ranking", sort members into five tiers from A (strongest) to E; it is mixed half and half with the survey to set starting skill. People in the same tier count as the same skill. A saved ranking can be loaded from "Past rankings" and saved again. People who joined after the last ranking sit apart under "No tier yet", and only people placed in a tier are saved.'),
         L('팀원 옆 ⋯ → "실력 보기"에서 그 사람 점수가 왜 그렇게 나왔는지 근거를 볼 수 있어요.', 'Tap ⋯ next to a member → "View skill" to see what their score is based on.'),
         L('응답을 받는 일정 화면의 "카카오톡으로 일정 알리기"로 날짜 · 장소 · 응답 현황과 일정 주소를 단톡방에 보낼 수 있어요. 아직 응답 안 한 팀원이 10명 이하면 이름도 함께 적혀요.', 'On an event that is open for replies, "Send event via KakaoTalk" sends the date, venue, reply count and event link to your group chat. If 10 or fewer members haven\'t replied, their names are included.'),

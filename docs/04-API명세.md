@@ -103,7 +103,7 @@
 | PATCH | `/teams/{team_id}` | 팀 정보 수정 — 소개 · 홈 코트는 `null` 이면 지우고, 팀명 `null` 은 무시 | 200 · 403 |
 | POST | `/teams/{team_id}/code:regenerate` | 팀 코드 재발급 — 옛 코드는 즉시 무효, 제외된(REMOVED) 팀원은 LEFT 로 풀려 새 코드로 돌아올 수 있다 | 200 · 403 |
 | GET | `/teams/{team_id}/players` | 팀원 목록 조회 | 200 |
-| PATCH | `/teams/{team_id}/players/{player_id}/role` | 매니저 권한 부여/회수 · 스스로 그만두기 | 200 · 403 |
+| PATCH | `/teams/{team_id}/players/{player_id}/role` | 역할 바꾸기 `role` = `MANAGER` · `RECORDER`(기록원) · `PLAYER` — 지정 · 해제는 팀장만, 위임 매니저는 스스로 그만두기(`PLAYER`)만. 게스트는 400, 하나뿐인 매니저를 내리면 422 | 200 · 400 · 403 · 422 |
 | PUT | `/teams/{team_id}/players/{player_id}/positions` | 회원 포지션 수정 (매니저, 이 팀만) | 200 · 400 · 403 · 404 |
 | POST | `/teams/{team_id}/players/{player_id}:unremove` | 제외 풀기 | 200 · 400 · 403 · 404 |
 | POST | `/teams/{team_id}:transfer-owner` | 팀장 넘기기 | 200 · 400 · 403 · 404 |
@@ -145,9 +145,9 @@
 | POST | `/events/{event_id}/rsvp:close` | 응답 미리 마감 | 200 |
 | POST | `/events/{event_id}/rsvp:reopen` | 미리 마감한 응답 다시 받기 — 팀 확정 전 · 마감 시각 전만(아니면 400). 일정 수정으로 마감을 앞으로 늦춰도 다시 열린다 | 200 · 400 · 403 |
 | PUT | `/events/{event_id}/attendance` | 내 참석 응답. 누른 시각(`responded_at`)은 가겠다 · 안 가겠다가 실제로 바뀔 때만 새로 남는다(같은 응답 다시 보내기 · 메모 수정 · 대기에서 참석으로 올라옴은 그대로) | 200 |
-| PUT | `/events/{event_id}/attendances/{player_id}` | 매니저 대리 참석 등록 — 마감 · 확정 뒤에도 가능, 불참으로 바꾸면 확정 팀에서 빠진다(경기 기록 전) | 200 · 403 |
+| PUT | `/events/{event_id}/attendances/{player_id}` | 매니저 대리 참석 등록 — 마감 · 확정 뒤에도 가능, 불참으로 바꾸면 확정 팀에서 빠진다(경기 기록 전). 기록원은 한 가지만: 경기 기록이 있는 일정에서 한 쿼터도 안 뛴 사람을 `ABSENT` 로(그 밖은 403, 응답에 등급 · 누른 시각 없음) | 200 · 403 |
 | GET | `/events/{event_id}/attendances` | 참석 현황 · 포지션 분포. `responded_at`(누른 시각)은 매니저에게만 준다 — 팀원에게는 null (S-11 "누른 순" 정렬) | 200 |
-| POST | `/events/{event_id}/guests` | 회차에 게스트 등록 — 응답 마감 뒤에는 매니저만(`422 RSVP_CLOSED`). `existing_player_id` 로 다시 부를 때 정보 수정은 등록한 사람 · 매니저만 반영 | 201 · 200 · 422 |
+| POST | `/events/{event_id}/guests` | 회차에 게스트 등록 — 응답 마감 뒤에는 매니저와 팀 배정이 확정된 일정의 기록원만(`422 RSVP_CLOSED`). `existing_player_id` 로 다시 부를 때 정보 수정은 등록한 사람 · 매니저만 반영 | 201 · 200 · 422 |
 | PATCH | `/events/{event_id}/guests/{player_id}` | 회차 게스트 수정 | 200 · 403 |
 | DELETE | `/events/{event_id}/guests/{player_id}` | 회차 게스트 삭제 (불참 처리, 확정 팀에서도 빠진다) | 204 · 403 |
 | GET | `/events/{event_id}/guests/suggest?q=&limit=` | 게스트 이름 자동완성 — 팀에 왔던 게스트 중 앞글자(자모 단위) 일치, 최근 온 순 `limit`명(기본 8, 최대 30). `q` 가 비면 최근 온 게스트 전체(초대 시트의 여러 명 고르기). 이 일정 참석자 · 병합된 게스트 제외. 등급은 매니저에게만, `guest_grade` · `can_edit` 은 등록한 사람 · 매니저에게만 | 200 |
@@ -175,11 +175,11 @@
 
 | Method | Path | 기능 | 응답 코드 |
 | --- | --- | --- | --- |
-| POST | `/events/{event_id}/quarters` | 쿼터 1건 추가 | 201 · 400 · 409 |
-| PUT | `/events/{event_id}/quarters` | 쿼터 일괄 저장 — 쿼터마다 `home_squad_no` · `away_squad_no`(3팀 대진, 기본 1 · 2), 득점은 팀당 0~99. 출전한 사람은 참석(ATTEND)으로 맞춘다(매니저가 대신 바꾼 것으로) | 200 · 400 |
+| POST | `/events/{event_id}/quarters` | 쿼터 1건 추가 — 매니저, 또는 기록원(팀 배정이 확정된 일정만. 아니면 `403 FORBIDDEN_ROLE`) | 201 · 400 · 403 · 409 |
+| PUT | `/events/{event_id}/quarters` | 쿼터 일괄 저장 — 쿼터마다 `home_squad_no` · `away_squad_no`(3팀 대진, 기본 1 · 2), 득점은 팀당 0~99. 출전한 사람은 참석(ATTEND)으로 맞춘다(매니저가 대신 바꾼 것으로). 매니저, 또는 기록원(팀 배정이 확정된 일정만). 저장된 기록을 빈 목록으로 덮어 전부 지우는 것은 매니저만(기록원은 403) | 200 · 400 · 403 |
 | GET | `/events/{event_id}/quarters` | 쿼터 기록 조회 — 요약에 `team_count` · 팀별 `squads[]{quarters, points_for, points_against, wins, losses}` | 200 |
-| PATCH | `/quarters/{quarter_id}` | 쿼터 수정 | 200 · 400 · 403 |
-| DELETE | `/quarters/{quarter_id}` | 쿼터 삭제 (마진 롤백) | 204 · 403 |
+| PATCH | `/quarters/{quarter_id}` | 쿼터 수정 — 매니저 · 기록원(팀 배정이 확정된 일정만) | 200 · 400 · 403 |
+| DELETE | `/quarters/{quarter_id}` | 쿼터 삭제 (마진 롤백) — 매니저 · 기록원. 마지막 남은 쿼터(기록 전체 삭제)는 매니저만 | 204 · 403 |
 
 ### 경기 후 설문 · 통계
 

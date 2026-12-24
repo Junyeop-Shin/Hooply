@@ -769,7 +769,7 @@ paths:
                 $ref: '#/components/schemas/ItemList_Union_PlayerCard__PlayerCardDetailed__'
   /teams/{team_id}/players/{player_id}/role:
     patch:
-      summary: 매니저 권한 부여/회수
+      summary: 역할 바꾸기 (매니저 · 기록원 지정/해제)
       tags:
       - 팀 · 참가자
       parameters:
@@ -2041,6 +2041,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: FORBIDDEN_ROLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: QUARTER_EXISTS
           content:
@@ -2078,6 +2084,12 @@ paths:
                 $ref: '#/components/schemas/QuarterBulkResult'
         '400':
           description: INVALID_LINEUP_SIZE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: FORBIDDEN_ROLE
           content:
             application/json:
               schema:
@@ -6545,6 +6557,7 @@ components:
       type: string
       enum:
       - MANAGER
+      - RECORDER
       - PLAYER
     TeamUpdate:
       properties:

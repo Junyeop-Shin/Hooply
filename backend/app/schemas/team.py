@@ -93,11 +93,11 @@ class OwnerTransfer(BaseModel):
 class RoleUpdate(BaseModel):
     """팀원 역할 변경 — `PATCH /teams/{id}/players/{pid}/role` (MANAGER 전용, FR-07).
 
-    마지막 매니저를 PLAYER 로 내리면 422 CANNOT_DEMOTE_LAST_MANAGER.
-    게스트에게 MANAGER 를 주는 것은 400 VALIDATION_ERROR (게스트는 로그인할 수 없으므로).
+    마지막 매니저를 PLAYER · RECORDER 로 내리면 422 CANNOT_DEMOTE_LAST_MANAGER.
+    게스트에게 MANAGER · RECORDER 를 주는 것은 400 VALIDATION_ERROR (게스트는 로그인할 수 없으므로).
     """
 
-    role: TeamRole = Field(description="MANAGER(부여) / PLAYER(회수)")
+    role: TeamRole = Field(description="MANAGER(매니저) / RECORDER(기록원 — 팀 배정이 확정된 일정의 경기 기록만) / PLAYER(해제)")
 
 
 # --- 게스트 (F13) ---

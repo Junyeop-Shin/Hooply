@@ -29,6 +29,7 @@ from app.api.deps import (
     CurrentUser,
     EventManager,
     EventMember,
+    EventRecorder,
     TeamManager,
     TeamMember,
     get_event_or_404,
@@ -53,7 +54,7 @@ from app.schemas.event import (
     GuestSuggestion,
 )
 from app.schemas.team import GuestSimilar
-from app.services import event_service, guest_service
+from app.services import event_service, guest_service, quarter_service
 from app.services.player_service import to_card
 
 router = APIRouter(tags=["일정 · 참석"])
@@ -190,12 +191,15 @@ def respond_attendance(db: DB, me: EventMember, user: CurrentUser, event: Annota
     "/events/{event_id}/attendances/{player_id}", response_model=AttendanceView,
     responses=errors(_403="FORBIDDEN_ROLE"), summary="매니저 대리 참석 등록",
 )
-def set_attendance_for(db: DB, me: EventManager, user: CurrentUser, event: Annotated[Event, Depends(get_event_or_404)], player_id: int, body: AttendanceUpdate):
+def set_attendance_for(db: DB, me: EventRecorder, user: CurrentUser, event: Annotated[Event, Depends(get_event_or_404)], player_id: int, body: AttendanceUpdate):
     """매니저가 특정 참가자(회원·게스트)의 참석 상태를 대신 지정한다. RSVP 마감과 무관.
 
-    - **권한:** 팀 매니저 또는 ADMIN.
-    - **처리:** 대상이 이 팀의 활성 참가자인지 확인하고 upsert. `registered_by`에 매니저를 기록한다.
+    - **권한:** 팀 매니저 또는 ADMIN. **기록원**은 한 가지만 — 경기 기록이 있는 일정에서 한 쿼터도 안 뛴 사람을
+      **불참**으로 바꾸기 (기록 화면이 저장 뒤 묻는 "불참으로 바꿀까요?"). 기록 전에는 못 바꾼다 — 확정한 팀이
+      경기 전에 매니저 모르게 바뀌지 않게.
+    - **처리:** 대상이 이 팀의 활성 참가자인지 확인하고 upsert. `registered_by`에 바꾼 사람을 기록한다.
       노쇼·당일 인원 변동 처리에 쓴다. 게스트를 새로 부르는 경우는 `POST /events/{id}/guests`가 편하다.
+      기록원에게 돌려주는 응답에는 등급 · 누른 시각이 없다 (일반 팀원과 같다).
     - **오류:** `404 NOT_FOUND`, `403 FORBIDDEN_ROLE`.
     - **상태:** `구현됨`.
     - **설계서:** 7.3절, 3.3절 "참석 응답 △ (매니저가 대신 등록)", S-11.
@@ -203,9 +207,17 @@ def set_attendance_for(db: DB, me: EventManager, user: CurrentUser, event: Annot
     player = db.get(Player, player_id)
     if player is None:
         raise E.NotFound(L("이 사람을 찾을 수 없어요.", "Couldn't find this person."))
+    is_manager = me.role == TeamRole.MANAGER
+    if not is_manager:
+        played = quarter_service.played_player_ids(db, event.id)
+        if body.status != AttendanceStatus.ABSENT or not played or player.id in played:
+            raise E.ForbiddenRole(L(
+                "기록원은 경기 기록이 있는 일정에서 한 쿼터도 안 뛴 참석자를 불참으로 바꾸는 것만 할 수 있어요.",
+                "A scorekeeper can only mark people who didn't play a quarter as not going, on an event that has a game record.",
+            ))
     row = event_service.set_attendance(db, event, player, body.status, body.note, user)
     db.commit()
-    return event_service.attendance_view(db, row, player, user, True)
+    return event_service.attendance_view(db, row, player, user, is_manager)
 
 
 @router.get("/events/{event_id}/attendances", response_model=AttendanceList, summary="참석 현황 · 포지션 분포")

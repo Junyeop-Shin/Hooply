@@ -10,7 +10,7 @@ import { useId, useRef, useState } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { useModal } from './use-modal'
 import { API_ORIGIN } from '../api/client'
-import type { ApprovalStatus, SkillGrade, TeamRole, TeamStatus } from '../api/types'
+import { ROLE_LABEL, type ApprovalStatus, type SkillGrade, type TeamRole, type TeamStatus } from '../api/types'
 import { useLoadingMark, useOverlayActive } from '../store/loading'
 import { L } from '../lib/i18n'
 
@@ -144,10 +144,13 @@ export function TeamStatusBadge({ status, approval }: { status: TeamStatus; appr
   return <Badge>{L('보관된 팀', 'Archived team')}</Badge>
 }
 
-/** 역할 배지 — 글자 수가 달라도 폭을 같게 해서 옆의 실력 배지가 세로로 정렬되게 한다 */
+/**
+ * 역할 배지 — 글자 수가 달라도 폭을 같게 해서 옆의 실력 배지가 세로로 정렬되게 한다 (영어 Scorekeeper 만 길어서 늘어난다).
+ * 색은 둘뿐: 매니저는 주황, 기록원 · 팀원은 남색 — 기록원은 실력을 못 보는 팀원 쪽 역할이고, 초록은 바로 옆 "운영 중" 배지와 겹친다
+ */
 export function RoleBadge({ role }: { role: TeamRole }) {
   const styles = role === 'MANAGER' ? 'bg-brand-soft text-brand-ink' : 'bg-info-soft text-info-ink'
-  return <span className={cx('inline-flex w-14 items-center justify-center rounded-md py-0.5 text-xs font-bold', styles)}>{role === 'MANAGER' ? L('매니저', 'Manager') : L('팀원', 'Member')}</span>
+  return <span className={cx('inline-flex items-center justify-center rounded-md py-0.5 text-xs font-bold', role === 'RECORDER' ? 'min-w-14 px-1.5' : 'w-14', styles)}>{ROLE_LABEL[role]}</span>
 }
 
 /** 실력 등급 원형 배지. 등급 없음 = 데이터 부족 (5.4절 예외 시나리오) */

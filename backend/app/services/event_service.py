@@ -16,7 +16,7 @@ from sqlalchemy import String, delete, func, literal_column, or_, select, union_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.core import errors
+from app.core import errors, permissions
 from app.core.i18n import L
 from app.db.session import lock_team_stats
 from app.models import (
@@ -610,6 +610,8 @@ def register_guest(db: Session, event: Event, me: Player, by: User, body: EventG
     if event.status == EventStatus.CANCELED:
         raise errors.ValidationError(L("취소된 일정에는 게스트를 등록할 수 없어요.", "You can't add a guest to a canceled event."))
     is_manager = me.role == TeamRole.MANAGER or guest_service.is_manager(db, by, event.team_id)
+    # 기록원은 팀 배정이 확정된 일정이면 마감 뒤에도 넣는다 — 경기 기록 화면의 "처음 온 게스트 추가". 넣어도 확정된 팀은 그대로다
+    is_manager = is_manager or (me.role == TeamRole.RECORDER and permissions.has_adopted_assignment(db, event.id))
     if not history and not rsvp_open(event) and not is_manager:
         # 응답 마감 · 팀 확정 뒤 참석 변경은 매니저만 (사용자 결정, docs/09) — 확정한 팀이 매니저 모르게 바뀌지 않게
         raise errors.RsvpClosed(L("응답이 마감돼서 매니저만 게스트를 추가할 수 있어요. 매니저에게 알려 주세요.", "Responses are closed, so only a manager can add a guest. Let a manager know."))

@@ -132,6 +132,8 @@ export function EventDetailPage() {
   const e = ev.data
   const when = dateParts(e.event_date)
   const isManager = e.my_role === 'MANAGER'
+  // 기록원은 팀 배정이 확정된 일정의 경기 기록만 넣는다 (그 밖에는 서버가 403). 이 화면의 나머지는 일반 팀원과 같다
+  const canRecord = isManager || (e.my_role === 'RECORDER' && !!e.adopted_candidate_id)
   const past = e.survey_open || e.status === 'DONE'  // 종료 시각이 지났거나 기록까지 끝난 회차
   const started = e.status !== 'CANCELED' && new Date(`${e.event_date}T${e.start_time ?? '00:00:00'}`) <= new Date()  // 시작 시각 이후에만 쿼터 기록
   const s = att.data?.summary
@@ -157,11 +159,11 @@ export function EventDetailPage() {
   const canAnnounce = isManager && e.rsvp_open && !past
   const announce = async () => announceShare(await shareText(announceText, eventShareUrl(id)))
   const openAttendance = () => { setShowAtt(true); requestAnimationFrame(() => attRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }
-  // 매니저의 다음 할 일 하나 — 화면 아래에 고정한다 (경기 기록이 있으면 보기 · 고치기, 팀을 나누기 전이면 팀 나누기, 시작했으면 기록)
+  // 매니저 · 기록원의 다음 할 일 하나 — 화면 아래에 고정한다 (경기 기록이 있으면 보기 · 고치기, 팀을 나누기 전이면 팀 나누기(매니저만), 시작했으면 기록)
   const toQuarters = () => nav(`/events/${id}/quarters`)
-  const action = !isManager || e.status === 'CANCELED' ? null
+  const action = !canRecord || e.status === 'CANCELED' ? null
     : e.quarter_count > 0 ? { label: L('경기 기록 보기 · 수정', 'View or edit game record'), go: toQuarters, off: false }
-    : canAssign ? { label: L('팀 배정하기', 'Split squads'), go: () => nav(`/events/${id}/assign`), off: attend < 10 }
+    : isManager && canAssign ? { label: L('팀 배정하기', 'Split squads'), go: () => nav(`/events/${id}/assign`), off: attend < 10 }
     : started ? { label: L('경기 기록하기', 'Record scores'), go: toQuarters, off: false }
     : null
   // 경기 결과 — 기록이 있으면 모두에게 점수를, 매니저에게는 "결과 보내기" 도

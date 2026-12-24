@@ -13,7 +13,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Player, User
+from app.models import AssignmentCandidate, AssignmentRun, Player, User
 from app.models.enums import GlobalRole, PlayerStatus, TeamRole
 
 
@@ -30,6 +30,16 @@ def is_manager(db: Session, user: User, team_id: int) -> bool:
         return True
     me = caller_player(db, user, team_id)
     return me is not None and me.role == TeamRole.MANAGER
+
+
+def has_adopted_assignment(db: Session, event_id: int) -> bool:
+    """이 일정에 확정된 팀 배정이 있는가 — 기록원이 기록할 수 있는 일정의 조건."""
+    return db.scalar(
+        select(AssignmentCandidate.id)
+        .join(AssignmentRun, AssignmentRun.id == AssignmentCandidate.run_id)
+        .where(AssignmentRun.event_id == event_id, AssignmentCandidate.is_adopted.is_(True))
+        .limit(1)
+    ) is not None
 
 
 def can_manage_guest(db: Session, user: User, guest: Player) -> bool:

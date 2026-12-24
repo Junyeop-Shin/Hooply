@@ -65,7 +65,7 @@ cd frontend && npm run dev | npm test | npm run typecheck | npm run lint | npm r
 
 ## 코드 규칙
 
-- **권한** — 경로에 `team_id` · `event_id` 가 있으면 `TeamMember` · `TeamManager` · `EventMember` · `EventManager`, 배정 실행 · 배정안 · 쿼터 · 게스트 ID 면 `RunManager` · `CandidateManager` · `QuarterManager` · `GuestManager`(`app/api/deps.py`). 라우터 본문에서 손으로 검사하지 않는다. 전역 ADMIN 이 비소속 팀에 오면 `id` 가 없는 가상 매니저가 온다 — 본인 행이 필요한 곳은 `me.id is None` 을 막는다.
+- **권한** — 경로에 `team_id` · `event_id` 가 있으면 `TeamMember` · `TeamManager` · `EventMember` · `EventManager`, 배정 실행 · 배정안 · 게스트 ID 면 `RunManager` · `CandidateManager` · `GuestManager`(`app/api/deps.py`). 경기 기록을 쓰는 곳은 기록원(`RECORDER` — 팀 배정이 확정된 일정만)도 통과하는 `EventRecorder` · `QuarterRecorder`. 라우터 본문에서 손으로 검사하지 않는다. 전역 ADMIN 이 비소속 팀에 오면 `id` 가 없는 가상 매니저가 온다 — 본인 행이 필요한 곳은 `me.id is None` 을 막는다.
 - **오류** — 형식 400 · 인증 401 · 권한 403 · 없음 404 · 상태 충돌 409 · 도메인 규칙 422. `code` 로 분기하고 `message` 는 그대로 보여 줄 수 있는 한국어 해요체. 새 코드는 `core/errors.py` 와 `docs/04` 에 같이.
 - **커밋 위치** — 서비스의 바깥(라우터가 부르는) 함수가 커밋한다. 다른 서비스가 부르는 도우미 함수는 커밋하지 않는다.
 - **인증** — 비밀번호는 bcrypt 해시, 토큰은 access 30분 / refresh 60일(회전 · 폐기 목록). 비밀번호 변경 · 재설정 · 다른 기기 로그아웃 · 카카오 연결 해제는 `users.token_version` 을 올려 다른 기기를 끊는다. 계정이 있는지 응답 · 응답 시간으로 드러내지 않는다. `users.email` 은 NULL 일 수 있다(카카오 계정).

@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { authApi } from '../api/auth'
 import { eventsApi } from '../api/events'
 import { teamsApi } from '../api/teams'
-import { localISODate, type EventView, type Page } from '../api/types'
+import { localISODate, type EventView, type Page, type TeamRole } from '../api/types'
 import { errorMessage } from '../api/client'
 import { Avatar, Badge, Button, Card, EmptyState, LoadError, RoleBadge, SectionTitle, Spinner, TeamStatusBadge } from '../components/ui'
 import { confirm, toast } from '../store/feedback'
@@ -47,13 +47,13 @@ function readSkipped(): number[] {
 }
 
 /**
- * 매니저의 경기 후 할 일 — 내가 매니저인 팀마다 최근 일정 20개를 한 번씩만 받아, 팀마다 **마지막으로 기록한 일정 뒤에 끝난**
- * 기록 없는 일정을 모두 (가장 최근 1개만 보여 주면 밀린 기록이 몇 주씩 쌓여도 몰랐다).
+ * 매니저 · 기록원의 경기 후 할 일 — 내가 기록할 수 있는 팀마다 최근 일정 20개를 한 번씩만 받아, 팀마다 **마지막으로 기록한 일정 뒤에 끝난**
+ * 기록 없는 일정을 모두 (가장 최근 1개만 보여 주면 밀린 기록이 몇 주씩 쌓여도 몰랐다). 기록원에게는 팀 배정이 확정된 일정만 — 그 밖은 적을 수 없다.
  * 그 뒤 일정을 기록했으면 옛 일정을 몇 달씩 붙들고 있지 않는다. "기록 안 함"으로 닫은 일정은 이 기기에서 다시 묻지 않는다 (docs/09 3-11)
  */
-function useUnrecorded(managerTeamIds: number[]) {
+function useUnrecorded(teams: { team_id: number; role: TeamRole }[]) {
   const results = useQueries({
-    queries: managerTeamIds.map((id) => ({ queryKey: ['events', 'team', id, 'recent', 20], queryFn: () => eventsApi.list(id, { size: 20 }) })),
+    queries: teams.map((t) => ({ queryKey: ['events', 'team', t.team_id, 'recent', 20], queryFn: () => eventsApi.list(t.team_id, { size: 20 }) })),
   })
   const [skipped, setSkipped] = useState(readSkipped)
   const skip = (eventId: number) => {
@@ -62,12 +62,13 @@ function useUnrecorded(managerTeamIds: number[]) {
     try { localStorage.setItem(SKIP_KEY, JSON.stringify(next)) } catch { /* 저장 못 해도 이번 화면에서는 닫힌다 */ }
   }
   const events = results
-    .flatMap((r) => {
+    .flatMap((r, i) => {
       const ended = (r.data?.items ?? [])
         .filter((e) => e.status !== 'CANCELED' && (e.status === 'DONE' || e.survey_open))
         .sort((a, b) => b.event_date.localeCompare(a.event_date) || (b.start_time ?? '').localeCompare(a.start_time ?? ''))
       const lastRecorded = ended.findIndex((e) => e.quarter_count > 0)
-      return lastRecorded < 0 ? ended : ended.slice(0, lastRecorded)
+      const since = lastRecorded < 0 ? ended : ended.slice(0, lastRecorded)
+      return teams[i]?.role === 'MANAGER' ? since : since.filter((e) => !!e.adopted_candidate_id)
     })
     // 10명이 안 모인 날은 기록할 수 없으니 묻지 않는다
     .filter((e) => e.quarter_count === 0 && e.attend_count >= 10 && !skipped.includes(e.id))
@@ -114,7 +115,7 @@ export function HomePage() {
   const [showAll, setShowAll] = useState(false)
   const shownLater = showAll ? later : later.slice(0, 3)
   const displayName = me.data ? (me.data.nickname ?? me.data.name) : ''
-  const { events: unrecorded, skip: skipUnrecorded } = useUnrecorded(teamList.filter((t) => t.role === 'MANAGER').map((t) => t.team_id))
+  const { events: unrecorded, skip: skipUnrecorded } = useUnrecorded(teamList.filter((t) => t.role !== 'PLAYER'))
 
   return (
     <Screen>
@@ -322,7 +323,7 @@ export function EventRow({ e, teamName, withDetail, past }: { e: EventView; team
 }
 
 /** 팀 카드. 팀이 둘 이상이면 "기본" 표시와 "기본 팀으로" 버튼 — 목록 맨 위·프로필이 먼저 보여줄 팀 */
-function TeamRow(t: { team_id: number; team_name: string; team_status: 'PENDING' | 'ACTIVE' | 'ARCHIVED'; approval_status: 'PENDING' | 'APPROVED' | 'REJECTED'; role: 'MANAGER' | 'PLAYER'; member_count: number; primary: boolean | null }) {
+function TeamRow(t: { team_id: number; team_name: string; team_status: 'PENDING' | 'ACTIVE' | 'ARCHIVED'; approval_status: 'PENDING' | 'APPROVED' | 'REJECTED'; role: TeamRole; member_count: number; primary: boolean | null }) {
   const nav = useNavigate()
   const qc = useQueryClient()
   const setPrimary = useMutation({

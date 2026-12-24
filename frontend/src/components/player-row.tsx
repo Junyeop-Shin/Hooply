@@ -16,6 +16,7 @@ export function PlayerRow({ p, isMe, right, ownerRow }: { p: PlayerCard | Player
           {isMe && <span className="text-[11px] font-medium text-brand-ink">{L('(나)', '(you)')}</span>}
           {p.kind === 'GUEST' && <Badge>{L('게스트', 'Guest')}</Badge>}
           {right && p.role === 'MANAGER' && <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand-ink">{ownerRow ? L('팀장', 'Owner') : L('매니저', 'Manager')}</span>}
+          {right && p.role === 'RECORDER' && <span className="rounded bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info-ink">{L('기록원', 'Scorekeeper')}</span>}
         </p>
         {/* 조각마다 줄바꿈 없이 — 좁은 화면에서 "PG ·" 만 한 줄에 남지 않게 */}
         <p className="flex flex-wrap gap-x-2 text-xs text-muted">
@@ -26,7 +27,7 @@ export function PlayerRow({ p, isMe, right, ownerRow }: { p: PlayerCard | Player
         {detailed?.last_seen_at && p.kind === 'MEMBER' && <p className="text-xs text-muted">{L(`최근 접속 ${fmtLastSeen(detailed.last_seen_at)}`, `Last seen ${fmtLastSeen(detailed.last_seen_at)}`)}</p>}
       </div>
       {detailed && <GradeDot grade={p.skill_grade} />}
-      <div className="flex shrink-0 justify-end">{right ?? (p.role === 'MANAGER' && <RoleBadge role={p.role} />)}</div>
+      <div className="flex shrink-0 justify-end">{right ?? (p.role !== 'PLAYER' && <RoleBadge role={p.role} />)}</div>
     </Card>
   )
 }

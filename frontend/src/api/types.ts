@@ -6,7 +6,9 @@ import { L } from '../lib/i18n'
 
 export type Position = 'PG' | 'SG' | 'SF' | 'PF' | 'C'
 export const POSITIONS: Position[] = ['PG', 'SG', 'SF', 'PF', 'C']
-export type TeamRole = 'MANAGER' | 'PLAYER'
+/** 기록원(RECORDER)은 팀 배정이 확정된 일정의 경기 기록만 넣는 팀원 — 남의 실력 지표는 일반 팀원처럼 못 본다 */
+export type TeamRole = 'MANAGER' | 'RECORDER' | 'PLAYER'
+export const ROLE_LABEL: Record<TeamRole, string> = { MANAGER: L('매니저', 'Manager'), RECORDER: L('기록원', 'Scorekeeper'), PLAYER: L('팀원', 'Member') }
 export type TeamStatus = 'PENDING' | 'ACTIVE' | 'ARCHIVED'
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 export type SkillGrade = 'A' | 'B' | 'C' | 'D' | 'E'

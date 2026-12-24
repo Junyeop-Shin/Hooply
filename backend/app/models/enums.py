@@ -91,6 +91,7 @@ class TeamRole(StrEnum):
     """players.role — 팀 단위 권한 (3.1절). 같은 사람이 팀마다 다른 역할일 수 있다."""
 
     MANAGER = "MANAGER"  # 일정·게스트·배정·기록 관리. 팀 생성자에게 자동 부여, 위임 가능
+    RECORDER = "RECORDER"  # 기록원 — 팀 배정이 확정된 일정의 경기 기록만 넣는다. 실력 지표는 일반 팀원처럼 못 본다
     PLAYER = "PLAYER"  # 일반 팀원. 게스트는 항상 이 값 (서비스 계층에서 고정)
 
 

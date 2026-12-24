@@ -1,6 +1,6 @@
 """쿼터 기록 서비스 (설계서 F8 · FR-25 ~ FR-27 · S-15).
 
-기록은 매니저가 **경기 후** 한 번에 입력한다 (2.5절). 쿼터마다 양 팀 출전 5명과 스코어만 받고,
+기록은 매니저나 기록원이 **경기 후** 한 번에 입력한다 (2.5절). 쿼터마다 양 팀 출전 5명과 스코어만 받고,
 서버가 출전 10명의 코트 마진을 계산해 저장한다. 저장·수정·삭제 뒤에는 rating_service 가 팀 전체를
 다시 계산하므로 "삭제하면 마진이 롤백된다" 가 자동으로 성립한다 (13.2절 2항).
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core import errors
@@ -163,6 +163,17 @@ def _sync_event_status(db: Session, event: Event) -> None:
         event.status = EventStatus.CLOSED
 
 
+def played_player_ids(db: Session, event_id: int) -> set[int]:
+    """이 회차에 한 쿼터라도 뛴 사람."""
+    return set(db.scalars(
+        select(QuarterLineup.player_id).join(Quarter, Quarter.id == QuarterLineup.quarter_id).where(Quarter.event_id == event_id)
+    ).all())
+
+
+def _clear_needs_manager() -> errors.AppError:
+    return errors.ForbiddenRole(L("경기 기록을 모두 지우는 것은 매니저만 할 수 있어요.", "Only a manager can delete the whole game record."))
+
+
 def _mark_played_attending(db: Session, event: Event, by: User) -> None:
     """이 회차에 한 쿼터라도 뛴 사람은 참석(ATTEND)으로 맞춘다 — 응답을 안 했거나 불참이었어도 (docs/09 2-1).
 
@@ -171,9 +182,7 @@ def _mark_played_attending(db: Session, event: Event, by: User) -> None:
     서버가 바꾸지 않고, 화면이 저장 뒤 "불참으로 바꿀까요?" 라고 묻는다. 참석이 바뀌면 선호 조합의 '함께 참석'
     분모가 달라지므로 다시 계산한다 (팀 잠금은 _guard 가 이미 잡았다).
     """
-    played = set(db.scalars(
-        select(QuarterLineup.player_id).join(Quarter, Quarter.id == QuarterLineup.quarter_id).where(Quarter.event_id == event.id)
-    ).all())
+    played = played_player_ids(db, event.id)
     if not played:
         return
     rows = {r.player_id: r for r in db.scalars(
@@ -227,13 +236,17 @@ def add_quarter(db: Session, event: Event, by: User, body: QuarterIn) -> Quarter
     return _load(db, q.id)
 
 
-def bulk_save(db: Session, event: Event, by: User, body: QuarterBulkSave) -> QuarterBulkResult:
-    """목록이 그 회차 쿼터의 전체 상태가 된다: quarter_no 기준 있으면 수정, 없으면 생성, 빠지면 삭제."""
+def bulk_save(db: Session, event: Event, by: User, body: QuarterBulkSave, *, may_clear: bool = True) -> QuarterBulkResult:
+    """목록이 그 회차 쿼터의 전체 상태가 된다: quarter_no 기준 있으면 수정, 없으면 생성, 빠지면 삭제.
+
+    `may_clear=False`(기록원) 면 저장된 기록을 빈 목록으로 덮어 전부 지우는 것을 막는다."""
     _guard(db, event)
     nos = [q.quarter_no for q in body.quarters]
     if len(set(nos)) != len(nos):
         raise errors.ValidationError(L("같은 쿼터 번호가 두 번 들어 있어요.", "The same quarter number is in there twice."))
     existing = {q.quarter_no: q for q in db.scalars(select(Quarter).where(Quarter.event_id == event.id).options(selectinload(Quarter.lineups))).all()}
+    if not may_clear and existing and not nos:
+        raise _clear_needs_manager()
     created = updated = deleted = 0
     names = _squad_names(db, event)
     for item in body.quarters:
@@ -275,9 +288,12 @@ def update_quarter(db: Session, q: Quarter, body: QuarterUpdate, by: User) -> Qu
     return _load(db, q.id)
 
 
-def delete_quarter(db: Session, q: Quarter) -> None:
+def delete_quarter(db: Session, q: Quarter, *, may_clear: bool = True) -> None:
+    """`may_clear=False`(기록원) 면 그 회차에 남은 마지막 쿼터는 지우지 못한다 — 기록 전체 삭제는 매니저만."""
     event = db.get(Event, q.event_id)
     lock_team_stats(db, event.team_id)  # 지우기 전에 (취소된 일정의 기록도 지울 수는 있어야 하므로 _guard 는 쓰지 않는다)
+    if not may_clear and db.scalar(select(func.count()).select_from(Quarter).where(Quarter.event_id == event.id)) <= 1:
+        raise _clear_needs_manager()
     db.delete(q)
     db.flush()
     _finish(db, event)
