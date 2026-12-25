@@ -15,6 +15,7 @@ import { invalidateAssignment, invalidateEvent } from '../lib/invalidate'
 import { confirm, toast } from '../store/feedback'
 import { CLOSE_RSVP_DONE } from '../lib/copy'
 import { dateParts, fmtDeadline, fmtTime } from '../lib/format'
+import { hasEnded } from '../lib/event-time'
 import { L, isEn, people } from '../lib/i18n'
 import { CourtLines } from '../components/court-lines'
 import { eventShareText, eventShareUrl, sharesNames } from '../lib/event-share'
@@ -23,9 +24,27 @@ import { Alert, Badge, Button, Card, LoadError, Spinner } from '../components/ui
 import { BottomAction, Content, Screen, TopBar } from '../components/layout'
 import { PickedCheck, Tick } from '../components/motion'
 import { EventTactics } from '../components/tactics'
-import { AdoptedSection, MyTeamCard } from '../components/adopted'
+import { AdoptedNotes, AdoptedSection, MyTeamCard } from '../components/adopted'
 import { AttendeeRow, ResultCard, SurveyProgressCard } from '../components/event-cards'
 import { GuestSheet } from '../components/event-guests'
+
+/**
+ * 끝난 일정의 "경기 전 안내" — 배정 설명(AI) · 단체방에 팀 구성 보내기(매니저) · 추천 전술을 한 줄로 접어 둔다.
+ * 경기 전에 보는 것들인데 끝난 일정을 열 때마다 AI 호출 세 번과 전술 추천이 나가고 화면이 휴대폰 세 장 반 길이였다.
+ * 펼칠 때만 그려서 요청도 그때 나간다
+ */
+function PreGameNotes({ event }: { event: EventView }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <section className="space-y-3">
+      <button onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-left" aria-expanded={open}>
+        <span className="text-sm font-semibold text-ink">{L('경기 전 안내', 'Pre-game notes')} <span className="font-normal text-muted">{L('배정 설명 · 추천 전술', 'squad notes · plays')}</span></span>
+        <span className="text-xs text-faint">{open ? L('접기 ▴', 'Hide ▴') : L('펼치기 ▾', 'Show ▾')}</span>
+      </button>
+      {open && <><AdoptedNotes event={event} /><EventTactics event={event} /></>}
+    </section>
+  )
+}
 
 /* ---------- S-10 + S-11 일정 상세 ---------- */
 export function EventDetailPage() {
@@ -136,6 +155,9 @@ export function EventDetailPage() {
   const canRecord = isManager || (e.my_role === 'RECORDER' && !!e.adopted_candidate_id)
   const past = e.survey_open || e.status === 'DONE'  // 종료 시각이 지났거나 기록까지 끝난 회차
   const started = e.status !== 'CANCELED' && new Date(`${e.event_date}T${e.start_time ?? '00:00:00'}`) <= new Date()  // 시작 시각 이후에만 쿼터 기록
+  // 종료 시각이 지났다 — 배정 설명 · 추천 전술 같은 경기 전 안내를 접어 둔다. `past` 와 다르다: 경기 중에 쿼터를 기록하면
+  // past 는 바로 true 가 되지만, 그때는 쉬는 시간에 전술을 봐야 하므로 펼쳐 둔다
+  const ended = hasEnded(e)
   const s = att.data?.summary
   const groups = { ATTEND: [] as AttendanceView[], WAITLIST: [] as AttendanceView[], PENDING: [] as AttendanceView[], ABSENT: [] as AttendanceView[] }
   att.data?.items.forEach((i) => groups[i.status].push(i))
@@ -377,7 +399,7 @@ export function EventDetailPage() {
         {e.adopted_candidate_id ? (
           <>
             {/* 배정이 확정되면 이 화면이 곧 배정 결과다 — 팀 배정(설명 포함) → 이 팀에 맞는 전술 */}
-            <AdoptedSection event={e} />
+            <AdoptedSection event={e} notes={!ended} />
             {isManager && e.status !== 'CANCELED' && (
               e.quarter_count > 0 ? (
                 // 경기 기록이 붙은 배정은 바꿀 수 없다 (서버 422 ASSIGNMENT_LOCKED). 늦게 온 사람은 경기 기록 화면의 명단에 넣는다
@@ -397,7 +419,7 @@ export function EventDetailPage() {
                 </Card>
               )
             )}
-            <EventTactics event={e} />
+            {ended ? <PreGameNotes event={e} /> : <EventTactics event={e} />}
             {!(isManager && past) && surveyBlock}
             {/* 참석 현황은 매니저만 — 팀원에게는 누가 불참했는지 보여 줄 필요가 없다 */}
             {isManager && (

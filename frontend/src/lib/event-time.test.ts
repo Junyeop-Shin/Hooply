@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { addMinutes, endsNextDay, spanMinutes, weeksUntilUpcoming } from './event-time'
+import { addMinutes, endsNextDay, hasEnded, spanMinutes, weeksUntilUpcoming } from './event-time'
 import { fmtEvent } from './format'
 import type { EventView } from '../api/types'
+
+describe('일정이 끝났는가 (hasEnded) — 서버의 event_service.ends_at 과 같은 규칙', () => {
+  const at = (s: string) => new Date(s)
+  it('종료 시각이 지나야 끝난 것이다', () => {
+    const e = { event_date: '2026-12-20', start_time: '10:00:00', end_time: '12:00:00' }
+    expect(hasEnded(e, at('2026-12-20T11:59:00'))).toBe(false)
+    expect(hasEnded(e, at('2026-12-20T12:00:00'))).toBe(true)
+    expect(hasEnded(e, at('2026-12-21T09:00:00'))).toBe(true)
+  })
+  it('종료가 시작보다 같거나 이르면 다음 날 끝난다 (22:00~00:30)', () => {
+    const e = { event_date: '2026-12-20', start_time: '22:00:00', end_time: '00:30:00' }
+    expect(hasEnded(e, at('2026-12-20T23:30:00'))).toBe(false)
+    expect(hasEnded(e, at('2026-12-21T00:29:00'))).toBe(false)
+    expect(hasEnded(e, at('2026-12-21T00:30:00'))).toBe(true)
+  })
+  it('종료 시각이 없으면 그날 23:59 에 끝난다', () => {
+    const e = { event_date: '2026-12-20', start_time: '10:00:00', end_time: null }
+    expect(hasEnded(e, at('2026-12-20T23:58:00'))).toBe(false)
+    expect(hasEnded(e, at('2026-12-20T23:59:00'))).toBe(true)
+    expect(hasEnded({ ...e, start_time: null }, at('2026-12-21T00:00:00'))).toBe(true)
+  })
+})
 
 describe('자정을 넘는 일정 (docs/09 2-13)', () => {
   it('시작을 바꾸면 종료가 24시간으로 감겨 길이를 지킨다', () => {

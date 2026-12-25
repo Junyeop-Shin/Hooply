@@ -11,7 +11,7 @@ import { confirm, toast } from '../store/feedback'
 import { AdoptedSummary } from '../components/adopted'
 import { surveyApi } from '../api/survey'
 import { localISODate } from '../api/types'
-import { Alert, Button, EmptyState, LoadError, Spinner, TeamStatusBadge } from '../components/ui'
+import { Alert, Button, EmptyState, LoadError, SectionTitle, Spinner, TeamStatusBadge } from '../components/ui'
 import { Content, Screen, TabBar, TopBar } from '../components/layout'
 import { CourtLines } from '../components/court-lines'
 import { RecordsTab } from '../components/records'
@@ -24,7 +24,10 @@ import { fmtDay } from '../lib/format'
 import { pendingVote, voteCutoff } from '../lib/vote-prompt'
 import { L, count, isEn } from '../lib/i18n'
 
+/** 지난 일정을 한 쪽에 보여 주는 수 */
 const EVENTS_PAGE = 5
+/** 예정 일정은 가까운 이만큼만 먼저 보인다 — 한 달 치를 미리 올려 둔 팀에서도 지난 일정이 첫 화면에 들어오게 */
+const UPCOMING_SHOWN = 3
 /** 일정 탭이 서버에서 한 번에 받는 일정 수. 더 있으면(meta.has_next) "지난 일정 더 불러오기" 로 다음 묶음을 받는다 */
 const EVENTS_FETCH = 50
 type TeamTab = 'events' | 'records' | 'tactics' | 'members'
@@ -75,16 +78,18 @@ function TeamDetail({ id }: { id: number }) {
   const myTeamProfile = profile.data?.teams.find((t) => t.team_id === id)
   const today = localISODate()
   const [openedAt] = useState(() => Date.now())  // 화면을 연 시각 — 렌더마다 달라지지 않게
-  const [page, setPage] = useState(0)
-  // 아직 진행하지 않은 일정(가까운 순)이 먼저, 그 뒤에 지난 일정(최근 순). 5개씩 페이지
+  const [page, setPage] = useState(0)  // 지난 일정의 쪽
+  const [allUpcoming, setAllUpcoming] = useState(false)
+  // 예정 일정(가까운 순)과 지난 일정(최근 순)을 따로 묶어 보여 준다. 전에는 한 목록(예정 → 지난)을 5개씩 넘겨서,
+  // 예정이 5개 이상이면 지난 경기를 보려고 "다음 ›" 을 눌러야 했다
   const fetched = events.data?.pages.flatMap((p) => p.items) ?? []
   const all = fetched.filter((e, i) => e.status !== 'CANCELED' && fetched.findIndex((x) => x.id === e.id) === i)  // 묶음 사이에 새 일정이 끼면 겹칠 수 있다
   const upcomingList = all.filter((e) => e.event_date >= today).sort((a, b) => a.event_date.localeCompare(b.event_date) || (a.start_time ?? '').localeCompare(b.start_time ?? ''))
   const pastList = all.filter((e) => e.event_date < today).sort((a, b) => b.event_date.localeCompare(a.event_date))
-  const sortedEvents = [...upcomingList, ...pastList]
+  const shownUpcoming = allUpcoming ? upcomingList : upcomingList.slice(0, UPCOMING_SHOWN)
+  const pastPages = Math.ceil(pastList.length / EVENTS_PAGE)
   // 확정 요약은 가장 가까운 확정 일정 하나만 — 일정마다 배정 결과를 따로 부르지 않게
-  const nextAdoptedId = sortedEvents.find((e) => e.adopted_candidate_id && e.event_date >= today)?.id
-  const upcomingCount = upcomingList.length
+  const nextAdoptedId = upcomingList.find((e) => e.adopted_candidate_id)?.id
   // 경기 후 투표 안내는 일주일 안에 끝난 일정 중 가장 최근 하나만 — 지난 일정마다 띠가 쌓이지 않게 (docs/09 3-9).
   // 그 일정에 투표했으면 그 전 일정으로 되돌아가 묻지 않는다 — 홈의 LAST GAME 줄과 같은 규칙이다 (lib/vote-prompt).
   // 지난 기록 추가로 넣은 몇 달 전 경기도 여기서 걸러진다. 투표 화면 자체는 링크로 계속 열 수 있다
@@ -179,32 +184,52 @@ function TeamDetail({ id }: { id: number }) {
             {events.isError && !events.data ? (
               // 못 받았는데 "등록된 일정이 없어요" 를 보여 주면 일정이 지워진 줄 안다
               <LoadError message={errMsg(events.error, L('일정을 불러오지 못했어요.', "Couldn't load events."))} onRetry={() => events.refetch()} retrying={events.isFetching} />
-            ) : events.isLoading ? <Spinner /> : sortedEvents.length ? (
-              <div className="space-y-2">
-                {sortedEvents.slice(page * EVENTS_PAGE, page * EVENTS_PAGE + EVENTS_PAGE).map((e) => (
-                  <div key={e.id}>
-                    <EventRow e={e} withDetail={!!e.adopted_candidate_id && e.event_date >= today} past={e.event_date < today} />
-                    {e.id === nextAdoptedId && <AdoptedSummary eventId={e.id} isManager={isManager} />}
-                  </div>
-                ))}
-                {/* 쪽 넘김은 목록 아래 — 5개를 읽고 다시 위로 올라가지 않게 */}
-                {sortedEvents.length > EVENTS_PAGE && (
-                  <div className="flex items-center justify-between text-xs">
-                    <button disabled={page === 0} onClick={() => setPage(page - 1)} className="min-h-11 rounded-lg px-3 font-semibold text-ink-2 disabled:opacity-30">{L('‹ 이전', '‹ Previous')}</button>
-                    <span className="text-center text-muted">{page + 1} / {Math.ceil(sortedEvents.length / EVENTS_PAGE)}{events.hasNextPage ? '+' : ''}{isEn ? <> · {upcomingCount} upcoming · {sortedEvents.length - upcomingCount}{events.hasNextPage ? '+' : ''} past</> : <> · 예정 {upcomingCount}개 · 지난 {sortedEvents.length - upcomingCount}개{events.hasNextPage ? '+' : ''}</>}</span>
-                    <button disabled={(page + 1) * EVENTS_PAGE >= sortedEvents.length} onClick={() => setPage(page + 1)} className="min-h-11 rounded-lg px-3 font-semibold text-ink-2 disabled:opacity-30">{L('다음 ›', 'Next ›')}</button>
-                  </div>
+            ) : events.isLoading ? <Spinner /> : all.length ? (
+              <>
+                {upcomingList.length > 0 && (
+                  <section aria-label={L('예정 일정', 'Upcoming events')}>
+                    <SectionTitle>{L('예정 일정', 'Upcoming events')} <span className="font-display font-semibold text-muted">{upcomingList.length}</span></SectionTitle>
+                    <div className="space-y-2">
+                      {shownUpcoming.map((e) => (
+                        <div key={e.id}>
+                          <EventRow e={e} withDetail={!!e.adopted_candidate_id} />
+                          {e.id === nextAdoptedId && <AdoptedSummary eventId={e.id} isManager={isManager} />}
+                        </div>
+                      ))}
+                      {upcomingList.length > shownUpcoming.length && (
+                        <button type="button" onClick={() => setAllUpcoming(true)} className="min-h-11 w-full rounded-xl text-sm font-semibold text-muted">{L(`예정 일정 ${upcomingList.length - shownUpcoming.length}개 더 보기`, `Show ${count(upcomingList.length - shownUpcoming.length, 'more upcoming event')}`)}</button>
+                      )}
+                    </div>
+                  </section>
                 )}
-                {/* 마지막 쪽까지 봤는데 서버에 더 오래된 일정이 남아 있으면 다음 묶음을 받는다. 못 받았으면 쪽을 넘기지 않고 알린다 (빈 쪽이 되지 않게) */}
-                {events.hasNextPage && (page + 1) * EVENTS_PAGE >= sortedEvents.length && (
+                {pastList.length > 0 && (
+                  <section aria-label={L('지난 일정', 'Past events')}>
+                    <SectionTitle>{L('지난 일정', 'Past events')} <span className="font-display font-semibold text-muted">{pastList.length}{events.hasNextPage ? '+' : ''}</span></SectionTitle>
+                    <div className="space-y-2">
+                      {pastList.slice(page * EVENTS_PAGE, page * EVENTS_PAGE + EVENTS_PAGE).map((e) => <EventRow key={e.id} e={e} past />)}
+                      {/* 쪽 넘김은 목록 아래 — 5개를 읽고 다시 위로 올라가지 않게 */}
+                      {pastPages > 1 && (
+                        <div className="flex items-center justify-between text-xs">
+                          <button disabled={page === 0} onClick={() => setPage(page - 1)} className="min-h-11 rounded-lg px-3 font-semibold text-ink-2 disabled:opacity-30">{L('‹ 이전', '‹ Previous')}</button>
+                          <span className="text-center text-muted">{page + 1} / {pastPages}{events.hasNextPage ? '+' : ''}</span>
+                          <button disabled={page + 1 >= pastPages} onClick={() => setPage(page + 1)} className="min-h-11 rounded-lg px-3 font-semibold text-ink-2 disabled:opacity-30">{L('다음 ›', 'Next ›')}</button>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+                {/* 지난 일정의 마지막 쪽까지 봤는데 서버에 더 오래된 일정이 남아 있으면 다음 묶음을 받는다. 못 받았으면 쪽을 넘기지 않고 알린다 (빈 쪽이 되지 않게) */}
+                {events.hasNextPage && page + 1 >= pastPages && (
                   <Button variant="link" full loading={events.isFetchingNextPage} onClick={async () => {
                     const before = events.data?.pages.length ?? 0
+                    // 보던 쪽이 꽉 차 있었으면 새로 받은 일정은 다음 쪽부터다 — 그때만 넘긴다 (덜 찬 쪽이면 그 쪽에 이어 붙는다)
+                    const wasFull = pastList.length > 0 && pastList.length % EVENTS_PAGE === 0
                     const r = await events.fetchNextPage()
-                    if (!r.isError && (r.data?.pages.length ?? 0) > before) setPage((p) => p + 1)
+                    if (!r.isError && (r.data?.pages.length ?? 0) > before) { if (wasFull) setPage((p) => p + 1) }
                     else toast(errMsg(r.error, L('지난 일정을 더 불러오지 못했어요.', "Couldn't load more past events.")), 'error')
                   }}>{L('지난 일정 더 불러오기', 'Load more past events')}</Button>
                 )}
-              </div>
+              </>
             ) : (
               <EmptyState
                 title={L('등록된 일정이 없어요', 'No events yet')}

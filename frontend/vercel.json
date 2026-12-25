@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/health",
+      "destination": "https://hooply-backend.onrender.com/health"
+    },
+    {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }

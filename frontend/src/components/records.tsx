@@ -75,10 +75,13 @@ export function TrendChart({ points }: { points: MarginPoint[] }) {
   const path = points.map((m, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(Number(m.avg_normalized_margin)).toFixed(1)}`).join(' ')
   const cur = sel === null ? points[points.length - 1] : points[sel]
   const curIdx = sel === null ? points.length - 1 : sel
-  // 날짜 라벨은 6개까지만. 마지막 점은 항상 표시하고, 그와 너무 가까운 라벨은 뺀다 (겹치지 않게)
+  // 날짜 라벨은 6개 안팎. 마지막 점은 항상 표시하고, 그 글자에 닿는 라벨은 뺀다 — 점 사이 칸 수가 아니라 글자 폭으로 따진다
+  // (칸 수로 따졌을 때는 점이 12개면 마지막 두 날짜가 "12/1312/20" 으로 붙어 보였다)
   const step = Math.max(1, Math.ceil(points.length / 6))
   const last = points.length - 1
-  const labelled = (i: number) => i === last || (i % step === 0 && last - i >= Math.max(1, Math.ceil(step / 2)))
+  const LABEL_W = 24, LABEL_GAP = 4  // 9px 글씨 "12/20" 한 개의 폭과 라벨 사이 틈 (viewBox 단위)
+  const labelEnd = (i: number) => x(i) + (i === 0 ? LABEL_W : LABEL_W / 2)  // 첫 라벨만 왼쪽 맞춤, 나머지는 가운데 맞춤
+  const labelled = (i: number) => i === last || (i % step === 0 && labelEnd(i) + LABEL_GAP <= x(last) - LABEL_W)
   const wins = points.reduce((a, m) => a + m.wins, 0), games = points.reduce((a, m) => a + m.wins + m.losses, 0)
   return (
     <Card className="space-y-2">

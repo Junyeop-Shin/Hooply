@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryClient } from '../queryClient'
-import { AUTH_STORAGE_KEY, tokenUser, useAuthStore } from './auth'
+import { AUTH_STORAGE_KEY, tokenLifetimeMs, tokenUser, useAuthStore } from './auth'
 
 describe('auth store', () => {
   beforeEach(() => { useAuthStore.getState().logout(); vi.restoreAllMocks() })
@@ -24,6 +24,39 @@ describe('auth store', () => {
     const clear = vi.spyOn(queryClient, 'clear')
     useAuthStore.getState().setTokens({ access_token: 'b', refresh_token: 'r2', token_type: 'bearer' })
     expect(clear).not.toHaveBeenCalled()
+  })
+})
+
+describe('auth store — access 토큰 만료 시각 (api/client 가 401 을 받기 전에 미리 갱신하는 데 쓴다)', () => {
+  // 서버 시계로 발급(iat) · 만료(exp)가 적힌 토큰. 기기 시계와 한 시간 어긋나 있어도 수명(30분)만 본다
+  const jwt = (iat: number, exp: number) => `h.${btoa(JSON.stringify({ sub: '1', iat, exp })).replace(/=+$/, '')}.s`
+  const SERVER_NOW = 1_800_000_000
+
+  it('토큰을 받은 순간 + 토큰에 적힌 수명 — 기기 시계가 서버와 달라도 맞는다', () => {
+    const before = Date.now()
+    useAuthStore.getState().setTokens({ access_token: jwt(SERVER_NOW, SERVER_NOW + 1800), refresh_token: 'r', token_type: 'bearer' })
+    const at = useAuthStore.getState().accessExpiresAt
+    expect(at).toBeGreaterThanOrEqual(before + 1_800_000)
+    expect(at).toBeLessThanOrEqual(Date.now() + 1_800_000)
+    useAuthStore.getState().login({ access_token: jwt(SERVER_NOW, SERVER_NOW + 600), refresh_token: 'r', token_type: 'bearer' })
+    expect(useAuthStore.getState().accessExpiresAt).toBeLessThanOrEqual(Date.now() + 600_000)
+  })
+
+  it('수명을 읽을 수 없는 토큰이면 모르는 채로 둔다 (null — 미리 갱신하지 않는다)', () => {
+    useAuthStore.getState().setTokens({ access_token: 'garbage', refresh_token: 'r', token_type: 'bearer' })
+    expect(useAuthStore.getState().accessExpiresAt).toBeNull()
+  })
+
+  it('로그아웃하면 지운다', () => {
+    useAuthStore.getState().setTokens({ access_token: jwt(SERVER_NOW, SERVER_NOW + 1800), refresh_token: 'r', token_type: 'bearer' })
+    useAuthStore.getState().logout()
+    expect(useAuthStore.getState().accessExpiresAt).toBeNull()
+  })
+
+  it('tokenLifetimeMs 는 exp − iat, 읽지 못하면 null', () => {
+    expect(tokenLifetimeMs(jwt(SERVER_NOW, SERVER_NOW + 1800))).toBe(1_800_000)
+    expect(tokenLifetimeMs('garbage')).toBeNull()
+    expect(tokenLifetimeMs(null)).toBeNull()
   })
 })
 

@@ -8,7 +8,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { EVENT, login, MANAGER, openEvent } from './helpers'
 
 const RECORDER = { email: 'm03@demo.com', password: 'demo1234', name: '현주엽' }  // 다른 스펙이 쓰지 않는 고정 멤버
-const NEXT_WEEK = 1  // 일정 탭의 둘째 카드 — 어떤 스펙도 팀을 배정하지 않는 일정 (순서는 helpers 의 EVENT 참고)
 
 /** 팀 관리에서 그 팀원의 ⋯ 메뉴를 열어 기록원으로 지정하거나 해제한다. 이미 그 상태면 그대로 둔다(앞선 실행이 중간에 끊긴 경우) */
 async function setRecorder(page: Page, on: boolean) {
@@ -56,7 +55,7 @@ test('기록원: 팀장이 지정하면 경기 기록 입력 화면을 쓰고, �
     // 다음 주 일정(팀 배정 전 — 이번 주 일정은 core-flows 가 먼저 팀을 확정한다): 기록 버튼도 팀 배정 버튼도 없고,
     // 주소로 바로 들어가도 입력 화면이 아니라 안내가 나온다
     await page.goto('/')
-    await openEvent(page, NEXT_WEEK)
+    await openEvent(page, EVENT.NEXT_WEEK)
     await expect(page.getByRole('button', { name: '경기 기록하기' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '팀 배정하기' })).toHaveCount(0)
     await page.goto(`${new URL(page.url()).pathname}/quarters`)

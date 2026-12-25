@@ -17,7 +17,7 @@ const authOf = (init?: RequestInit) => (init?.headers as Record<string, string> 
 
 describe('api()', () => {
   beforeEach(() => {
-    useAuthStore.setState({ accessToken: 'a1', refreshToken: 'r1' })
+    useAuthStore.setState({ accessToken: 'a1', refreshToken: 'r1', accessExpiresAt: null })
     resetServerReachForTest(true)  // 방금 서버 응답을 받은 상태 — 쓰기 전에 따로 확인하지 않는다
   })
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); localStorage.clear() })
@@ -79,6 +79,89 @@ describe('api()', () => {
 })
 
 /**
+ * access 토큰(30분)이 만료된 것을 이미 알 때 — 401 을 받으러 한 번 다녀오지 않고 먼저 갱신한다.
+ * refresh 토큰은 한 번 쓰면 버려지므로(회전) 닿았는지 모를 요청으로는 보내지 않는다: 서버가 방금 응답했을 때만 먼저 갱신한다.
+ */
+describe('api() — 만료된 토큰 미리 갱신', () => {
+  const tails = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.map(([u]) => String(u).replace('https://api.hooply.test', '').replace('/api/v1', ''))
+  /** refresh 는 새 토큰(a3)을 주고, 나머지는 새 토큰으로만 통과한다 */
+  const server = () => vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/health')) return res(200, { status: 'ok' })
+    if (url.endsWith('/auth/refresh')) return res(200, { access_token: 'a3', refresh_token: 'r3', token_type: 'bearer' })
+    if ((init?.headers as Record<string, string> | undefined)?.Authorization === undefined) return res(200, { open: true })
+    return authOf(init) === 'Bearer a3' ? res(200, { ok: 1 }) : res(401, { code: 'TOKEN_EXPIRED', message: '만료', details: [] })
+  })
+  const expired = () => useAuthStore.setState({ accessToken: 'a1', refreshToken: 'r1', accessExpiresAt: Date.now() - 1000 })
+  beforeEach(() => { resetServerReachForTest(true); expired() })
+  afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() })
+
+  it('읽기 — 먼저 갱신하고, 요청은 새 토큰으로 한 번만 보낸다', async () => {
+    const fetchMock = server()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api('/me')).resolves.toEqual({ ok: 1 })
+    expect(tails(fetchMock)).toEqual(['/auth/refresh', '/me'])
+    expect(useAuthStore.getState().refreshToken).toBe('r3')
+  })
+
+  it('쓰기 — 같은 요청을 두 번 보내지 않는다', async () => {
+    const fetchMock = server()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api('/events/1/quarters', { method: 'POST', body: { score: 1 } })).resolves.toEqual({ ok: 1 })
+    expect(tails(fetchMock)).toEqual(['/auth/refresh', '/events/1/quarters'])
+  })
+
+  it('한꺼번에 여러 요청이 나가도 갱신은 한 번', async () => {
+    const fetchMock = server()
+    vi.stubGlobal('fetch', fetchMock)
+    await Promise.all([api('/me'), api('/me/teams'), api('/me/guest-claims')])
+    expect(tails(fetchMock).filter((t) => t === '/auth/refresh')).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('만료 전이면 갱신하지 않는다', async () => {
+    useAuthStore.setState({ accessToken: 'a3', accessExpiresAt: Date.now() + 60_000 })
+    const fetchMock = server()
+    vi.stubGlobal('fetch', fetchMock)
+    await api('/me')
+    expect(tails(fetchMock)).toEqual(['/me'])
+  })
+
+  it('토큰을 싣지 않는 요청(로그인 등)은 만료돼 있어도 갱신하지 않는다', async () => {
+    const fetchMock = server()
+    vi.stubGlobal('fetch', fetchMock)
+    await api('/auth/kakao/login-url', { auth: false })
+    expect(tails(fetchMock)).toEqual(['/auth/kakao/login-url'])
+  })
+
+  it('한동안 서버 응답을 받은 적이 없으면(잠들었을 수 있으면) 읽기는 전처럼 요청을 먼저 보내고 401 뒤에 갱신한다', async () => {
+    resetServerReachForTest(false)
+    const fetchMock = server()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api('/me')).resolves.toEqual({ ok: 1 })
+    expect(tails(fetchMock)).toEqual(['/me', '/auth/refresh', '/me'])
+  })
+
+  it('한동안 응답이 없던 쓰기는 서버 확인 → 갱신 → 요청 한 번 순서로 간다', async () => {
+    resetServerReachForTest(false)
+    const fetchMock = server()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api('/events/1/quarters', { method: 'POST', body: { score: 1 } })).resolves.toEqual({ ok: 1 })
+    expect(tails(fetchMock)).toEqual(['/health', '/auth/refresh', '/events/1/quarters'])
+  })
+
+  it('미리 한 갱신이 통신 문제로 실패해도 로그아웃하지 않고 요청은 그대로 보낸다', async () => {
+    let refreshDown = true
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/auth/refresh')) { if (refreshDown) { refreshDown = false; throw new TypeError('Failed to fetch') } return res(200, { access_token: 'a3', refresh_token: 'r3', token_type: 'bearer' }) }
+      return authOf(init) === 'Bearer a3' ? res(200, { ok: 1 }) : res(401, { code: 'TOKEN_EXPIRED', message: '만료', details: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(api('/me')).resolves.toEqual({ ok: 1 })
+    expect(tails(fetchMock)).toEqual(['/auth/refresh', '/me', '/auth/refresh', '/me'])
+  })
+})
+
+/**
  * 서버에 닿지 못할 때 — Render 앞단이 가끔 몇 분 동안 요청을 429 차단 화면으로 돌려보낸다(겪은 것은 서버가 잠들어 있을 때).
  * 다른 출처에서 부른 브라우저에는 그 응답이 CORS 실패(TypeError)로만 보인다.
  */
@@ -88,7 +171,7 @@ describe('api() — 잠든 서버가 깰 때까지 기다리기', () => {
   const callsTo = (mock: { mock: { calls: unknown[][] } }, tail: string) => mock.mock.calls.filter(([u]) => String(u).endsWith(tail)).length
   beforeEach(() => {
     vi.useFakeTimers(); resetLoadingForTest(); resetServerReachForTest()
-    useAuthStore.setState({ accessToken: 'a1', refreshToken: 'r1' })
+    useAuthStore.setState({ accessToken: 'a1', refreshToken: 'r1', accessExpiresAt: null })
   })
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); localStorage.clear() })
 

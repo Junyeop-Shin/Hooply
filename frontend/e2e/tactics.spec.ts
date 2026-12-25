@@ -81,9 +81,14 @@ test('배정이 끝난 일정(팀원): 배정 결과만 — 공유·참석 현�
   await expect(page.getByText('참석 현황 · 관리')).toHaveCount(0)  // 누가 불참했는지는 팀원에게 필요 없다
 })
 
-test('배정이 끝난 일정(매니저): 공유 · 추천 전술 · 접힌 참석 관리', async ({ page }) => {
+test('배정이 끝난 일정(매니저): 접힌 경기 전 안내(공유 · 추천 전술) · 접힌 참석 관리', async ({ page }) => {
   await login(page)
   await openEvent(page, EVENT.LAST_WEEK)
+  // 종료 시각이 지난 일정 — 배정 설명 · 팀 구성 보내기 · 추천 전술은 "경기 전 안내"로 접혀 있고, 펼쳐야 보인다
+  await expect(page.getByRole('heading', { name: '배정 결과' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '카카오톡 공유' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '이 팀에 맞는 전술' })).toHaveCount(0)
+  await page.getByRole('button', { name: /^경기 전 안내/ }).click()
   await expect(page.getByRole('button', { name: '카카오톡 공유' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '이 팀에 맞는 전술' })).toBeVisible()
   await page.getByRole('button', { name: /참석 현황 · 관리/ }).click()

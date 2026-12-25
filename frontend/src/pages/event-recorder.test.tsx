@@ -11,7 +11,7 @@ import type { AttendanceList, EventView, UserDetail } from '../api/types'
 vi.mock('../api/auth', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/auth')>()), authApi: { me: vi.fn() } }))
 vi.mock('../api/events', () => ({ eventsApi: { get: vi.fn(), attendances: vi.fn(), respond: vi.fn(), setAttendance: vi.fn() } }))
 // 확정된 팀 · 전술 · 결과 카드는 저마다 서버를 부른다 — 이 테스트는 아래 버튼만 본다
-vi.mock('../components/adopted', () => ({ AdoptedSection: () => null, MyTeamCard: () => null }))
+vi.mock('../components/adopted', () => ({ AdoptedNotes: () => null, AdoptedSection: () => null, MyTeamCard: () => null }))
 vi.mock('../components/tactics', () => ({ EventTactics: () => null }))
 vi.mock('../components/event-cards', async (importOriginal) => ({ ...(await importOriginal<typeof import('../components/event-cards')>()), ResultCard: () => null }))
 

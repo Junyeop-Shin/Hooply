@@ -1,5 +1,16 @@
 /** 일정 폼의 시각 계산 — 자정을 넘는 일정(22:00~00:30)과 지난 일정 채우기 (docs/09 2-10 · 2-13). */
 
+/**
+ * 일정이 끝났는가 — 서버(event_service.ends_at)와 같은 규칙: 종료 시각이 없으면 그날 23:59, 종료가 시작보다 같거나 이르면
+ * 자정을 넘기는 일정이라 다음 날의 그 시각. 일정 화면이 경기 전에 보는 것(배정 설명 · 추천 전술)을 접어 둘지 정하는 데 쓴다.
+ * `EventView.survey_open` 은 종료 전이라도 쿼터를 기록하면 열리므로(경기 중 기록) 그것으로는 알 수 없다
+ */
+export function hasEnded(e: { event_date: string; start_time: string | null; end_time: string | null }, now = new Date()): boolean {
+  const end = new Date(`${e.event_date}T${e.end_time ?? '23:59:00'}`)
+  if (e.end_time !== null && e.start_time !== null && e.end_time <= e.start_time) end.setDate(end.getDate() + 1)
+  return now >= end
+}
+
 /** "20:00" → 1200(분). 값이 없거나 형식이 다르면 null */
 export function toMinutes(hhmm: string): number | null {
   const [h, m] = (hhmm ?? '').split(':').map(Number)

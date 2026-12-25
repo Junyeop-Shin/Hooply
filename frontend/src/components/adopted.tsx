@@ -112,10 +112,11 @@ export function MyTeamCard({ eventId }: { eventId: number }) {
 }
 
 /**
- * 일정 화면의 팀 배정 결과 (S-14, 배정이 확정된 일정). 순서: (내 팀 카드는 일정 화면이 위에 따로) → 배정 설명(AI) → 두 팀 명단.
- * 카카오톡 공유는 매니저만 — 팀원은 결과만 보면 된다. 추천 전술은 일정 화면이 이 아래에 붙인다.
+ * 경기 전에 보는 것 — 배정 설명(AI)과, 매니저에게는 단체방에 팀 구성 보내기. 평소에는 배정 결과(AdoptedSection) 안에 있고,
+ * 끝난 일정에서는 일정 화면이 "경기 전 안내"로 접어 두었다가 펼칠 때만 그린다 (AI 호출도 그때 나간다).
+ * AdoptedSection 과 같은 쿼리를 써서 배정 결과는 다시 받지 않는다
  */
-export function AdoptedSection({ event: e }: { event: EventView }) {
+export function AdoptedNotes({ event: e }: { event: EventView }) {
   const id = e.id
   const view = useQuery({ queryKey: ['events', id, 'adopted'], queryFn: () => assignmentsApi.adopted(id), retry: false })
   const isManager = e.my_role === 'MANAGER'
@@ -132,6 +133,37 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
     onSuccess: announceShare,  // 다른 공유와 같이 토스트로
     onError: (err) => toast(isChunkLoadError(err) ? L('새 버전이 나왔어요. 새로고침한 뒤 다시 눌러 주세요.', 'A new version is available. Refresh, then try again.') : err instanceof Error ? err.message : L('공유하지 못했어요.', "Couldn't share."), 'error'),
   })
+  const v = view.data
+  if (!v) return view.isLoading ? <Spinner /> : null  // 못 받았을 때의 오류 · 다시 시도는 배정 결과(AdoptedSection)가 보여 준다
+  return (
+    <>
+      {isManager
+        ? <AiExplainCard candidateId={v.candidate_id} rosterKey={rosterKey(v.squads)} fallbackText={v.explanation} />
+        : v.my_squad_no !== null ? <AiMessageCard eventId={id} fallbackText={v.explanation} /> : <Card><p className="whitespace-pre-line text-sm text-ink-2">{v.explanation}</p></Card>}
+      {isManager && (
+        <Card className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink">{L('단체방에 팀 구성 보내기', 'Send the squads to your group chat')}</p>
+            <p className="text-xs text-muted">{L(`${v.squads.length === 3 ? '세' : '두'} 팀 명단을 이미지 한 장으로 보내요.`, `Sends the ${v.squads.length === 3 ? 'three' : 'two'} squad lists as one image.`)}</p>
+          </div>
+          <Button variant="secondary" className="shrink-0 px-3 text-sm" onClick={() => share.mutate()} disabled={share.isPending}>
+            {share.isPending ? L('만드는 중…', 'Creating…') : L('카카오톡 공유', 'Share via KakaoTalk')}
+          </Button>
+        </Card>
+      )}
+    </>
+  )
+}
+
+/**
+ * 일정 화면의 팀 배정 결과 (S-14, 배정이 확정된 일정). 순서: (내 팀 카드는 일정 화면이 위에 따로) → 배정 설명(AI) → 두 팀 명단.
+ * 카카오톡 공유는 매니저만 — 팀원은 결과만 보면 된다. 추천 전술은 일정 화면이 이 아래에 붙인다.
+ * `notes={false}` 면 배정 설명 · 팀 구성 보내기를 빼고 명단만 — 끝난 일정에서 일정 화면이 그것들을 따로 접어 둘 때
+ */
+export function AdoptedSection({ event: e, notes = true }: { event: EventView; notes?: boolean }) {
+  const id = e.id
+  const view = useQuery({ queryKey: ['events', id, 'adopted'], queryFn: () => assignmentsApi.adopted(id), retry: false })
+  const isManager = e.my_role === 'MANAGER'
   const nav = useNavigate()
   const qc = useQueryClient()
   // 확정 뒤 참석으로 바뀐 사람을 확정한 팀에 넣는다 (매니저). 응답이 곧 새 확정 결과라 캐시를 바로 바꾸고 전술 · AI 는 다시 받는다
@@ -157,20 +189,7 @@ export function AdoptedSection({ event: e }: { event: EventView }) {
     <section className="space-y-3">
       <SectionTitle>{L('배정 결과', 'Split results')}</SectionTitle>
       <FirstTimeTip id="adopted" />  {/* 안내는 내 팀(일정 화면 맨 위 MyTeamCard) 아래 — 가끔 오는 팀원에게는 늘 처음이라 핵심을 가리지 않게 (docs/10 U-6) */}
-      {isManager
-        ? <AiExplainCard candidateId={v.candidate_id} rosterKey={rosterKey(v.squads)} fallbackText={v.explanation} />
-        : v.my_squad_no !== null ? <AiMessageCard eventId={id} fallbackText={v.explanation} /> : <Card><p className="whitespace-pre-line text-sm text-ink-2">{v.explanation}</p></Card>}
-      {isManager && (
-        <Card className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-ink">{L('단체방에 팀 구성 보내기', 'Send the squads to your group chat')}</p>
-            <p className="text-xs text-muted">{L(`${v.squads.length === 3 ? '세' : '두'} 팀 명단을 이미지 한 장으로 보내요.`, `Sends the ${v.squads.length === 3 ? 'three' : 'two'} squad lists as one image.`)}</p>
-          </div>
-          <Button variant="secondary" className="shrink-0 px-3 text-sm" onClick={() => share.mutate()} disabled={share.isPending}>
-            {share.isPending ? L('만드는 중…', 'Creating…') : L('카카오톡 공유', 'Share via KakaoTalk')}
-          </Button>
-        </Card>
-      )}
+      {notes && <AdoptedNotes event={e} />}
       {mine ? (
         <>
           <SquadCard squad={mine} showSkill={isManager} highlightId={me?.id} title={L(`내 팀 · ${mine.squad_name} 팀`, `My squad · ${shownSquadName(mine.squad_name)}`)} />

@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import DBAPIError
 
 
 def _use_test_database() -> None:
@@ -52,6 +53,50 @@ from app.models import Base
 
 # 설문 문항은 시드 데이터(참조 데이터)라 테스트 사이에 지우지 않는다. 응답 테이블은 지운다.
 _REFERENCE_TABLES = {"survey_templates", "survey_questions", "survey_options"}
+
+# ---- 테스트 사이 비우기 (clean_db) ----
+# TRUNCATE 는 테이블마다 파일을 새로 만들어서, 로컬(Windows 의 Docker)에서는 테이블 36개에 1초쯤 걸렸다 — 테스트가 천 개를
+# 넘으니 전체 시간의 대부분이 비우기였다. 그래서 DELETE 로 비우고 번호표(시퀀스)를 처음 값으로 되돌린다 (재 보니 약 0.02초).
+# 남는 상태는 `TRUNCATE ... RESTART IDENTITY CASCADE` 와 같다 (tests/test_clean_db.py 가 지킨다).
+#  - users 와 teams 가 서로를 가리켜 지우는 순서를 정할 수 없으므로, 그 트랜잭션 안에서만 FK 검사를 끈다
+#    (session_replication_role = replica). 지우는 테이블을 전부 비우니 끊긴 참조가 남지 않는다.
+#  - 그 설정은 슈퍼유저만 바꿀 수 있다 (로컬 · CI 의 Postgres 컨테이너는 슈퍼유저다). 못 바꾸면 그 뒤로는 TRUNCATE 로 비운다.
+_TABLES = [name for name in Base.metadata.tables if name not in _REFERENCE_TABLES]
+_TRUNCATE_ALL = f"TRUNCATE {', '.join(_TABLES)} RESTART IDENTITY CASCADE"
+_DELETE_ALL = "; ".join(f'DELETE FROM "{name}"' for name in _TABLES)
+# 쓴 적이 있는 번호표만 처음 값으로. 지우지 않는 테이블(설문 문항)의 번호표는 그대로 둔다
+_RESET_SEQUENCES = text(
+    "SELECT count(setval(format('%I.%I', schemaname, sequencename)::regclass, start_value, false)) "
+    "FROM pg_sequences WHERE last_value IS NOT NULL AND sequencename <> ALL(:keep)"
+)
+_keep_sequences: list[str] | None = None  # 지우지 않는 테이블의 번호표 이름 — 처음 비울 때 한 번 알아낸다
+_fast_reset = True  # DELETE 로 비울 수 있는가. 한 번 실패하면 False
+
+
+def fast_reset_enabled() -> bool:
+    """지금 DELETE 방식으로 비우고 있는가 (False 면 TRUNCATE 로 물러났다)."""
+    return _fast_reset
+
+
+def _empty_tables() -> None:
+    global _fast_reset, _keep_sequences
+    if _fast_reset:
+        try:
+            with engine.begin() as conn:
+                if _keep_sequences is None:
+                    names = [conn.scalar(text("SELECT pg_get_serial_sequence(:t, 'id')"), {"t": t}) for t in _REFERENCE_TABLES]
+                    _keep_sequences = [n.split(".")[-1] for n in names if n]
+                conn.execute(text("SET LOCAL session_replication_role = replica"))
+                conn.exec_driver_sql(_DELETE_ALL)
+                conn.execute(_RESET_SEQUENCES, {"keep": _keep_sequences})
+                conn.execute(text("SET LOCAL session_replication_role = origin"))
+                seed_active_survey(conn)  # 혹시 지워졌더라도 활성 설문(최신 버전)이 항상 있게 보장
+            return
+        except DBAPIError:
+            _fast_reset = False  # 권한이 없다 등 — 아래의 TRUNCATE 로
+    with engine.begin() as conn:
+        conn.execute(text(_TRUNCATE_ALL))
+        seed_active_survey(conn)
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -91,20 +136,13 @@ def clean_db():
     `yield` 앞에 아무것도 없으므로 테스트 **후**에만 정리한다. 실패한 테스트가 남긴
     데이터가 다음 테스트로 새지 않게 하려는 것이며, 테스트 간 순서 의존을 없앤다.
 
-    - `Base.metadata.sorted_tables`는 FK 의존성 순서(부모→자식)로 정렬된 목록이다.
-      `TRUNCATE ... CASCADE`라 순서가 필수는 아니지만, 역순으로 나열해 두면 의도가 분명하다.
-    - `RESTART IDENTITY`: BIGSERIAL 시퀀스를 1부터 다시 시작한다. 테스트가 id 값을
-      가정하지는 않지만, 디버깅할 때 id가 매번 같으면 읽기 편하다.
+    - 비우는 방법은 위 `_empty_tables` — DELETE + 번호표 되돌리기 (못 하면 TRUNCATE). 어느 쪽이든 번호(BIGSERIAL)는
+      1부터 다시 시작한다. 테스트가 id 값을 가정하지는 않지만, 디버깅할 때 id가 매번 같으면 읽기 편하다.
     - 앱의 세션이 아니라 `engine.begin()`으로 별도 커넥션을 열어 실행한다. 앱 세션이
       열어 둔 트랜잭션과 섞이지 않게 하기 위함이다.
     """
     yield
-    tables = ", ".join(
-        t.name for t in reversed(Base.metadata.sorted_tables) if t.name not in _REFERENCE_TABLES
-    )
-    with engine.begin() as conn:
-        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
-        seed_active_survey(conn)  # 혹시 지워졌더라도 활성 설문(최신 버전)이 항상 있게 보장
+    _empty_tables()
 
 
 @pytest.fixture

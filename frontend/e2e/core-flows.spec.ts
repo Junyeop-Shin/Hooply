@@ -25,6 +25,9 @@ test.describe('핵심 흐름', () => {
     await expect(page.getByRole('heading', { name: '배정 결과' })).toBeVisible()
     await expect(page.getByText(/블랙 팀/).first()).toBeVisible()
 
+    // 일요일 낮(이번 주 일정의 종료 시각 뒤)에 돌면 이 일정은 끝난 일정이라 공유가 "경기 전 안내"에 접혀 있다 — 있으면 펼친다
+    const preGame = page.getByRole('button', { name: /^경기 전 안내/ })
+    if (await preGame.isVisible()) await preGame.click()
     // 구성표 이미지 공유 — 카카오 키·OS 공유 시트가 없는 CI 브라우저에서는 PNG 내려받기로 떨어진다
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: '카카오톡 공유' }).click()

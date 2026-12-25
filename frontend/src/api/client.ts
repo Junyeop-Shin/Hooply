@@ -1,5 +1,6 @@
 /**
- * fetch 래퍼. Bearer 토큰 자동 첨부, 7.4절 오류 본문을 ApiError 로 변환, 401 시 refresh 1회 시도.
+ * fetch 래퍼. Bearer 토큰 자동 첨부, 7.4절 오류 본문을 ApiError 로 변환, 401 시 refresh 1회 시도
+ * (access 토큰이 만료된 것을 이미 알면 401 을 받기 전에 미리 갱신한다).
  */
 import { useAuthStore } from '../store/auth'
 import { setWaking } from '../store/loading'
@@ -158,6 +159,14 @@ async function tryRefresh(): Promise<boolean> {
   return refreshing
 }
 
+/** 만료 직전의 토큰도 만료된 것으로 본다 — 보내는 사이에 만료돼 401 을 받지 않게 */
+const EXPIRY_MARGIN_MS = 5_000
+/** access 토큰이 (이 기기의 시계로) 만료됐는가. 만료 시각을 모르면 false — 전처럼 401 을 받은 뒤 갱신한다 */
+function accessExpired(): boolean {
+  const at = useAuthStore.getState().accessExpiresAt
+  return typeof at === 'number' && Date.now() >= at - EXPIRY_MARGIN_MS
+}
+
 export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown; auth?: boolean } = {},
@@ -181,6 +190,11 @@ export async function api<T>(
   const isWrite = method !== 'GET'
   // 쓰기는 한 번만 보내므로, 서버가 잠들었을 수 있으면 보내기 전에 먼저 깨운다
   if (isWrite && canWait && Date.now() - lastReachedAt > REACHED_FRESH_MS && (await waitForServer()) === 'timeout') throw wakeTimeout()
+  // access 토큰(30분)이 만료된 것을 이미 알면 401 을 받으러 한 번 다녀오지 않고 먼저 갱신한다 — 경기를 기록하는 동안처럼
+  // 오래 쓰는 중에 30분마다 한 번씩 요청이 두 번 나가던 것(쓰기라면 같은 저장 요청이 두 번)을 없앤다.
+  // refresh 토큰은 한 번 쓰면 버려지므로(회전) 닿았는지 모를 요청으로는 보내지 않는다: 서버가 방금 응답했을 때만 먼저 갱신하고,
+  // 잠들었을 수 있으면(오랜만에 연 화면의 읽기) 전처럼 요청을 먼저 보내 401 을 받은 뒤 갱신한다. 실패해도 요청은 그대로 보낸다
+  if (auth && accessExpired() && (!canWait || Date.now() - lastReachedAt <= REACHED_FRESH_MS)) await tryRefresh()
 
   let res: Response
   try {
