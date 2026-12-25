@@ -4,7 +4,7 @@ import { AUTH_STORAGE_KEY, useAuthStore } from '../store/auth'
 import { getLoadingSnapshot, resetLoadingForTest } from '../store/loading'
 
 // 운영처럼 API 가 다른 주소에 있는 배포 (잠든 서버 기다리기는 이때만 켜진다)
-vi.mock('../lib/env', () => ({ API_ORIGIN: 'https://api.hooply.test' }))
+vi.mock('../lib/env', () => ({ API_ORIGIN: 'https://api.hooply.test', PROXY_READS: false }))
 import { ApiError, REQUEST_TIMEOUT_MS, TIMEOUT_MESSAGE, WAKE_POLL_MS, WAKE_TIMEOUT_MESSAGE, WAKE_TIMEOUT_MS, api, resetServerReachForTest } from './client'
 
 type FakeRes = { ok: boolean; status: number; json: () => Promise<unknown>; text: () => Promise<string> }
@@ -284,7 +284,7 @@ describe('api() — 잠든 서버가 깰 때까지 기다리기', () => {
 
   it('API 가 화면과 같은 주소면(로컬 개발 · 프록시 배포) 기다리지 않고 전처럼 바로 실패한다', async () => {
     vi.resetModules()
-    vi.doMock('../lib/env', () => ({ API_ORIGIN: '' }))
+    vi.doMock('../lib/env', () => ({ API_ORIGIN: '', PROXY_READS: false }))
     const { api: sameOriginApi } = await import('./client')
     const fetchMock = vi.fn(blocked)
     vi.stubGlobal('fetch', fetchMock)

@@ -6,11 +6,18 @@ import { useAuthStore } from '../store/auth'
 import { setWaking } from '../store/loading'
 import type { ErrorResponse, TokenPair } from './types'
 
-import { API_ORIGIN } from '../lib/env'
+import { API_ORIGIN, PROXY_READS } from '../lib/env'
 import { L, acceptLanguage } from '../lib/i18n'
 
 export { API_ORIGIN }
 const BASE = `${API_ORIGIN}/api/v1`
+/** 화면과 같은 주소의 API 경로 — 배포 설정(vercel.json)이 서버로 넘겨 준다. 읽기(GET)만 이 길로 보낸다 (lib/env PROXY_READS) */
+const SITE_BASE = '/api/v1'
+/** 같은 주소로 보낸 읽기가 서버에 닿지 못했으면 이만큼은 서버로 직접 보낸다 — 막힌 길을 요청마다 두드리지 않게 */
+export const PROXY_RETRY_MS = 5 * 60_000
+let proxyOffUntil = 0
+/** 서버(API)가 보낸 응답인가. API 는 언제나 JSON 으로 답한다 — 다른 것이면 넘겨 주는 쪽(Vercel · Cloudflare)의 오류 화면이다 */
+const fromApi = (r: Response) => r.status === 204 || (r.headers.get('content-type') ?? '').includes('application/json')
 
 export class ApiError extends Error {
   status: number
@@ -101,6 +108,7 @@ let waking: Promise<ServerState> | null = null  // 여러 요청이 한꺼번에
 export function resetServerReachForTest(reached = false) {
   lastReachedAt = reached ? Date.now() : 0
   waking = null
+  proxyOffUntil = 0
 }
 
 function waitForServer(): Promise<ServerState> {
@@ -172,17 +180,28 @@ export async function api<T>(
   init: { method?: string; body?: unknown; auth?: boolean } = {},
 ): Promise<T> {
   const { method = 'GET', body, auth = true } = init
-  const doFetch = () => {
+  const doFetch = async () => {
     // 서버 문구(오류 · 안내)를 이 화면의 언어로 받는다 — 서버는 이 값이 정확히 en 일 때만 영어로 답한다 (core/i18n)
     const headers: Record<string, string> = { 'Accept-Language': acceptLanguage }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const token = useAuthStore.getState().accessToken
     if (auth && token) headers.Authorization = `Bearer ${token}`
-    return fetchWithTimeout(`${BASE}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }).then((r) => { lastReachedAt = Date.now(); return r })
+    const send = (base: string) => fetchWithTimeout(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    // 읽기는 화면과 같은 주소로 먼저 보낸다 (더 빠르고 사전 확인이 없다). 쓰기와 /auth 는 서버로 직접 — 다시 보낼 수 없는 요청이고,
+    // 서버가 /auth 의 요청 횟수를 접속 IP 로 세기 때문이다. 같은 주소로 보낸 것이 서버에 닿지 못했으면(오류 화면 · 연결 실패)
+    // 전처럼 직접 보낸다. 시간 초과는 그대로 실패 — 이미 오래 기다렸다
+    if (PROXY_READS && method === 'GET' && !path.startsWith('/auth/') && Date.now() >= proxyOffUntil) {
+      try {
+        const r = await send(SITE_BASE)
+        if (fromApi(r)) { lastReachedAt = Date.now(); return r }
+      } catch (e) {
+        if (e instanceof ApiError) throw e
+      }
+      proxyOffUntil = Date.now() + PROXY_RETRY_MS
+    }
+    const r = await send(BASE)
+    lastReachedAt = Date.now()
+    return r
   }
   // 서버를 기다려 볼 만한가 — API 가 다른 주소에 있고 기기가 오프라인이 아닐 때만 (위 waitForServer 설명)
   const canWait = !!API_ORIGIN && !(typeof navigator !== 'undefined' && navigator.onLine === false)
