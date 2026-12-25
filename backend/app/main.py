@@ -15,6 +15,7 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.i18n import LocaleMiddleware
+from app.core.nostore import NoStoreMiddleware
 
 # i18n-off — API 문서(OpenAPI)의 설명 · 태그 표. 사람에게 응답으로 나가는 문구가 아니다
 APP_DESCRIPTION = """\
@@ -221,6 +222,8 @@ def create_app() -> FastAPI:
         lifespan=_lifespan,
     )
     # 팀원 목록·참석 현황 같은 JSON 은 수십 KB 가 되기도 한다. 체육관 통신이 느린 상황을 고려해 압축해 보낸다
+    # 가장 안쪽에 둔다 — CORS 사전 확인(OPTIONS) 응답은 CORS 미들웨어가 바로 답해서 여기까지 오지 않는다
+    app.add_middleware(NoStoreMiddleware, prefix=settings.api_prefix)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,

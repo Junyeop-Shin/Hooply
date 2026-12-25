@@ -124,8 +124,16 @@ def reset() -> None:
         _hits.clear()
 
 
+VIA_SITE = "via-site"
+"""화면 주소(Vercel)가 넘겨 준 요청의 묶음 이름 — `client_ip` 가 IP 대신 돌려준다."""
+
+
 def client_ip(request: Request) -> str:
     """요청한 사람의 IP.
+
+    화면 주소(Vercel)가 넘겨 준 요청(`x-vercel-id` · `x-vercel-forwarded-for` 가 붙어 온다)은 접속 IP 가 Vercel 서버의 것이다.
+    IP 마다 세면 제한이 Vercel 서버 수만큼 느슨해지므로 그런 요청은 모두 한 묶음(`VIA_SITE`)으로 센다. 앱은 로그인 · 쓰기를
+    서버로 직접 보내서 이 묶음에 걸리는 정상 사용자는 없고, 헤더를 꾸며 보내도 자기가 그 묶음에 들어갈 뿐이다.
 
     운영은 Cloudflare 뒤에 있다 (응답에 server: cloudflare · cf-ray). Cloudflare 는 `CF-Connecting-IP`(엔터프라이즈는
     `True-Client-IP`)를 자기가 본 접속 IP 로 **덮어써서** 넘기므로 그 뒤에서는 이 값을 믿을 수 있다. 하지만 프록시
@@ -138,6 +146,8 @@ def client_ip(request: Request) -> str:
     """
     from app.core.config import get_settings
 
+    if (request.headers.get("x-vercel-id") or "").strip() or (request.headers.get("x-vercel-forwarded-for") or "").strip():
+        return VIA_SITE
     s = get_settings()
     header = s.trusted_proxy_header.strip().lower()
     if header and s.is_production_like:

@@ -159,6 +159,31 @@ def test_client_ip_trusts_proxy_header_only_in_production(monkeypatch):
     assert ratelimit.client_ip(_Req({"cf-connecting-ip": "1.2.3.4", "x-forwarded-for": "3.3.3.3"})) == "3.3.3.3"
 
 
+# 검증: 화면 주소(Vercel)가 넘겨 준 요청은 접속 IP 가 Vercel 의 것이라, IP 마다 세면 제한이 Vercel 서버 수만큼 느슨해진다 —
+# 그런 요청은 모두 한 사람으로 센다. 앱은 로그인 · 쓰기를 서버로 직접 보내므로 이 묶음에 걸리는 정상 사용자는 없다
+def test_requests_relayed_by_the_site_share_one_bucket(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "app_env", "production")
+    a = ratelimit.client_ip(_Req({"cf-connecting-ip": "76.76.21.1", "x-vercel-id": "icn1::abc"}))
+    b = ratelimit.client_ip(_Req({"cf-connecting-ip": "76.76.21.2", "x-vercel-forwarded-for": "1.2.3.4"}))
+    assert a == b == ratelimit.VIA_SITE
+    assert ratelimit.client_ip(_Req({"cf-connecting-ip": "1.2.3.4"})) == "1.2.3.4"  # 직접 온 요청은 그대로
+    assert ratelimit.client_ip(_Req({"cf-connecting-ip": "1.2.3.4", "x-vercel-id": " "})) == "1.2.3.4"  # 빈 값은 없는 것
+
+
+# 검증: API 응답은 중간 서버(CDN)나 브라우저가 저장해 두지 않는다 — 화면 주소를 거쳐 받을 때 남의 응답이 섞이지 않게.
+# 스스로 저장 규칙을 정한 응답(프로필 사진)은 그대로 둔다
+def test_api_responses_are_not_stored(client, signup):
+    h = signup("nostore@x.com", "저장")
+    assert client.get(f"{API}/me", headers=h).headers["cache-control"] == "no-store"
+    assert client.get(f"{API}/me").headers["cache-control"] == "no-store"  # 오류 응답도
+    from tests.test_avatar import PNG
+
+    url = client.post(f"{API}/me/avatar", json={"data_url": PNG}, headers=h).json()["profile_image_url"]
+    assert "immutable" in client.get(url).headers["cache-control"]
+    assert "cache-control" not in client.get("/health").headers  # API 밖은 건드리지 않는다
+
+
 # 검증: 창이 지난 키는 훑어 지우고, 키가 너무 많으면 오래된 것부터 버려 90% 로 줄인다. 넘쳐도 1초에 한 번만 훑는다 (요청마다 전체를 훑지 않게)
 def test_ratelimit_store_is_bounded(monkeypatch):
     get_settings().rate_limit_enabled = True

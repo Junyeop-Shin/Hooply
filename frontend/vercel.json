@@ -5,6 +5,10 @@
       "destination": "https://hooply-backend.onrender.com/health"
     },
     {
+      "source": "/api/v1/((?!auth/|me/password).*)",
+      "destination": "https://hooply-backend.onrender.com/api/v1/$1"
+    },
+    {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
