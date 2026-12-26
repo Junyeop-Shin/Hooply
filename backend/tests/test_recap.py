@@ -26,7 +26,7 @@ from tests.test_ranking_assignment import club  # noqa: F401 — 12명 팀 픽�
 
 API = "/api/v1"
 KST = ZoneInfo("Asia/Seoul")
-OPENING = dt.datetime(2026, 12, 27, 13, 0, tzinfo=KST)  # 기본 설정의 열리는 시각
+OPENING = dt.datetime(2026, 12, 27, 0, 0, tzinfo=KST)  # 기본 설정의 열리는 시각
 AFTER = dt.datetime(2026, 12, 28, 12, 0, tzinfo=KST)  # 열린 다음 날 낮
 
 # 응답 계약 — 화면(frontend/src/api/types.ts)이 이 이름 그대로 읽는다. 실력 수치 · 등급 · 마진 칸은 없다
@@ -298,12 +298,12 @@ def test_best_quarter_and_best_day_tie_breaks():
     assert margin.best_day.date == D("2026-07-19")
 
 
-# 검증: 설정 — 기본은 2026년 · 12월 27일 13시(Asia/Seoul).
+# 검증: 설정 — 기본은 2026년 · 12월 27일 0시(Asia/Seoul).
 # 홈 띠는 이듬해 1월 3일 23:59:59 까지. 시간대 없이 적어도 서비스 시간대로 읽어 시간대가 붙는다
 def test_recap_settings_default_and_naive_value():
     s = Settings(_env_file=None, jwt_secret_key="j" * 40)
     assert s.recap_year == 2026 and s.recap_open_at == OPENING == DEFAULT_RECAP_OPEN_AT
-    assert OPENING == dt.datetime(2026, 12, 27, 13, 0, tzinfo=KST)
+    assert OPENING == dt.datetime(2026, 12, 27, 0, 0, tzinfo=KST)
     naive = Settings(_env_file=None, jwt_secret_key="j" * 40, recap_open_at="2026-12-20T09:30:00")
     assert naive.recap_open_at.tzinfo is not None and naive.recap_open_at == dt.datetime(2026, 12, 20, 9, 30, tzinfo=KST)
     assert recap_service.banner_end(2026, KST) == dt.datetime(2027, 1, 3, 23, 59, 59, tzinfo=KST)

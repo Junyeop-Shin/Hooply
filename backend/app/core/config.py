@@ -26,9 +26,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # 기본 서명 키. 로컬 · 테스트에서만 쓸 수 있다 (운영 같은 환경이면 시작을 거부한다 — Settings._refuse_default_secret)
 DEFAULT_JWT_SECRET = "change-me"
 
-# 연말 리캡이 팀원에게 열리는 기본 시각 — 2026-12-27 13:00 (Asia/Seoul). 처음엔 19:00 이었는데 그날 낮에 바로 열기로 했다. 한국은 서머타임이 없어 UTC+9 고정 오프셋으로 적는다
+# 연말 리캡이 팀원에게 열리는 기본 시각 — 2026-12-27 00:00 (Asia/Seoul). 처음엔 19:00 이었는데 그날 바로 열기로 했다. 한국은 서머타임이 없어 UTC+9 고정 오프셋으로 적는다
 # (시간대 DB 를 읽지 않으므로 이 모듈을 불러오는 것만으로는 실패할 일이 없다)
-DEFAULT_RECAP_OPEN_AT = datetime(2026, 12, 27, 13, 0, tzinfo=timezone(timedelta(hours=9)))
+DEFAULT_RECAP_OPEN_AT = datetime(2026, 12, 27, 0, 0, tzinfo=timezone(timedelta(hours=9)))
 
 
 class Settings(BaseSettings):
@@ -132,7 +132,7 @@ class Settings(BaseSettings):
     # 집계하는 해. 그 해 1월 1일부터 오늘(늦어도 12월 31일)까지의 일정 · 쿼터를 부를 때마다 다시 센다 — 저장해 두는 집계가 없다
     recap_year: int = 2026
     # 팀원에게 열리는 시각. 그 전에는 매니저만 미리 본다. 환경 변수로 줄 때는 시간대를 붙인 ISO 형식으로
-    # (RECAP_OPEN_AT=2026-12-27T13:00:00+09:00). 시간대 없이 적으면 위 `timezone`(Asia/Seoul)의 벽시계로 읽는다 (_recap_open_at_aware).
+    # (RECAP_OPEN_AT=2026-12-27T00:00:00+09:00). 시간대 없이 적으면 위 `timezone`(Asia/Seoul)의 벽시계로 읽는다 (_recap_open_at_aware).
     # 홈 띠는 열린 뒤 이듬해(recap_year + 1) 1월 3일 23:59:59 까지 보인다 (팀 화면 기록 탭의 "다시 보기" 줄은 그 뒤에도 남는다) — 따로 설정하지 않고 계산한다 (recap_service.banner_end)
     recap_open_at: datetime = DEFAULT_RECAP_OPEN_AT
 
