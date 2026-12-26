@@ -114,3 +114,9 @@ describe('RecapAgainLink', () => {
     expect(container).toBeEmptyDOMElement()
   })
 })
+
+// 기기에 남겨 둔 캐시(lib/saved-cache)는 일주일까지 되살아난다. 응답 모양이 바뀐 배포(개근 · 한 짝 콤비 → 세 짝 콤비) 뒤에
+// 옛 모양을 새 화면이 그리다 멈추지 않게, 키에 모양 판을 붙여 예전 키로 남은 값은 쓰지 않는다
+it('리캡 캐시 키에는 응답 모양 판이 붙어 있다 (예전 모양으로 남은 값을 되살리지 않게)', () => {
+  expect(recapKey(3)).toEqual(['team', 3, 'recap', 2])
+})

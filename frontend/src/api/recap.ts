@@ -8,6 +8,8 @@ export const recapApi = {
 
 /**
  * 홈 배너와 리캡 화면이 같이 쓰는 캐시 키. ['team', teamId] 아래에 둬서 쿼터 기록을 저장 · 삭제하면(pages/quarters 가 ['team'] 을 무효화)
- * 리캡도 다시 받는다 — 마지막 경기 기록을 넣은 직후에 바로 새 숫자가 보인다
+ * 리캡도 다시 받는다 — 마지막 경기 기록을 넣은 직후에 바로 새 숫자가 보인다.
+ * 끝의 숫자는 응답 모양 판 — 기기에 남겨 둔 캐시(lib/saved-cache)는 일주일까지 되살아나므로, 응답 모양을 바꾸면 올려서
+ * 예전 모양으로 남은 값을 새 화면이 그리지 않게 한다 (2: 개근 · 한 짝 콤비 → 세 짝 콤비 · 최고의 쿼터 명단)
  */
-export const recapKey = (teamId: number) => ['team', teamId, 'recap'] as const
+export const recapKey = (teamId: number) => ['team', teamId, 'recap', 2] as const
