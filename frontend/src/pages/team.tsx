@@ -20,6 +20,7 @@ import { shareInvite } from '../lib/team-invite'
 import { PlayerRow } from '../components/player-row'
 import { useMe, useMyTeams } from '../lib/me'
 import { TeamSwitcher } from '../components/team-switcher'
+import { RecapAgainLink } from '../components/recap-banner'
 import { fmtDay } from '../lib/format'
 import { pendingVote, voteCutoff } from '../lib/vote-prompt'
 import { L, count, isEn } from '../lib/i18n'
@@ -238,7 +239,11 @@ function TeamDetail({ id }: { id: number }) {
             )}
           </>
         ) : tab === 'records' ? (
-          <RecordsTab teamId={id} myPlayerId={t.my_player_id} newMonth={newMonth} />
+          <>
+            {/* 연말 리캡을 언제든 다시 — 홈 띠가 내려간 뒤에도 (components/recap-banner) */}
+            <RecapAgainLink teamId={id} />
+            <RecordsTab teamId={id} myPlayerId={t.my_player_id} newMonth={newMonth} />
+          </>
         ) : tab === 'tactics' ? (
           <TacticsTab teamId={id} />
         ) : players.isLoading ? <Spinner /> : (

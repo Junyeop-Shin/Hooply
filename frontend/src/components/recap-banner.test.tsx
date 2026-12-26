@@ -11,7 +11,7 @@ import type { RecapTeam, RecapView } from '../api/types'
 vi.mock('../api/recap', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/recap')>()), recapApi: { get: vi.fn() } }))
 
 import { recapApi, recapKey } from '../api/recap'
-import { RecapBanner } from './recap-banner'
+import { RecapBanner, RecapAgainLink } from './recap-banner'
 
 const team = { team_name: '한강 농구회', events_total: 12, recorded_days: 9, quarters_total: 78, squads: [] } as unknown as RecapTeam
 const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, show_banner: true, team, me: null, ...over })
@@ -19,6 +19,11 @@ const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_
 function renderBanner() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const utils = render(<QueryClientProvider client={qc}><MemoryRouter><RecapBanner teamId={3} /></MemoryRouter></QueryClientProvider>)
+  return { ...utils, qc }
+}
+function renderAgain() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const utils = render(<QueryClientProvider client={qc}><MemoryRouter><RecapAgainLink teamId={3} /></MemoryRouter></QueryClientProvider>)
   return { ...utils, qc }
 }
 /** 요청이 끝나고 그 결과가 화면에 반영될 때까지 (캐시는 결과를 한 박자 뒤에 화면에 알린다) */
@@ -79,6 +84,32 @@ describe('RecapBanner', () => {
   it('기록한 쿼터가 없는 팀이면 매니저에게도 미리 보기 줄을 그리지 않는다', async () => {
     vi.mocked(recapApi.get).mockResolvedValue(view({ is_open: false, show_banner: false, team: { ...team, quarters_total: 0 } }))
     const { container, qc } = renderBanner()
+    await settled(qc)
+    expect(container).toBeEmptyDOMElement()
+  })
+})
+
+// 팀 화면(기록 탭)의 "다시 보기" 줄 — 홈 띠가 내려간 뒤에도 리캡을 다시 열 수 있게. 열려 있고 기록한 쿼터가 있으면 늘 보인다
+describe('RecapAgainLink', () => {
+  beforeEach(() => { vi.mocked(recapApi.get).mockReset() })
+
+  it('열려 있으면 홈 띠가 내려간 뒤에도(show_banner 가 false) 리캡 화면으로 가는 줄을 보여 준다', async () => {
+    vi.mocked(recapApi.get).mockResolvedValue(view({ show_banner: false }))
+    renderAgain()
+    const link = await screen.findByRole('link', { name: '2026 리캡 다시 보기' })
+    expect(link).toHaveAttribute('href', '/teams/3/recap')
+  })
+
+  it('열리기 전이거나 기록한 쿼터가 없거나 못 받으면 아무것도 그리지 않는다', async () => {
+    for (const v of [view({ is_open: false, show_banner: false }), view({ team: { ...team, quarters_total: 0 } })]) {
+      vi.mocked(recapApi.get).mockReset().mockResolvedValue(v)
+      const { container, qc, unmount } = renderAgain()
+      await settled(qc)
+      expect(container).toBeEmptyDOMElement()
+      unmount()
+    }
+    vi.mocked(recapApi.get).mockReset().mockRejectedValue(new Error('offline'))
+    const { container, qc } = renderAgain()
     await settled(qc)
     expect(container).toBeEmptyDOMElement()
   })

@@ -5,16 +5,20 @@ import { RECAP_IMAGE_HEIGHT, RECAP_IMAGE_WIDTH, RECAP_LINE_HEIGHT, barWidths, la
 const team: RecapTeam = {
   team_name: '한강 농구회', first_date: '2026-03-07', last_date: '2026-12-19', events_total: 12, recorded_days: 9, quarters_total: 78,
   squads: [{ squad_no: 2, points: 911, quarter_wins: 32 }, { squad_no: 1, points: 918, quarter_wins: 38 }], quarter_draws: 8,
-  players_total: 51, guests_total: 24, perfect_attendance: ['김하늘'],
+  players_total: 51, guests_total: 24,
   most_quarters: [{ name: '김하늘', quarters: 55 }, { name: '박도윤', quarters: 48 }, { name: '이서준', quarters: 47 }, { name: '최민재', quarters: 40 }],
-  best_duo: { names: ['박도윤', '이서준'], together: 14, wins: 10, losses: 4 },
+  best_duos: [
+    { rank: 1, names: ['박도윤', '이서준'], together: 14, wins: 10, losses: 4 },
+    { rank: 2, names: ['김하늘', '최민재'], together: 12, wins: 8, losses: 4 },
+    { rank: 3, names: ['강태오', '정우진'], together: 20, wins: 12, losses: 8 },
+  ],
 }
 const me: RecapMe = {
   name: '김하늘', attended: 12, attendance: Array.from({ length: 12 }, () => true), quarters: 55, minutes: 464, points_for: 1605,
   quarter_wins: 20, quarter_draws: 5, quarter_losses: 30,
   teammates: [{ name: '박도윤', quarters: 20 }, { name: '이서준', quarters: 15 }, { name: '최민재', quarters: 14 }, { name: '정우진', quarters: 9 }],
   best_partner: { name: '정우진', together: 11, wins: 6, losses: 5 }, most_faced: { name: '강태오', quarters: 29 },
-  best_quarter: { date: '2026-11-15', quarter_no: 4, our_score: 20, their_score: 6 }, best_day: { date: '2026-11-08', quarters: 7, wins: 5 },
+  best_quarter: { date: '2026-11-15', quarter_no: 4, our_score: 20, their_score: 6, our_names: ['김하늘', '박도윤', '이서준', '정우진', '최민재'], their_names: ['강태오', '오세훈', '윤서진', '임도현', '한지호'] }, best_day: { date: '2026-11-08', quarters: 7, wins: 5 },
 }
 
 /** 눈이 글자 영역 밖(가장자리)에만, 눈밭 위에만 있는지 */
@@ -133,21 +137,20 @@ describe('layoutTeamImage — 팀 리캡 카드', () => {
     expect(L.lines[0].y).toBeGreaterThan(L.squadRows[2].y)
   })
 
-  it('모임 수 · 콤비 · 개근 · 최다 출전(세 명)을 줄로 적고 눈밭 위에서 끝난다', () => {
+  it('모임 수 · 1위 콤비 · 최다 출전(세 명)을 줄로 적고 눈밭 위에서 끝난다 (개근 줄은 없다)', () => {
     const L = layoutTeamImage({ year: 2026, team })
     expect(L.lines.map((l) => [l.label, l.value])).toEqual([
       ['모임 · 쿼터 · 함께 뛴 사람', '12번 · 78쿼터 · 51명'],
       ['올해의 콤비', '박도윤 + 이서준 · 14쿼터 10승 4패'],
-      ['개근', '김하늘 (12번 모두)'],
       ['최다 출전', '김하늘 55 · 박도윤 48 · 이서준 47'],
     ])
-    expect(L.lines[3].y + RECAP_LINE_HEIGHT).toBeLessThanOrEqual(L.groundTop)
+    expect(L.lines[2].y + RECAP_LINE_HEIGHT).toBeLessThanOrEqual(L.groundTop)
     expect(L.footer.left).toBe('기록된 9일 · 78쿼터 기준')
     expect(snowKeepsToEdges(L)).toBe(true)
   })
 
-  it('콤비 · 개근이 없으면 그 줄을 뺀다', () => {
-    const L = layoutTeamImage({ year: 2026, team: { ...team, best_duo: null, perfect_attendance: [], most_quarters: [] } })
+  it('콤비 · 최다 출전이 없으면 그 줄을 뺀다', () => {
+    const L = layoutTeamImage({ year: 2026, team: { ...team, best_duos: [], most_quarters: [] } })
     expect(L.lines.map((l) => l.label)).toEqual(['모임 · 쿼터 · 함께 뛴 사람'])
   })
 

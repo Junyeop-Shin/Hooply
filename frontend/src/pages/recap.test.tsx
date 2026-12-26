@@ -4,7 +4,7 @@
  * 왼쪽 1/3 을 누르면 이전 장이고 화살표 키 · Esc 로도 된다. 여는 시각 전에는 매니저만 미리 본다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,16 +26,20 @@ import { RecapPage } from './recap'
 const team: RecapTeam = {
   team_name: '한강 농구회', first_date: '2026-03-07', last_date: '2026-12-19', events_total: 12, recorded_days: 9, quarters_total: 78,
   squads: [{ squad_no: 1, points: 918, quarter_wins: 38 }, { squad_no: 2, points: 911, quarter_wins: 32 }], quarter_draws: 8,
-  players_total: 51, guests_total: 24, perfect_attendance: ['김하늘'],
+  players_total: 51, guests_total: 24,
   most_quarters: [{ name: '김하늘', quarters: 55 }, { name: '박도윤', quarters: 48 }, { name: '이서준', quarters: 47 }],
-  best_duo: { names: ['박도윤', '이서준'], together: 14, wins: 10, losses: 4 },
+  best_duos: [
+    { rank: 1, names: ['박도윤', '이서준'], together: 14, wins: 10, losses: 4 },
+    { rank: 2, names: ['김하늘', '최민재'], together: 12, wins: 8, losses: 4 },
+    { rank: 3, names: ['강태오', '정우진'], together: 20, wins: 12, losses: 8 },
+  ],
 }
 const me: RecapMe = {
   name: '김하늘', attended: 12, attendance: Array.from({ length: 12 }, () => true), quarters: 55, minutes: 464, points_for: 605,
   quarter_wins: 20, quarter_draws: 5, quarter_losses: 30,
   teammates: [{ name: '박도윤', quarters: 20 }, { name: '이서준', quarters: 15 }, { name: '최민재', quarters: 14 }],
   best_partner: { name: '정우진', together: 11, wins: 6, losses: 5 }, most_faced: { name: '강태오', quarters: 29 },
-  best_quarter: { date: '2026-11-15', quarter_no: 4, our_score: 20, their_score: 6 }, best_day: { date: '2026-11-08', quarters: 7, wins: 5 },
+  best_quarter: { date: '2026-11-15', quarter_no: 4, our_score: 20, their_score: 6, our_names: ['김하늘', '박도윤', '이서준', '정우진', '최민재'], their_names: ['강태오', '오세훈', '윤서진', '임도현', '한지호'] }, best_day: { date: '2026-11-08', quarters: 7, wins: 5 },
 }
 // 여는 시각은 시간대 표기 없이 — 어느 시간대에서 돌려도 "저녁 7시" 로 읽힌다
 const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, show_banner: true, team, me, ...over })
@@ -174,34 +178,35 @@ describe('RecapPage — 기록에서 고른 장', () => {
     expect(screen.getByText('비긴 쿼터 8번')).toBeInTheDocument()
   })
 
-  it('셋째 장은 올해의 주인공 — 콤비 · 최다 출전 · 개근을 이름과 쿼터 수로 보여 준다 (모두 같은 내용)', async () => {
+  it('셋째 장은 올해의 주인공 — 올해의 콤비 세 짝(순위 · 승패)과 최다 출전을 보여 준다 (모두 같은 내용, 개근은 없다)', async () => {
     renderRecap()
     await open()
     await forward(1)
     expect(await title('올해의 주인공')).toBeInTheDocument()
     expect(position()).toHaveTextContent('8장 중 3장째')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('2026 리캡 · 한강 농구회')  // 팀의 장이라 머리에 팀 이름
-    expect(screen.getByText('올해의 콤비').nextElementSibling).toHaveTextContent('박도윤+이서준')
-    expect(screen.getByText('같이 뛴 14쿼터에서 10승 4패')).toBeInTheDocument()
-    expect(screen.getByText('최다 출전')).toBeInTheDocument()
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1김하늘55쿼터', '2박도윤48쿼터', '3이서준47쿼터'])
-    expect(screen.getByText('개근').parentElement).toHaveTextContent('김하늘')
-    expect(screen.getByText('모임 12번에 모두 나왔어요')).toBeInTheDocument()
+    const [duos, most] = screen.getAllByRole('list')
+    expect(duos.previousElementSibling).toHaveTextContent('올해의 콤비')
+    expect([...duos.children].map((li) => li.textContent)).toEqual([
+      '1박도윤+이서준같이 뛴 14쿼터에서 10승 4패', '2김하늘+최민재같이 뛴 12쿼터에서 8승 4패', '3강태오+정우진같이 뛴 20쿼터에서 12승 8패',
+    ])
+    expect(most.previousElementSibling).toHaveTextContent('최다 출전')
+    expect([...most.children].map((li) => li.textContent)).toEqual(['1김하늘55쿼터', '2박도윤48쿼터', '3이서준47쿼터'])
+    expect(screen.queryByText('개근')).toBeNull()
   })
 
-  it('올해의 주인공: 콤비가 없으면 그 자리를, 개근이 없으면 그 칸을 그리지 않는다', async () => {
-    vi.mocked(recapApi.get).mockResolvedValue(view({ team: { ...team, best_duo: null, perfect_attendance: [] } }))
+  it('올해의 주인공: 콤비가 없으면 그 자리를 그리지 않는다', async () => {
+    vi.mocked(recapApi.get).mockResolvedValue(view({ team: { ...team, best_duos: [] } }))
     renderRecap()
     await open()
     await forward(1)
     expect(await title('올해의 주인공')).toBeInTheDocument()
     expect(screen.queryByText('올해의 콤비')).toBeNull()
-    expect(screen.queryByText('개근')).toBeNull()
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
   })
 
-  it('콤비 · 개근 · 최다 출전이 하나도 없으면 올해의 주인공 장을 뺀다', async () => {
-    vi.mocked(recapApi.get).mockResolvedValue(view({ team: { ...team, best_duo: null, perfect_attendance: [], most_quarters: [] } }))
+  it('콤비 · 최다 출전이 하나도 없으면 올해의 주인공 장을 뺀다', async () => {
+    vi.mocked(recapApi.get).mockResolvedValue(view({ team: { ...team, best_duos: [], most_quarters: [] } }))
     renderRecap()
     await open()
     expect(position()).toHaveTextContent('7장 중 2장째')
@@ -235,6 +240,12 @@ describe('RecapPage — 기록에서 고른 장', () => {
     await forward(1)
     expect(await title('올해 최고의 쿼터')).toBeInTheDocument()
     expect(screen.getByText('11월 15일 4쿼터')).toBeInTheDocument()
+    // 그 쿼터에 뛴 양쪽 다섯 명 — 내 이름은 금빛
+    const played = screen.getByRole('region', { name: '이 쿼터에 뛴 사람' })
+    const [ours, theirs] = within(played).getAllByRole('list')
+    expect([...ours.children].map((li) => li.textContent)).toEqual(['김하늘', '박도윤', '이서준', '정우진', '최민재'])
+    expect([...theirs.children].map((li) => li.textContent)).toEqual(['강태오', '오세훈', '윤서진', '임도현', '한지호'])
+    expect(within(ours).getByText('김하늘')).toHaveClass('text-recap-gold')
     expect(screen.getByText('11월 8일 · 7쿼터 중 5승')).toBeInTheDocument()
     // 팀 색별 쿼터 수("올해 입은 색")는 싣지 않는다
     expect(screen.queryByText('올해 입은 색')).not.toBeInTheDocument()

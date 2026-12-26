@@ -5742,12 +5742,22 @@ components:
           type: integer
         their_score:
           type: integer
+        our_names:
+          items:
+            type: string
+          type: array
+        their_names:
+          items:
+            type: string
+          type: array
       type: object
       required:
       - date
       - quarter_no
       - our_score
       - their_score
+      - our_names
+      - their_names
     RecapCount:
       properties:
         name:
@@ -5760,6 +5770,8 @@ components:
       - quarters
     RecapDuo:
       properties:
+        rank:
+          type: integer
         names:
           items:
             type: string
@@ -5774,6 +5786,7 @@ components:
           type: integer
       type: object
       required:
+      - rank
       - names
       - together
       - wins
@@ -5889,17 +5902,14 @@ components:
           type: integer
         guests_total:
           type: integer
-        perfect_attendance:
-          items:
-            type: string
-          type: array
         most_quarters:
           items:
             $ref: '#/components/schemas/RecapCount'
           type: array
-        best_duo:
-          $ref: '#/components/schemas/RecapDuo'
-          nullable: true
+        best_duos:
+          items:
+            $ref: '#/components/schemas/RecapDuo'
+          type: array
       type: object
       required:
       - team_name
@@ -5912,9 +5922,8 @@ components:
       - quarter_draws
       - players_total
       - guests_total
-      - perfect_attendance
       - most_quarters
-      - best_duo
+      - best_duos
     RecapView:
       properties:
         year:

@@ -2,11 +2,11 @@
  * 연말 리캡의 장 — 한 장에 숫자 하나.
  *   CoverCard       표지 — 팀 이름 · 연도 · 누구의 한 해인지
  *   TeamCard        ① 팀의 한 해 (모두 같은 내용)
- *   HonorsCard      팀의 둘째 장 — 올해의 주인공: 콤비 · 최다 출전 · 개근 (모두 같은 내용)
+ *   HonorsCard      팀의 둘째 장 — 올해의 주인공: 올해의 콤비 세 짝 · 최다 출전 (모두 같은 내용)
  *   AttendanceCard  ② 참석 — 나온 날마다 트리에 전구가 켜진다
  *   CourtCard       ③ 출전과 득점
  *   MatesCard       ④ 같이 뛴 사람과 파트너
- *   BestCard        ⑤ 최고의 쿼터 · 최고의 날
+ *   BestCard        ⑤ 최고의 쿼터(그 쿼터에 뛴 양쪽 다섯 명) · 최고의 날
  *   QuietCard       올해 뛴 쿼터가 없는 팀원의 내 장
  * 공유 장은 share-card.tsx. 문구는 모두 lib/recap-text 에서 온다.
  *
@@ -172,37 +172,42 @@ function NameRow({ rank, name, quarters, dense = false }: { rank: number | null;
 }
 
 /**
- * 팀의 둘째 장 — 올해의 주인공. 콤비(같이 뛴 쿼터의 승패) · 최다 출전 · 개근을 이름으로 보여 준다. 모두 같은 내용을 본다.
- * 없는 기록의 자리는 그리지 않는다 (셋 다 없으면 이 장 자체가 없다 — lib/recap-text 의 recapCardKinds)
+ * 팀의 둘째 장 — 올해의 주인공. 올해의 콤비 세 짝(같이 뛴 쿼터의 승패)과 최다 출전을 이름으로 보여 준다. 모두 같은 내용을 본다.
+ * 콤비의 순위는 서버가 정한다 (비율과 함께 뛴 쿼터가 같으면 같은 순위). 없는 기록의 자리는 그리지 않는다
+ * (둘 다 없으면 이 장 자체가 없다 — lib/recap-text 의 recapCardKinds)
  */
 export function HonorsCard({ team }: { team: RecapTeam }) {
-  const duo = team.best_duo
+  const duos = team.best_duos.slice(0, 3)
   const most = team.most_quarters.slice(0, 3)
   const ranks = rankNumbers(most.map((p) => p.quarters))
   return (
     <>
       <Kicker>{t.honors.kicker}</Kicker>
-      {duo && (
+      {duos.length > 0 && (
         <div className="mt-4">
           <p className="text-sm text-recap-sub">{t.honors.duo}</p>
-          <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 text-[34px] font-bold leading-tight">
-            <span className="recap-gilt">{duo.names[0]}</span>
-            <span className="text-[26px] text-recap-gold">+</span>
-            <span className="recap-gilt">{duo.names[1]}</span>
-          </p>
-          <p className="mt-1 text-base text-recap-sub">{t.mates.partnerRecord(duo.together, duo.wins, duo.losses)}</p>
+          <ol className="mt-1.5 border-b border-white/10">
+            {duos.map((d) => (
+              <li key={d.names.join('+')} className="flex items-center gap-3.5 border-t border-white/10 py-2.5">
+                <span className="w-5 shrink-0 font-display text-[30px] font-bold leading-none text-recap-gold">{d.rank}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xl font-bold leading-tight text-recap-ink">
+                    {d.names[0]}<span className="mx-1.5 text-base text-recap-gold">+</span>{d.names[1]}
+                  </p>
+                  <p className="mt-0.5 text-[15px] text-recap-sub">{t.mates.partnerRecord(d.together, d.wins, d.losses)}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
       )}
       {most.length > 0 && (
-        <div className={duo ? 'mt-5' : 'mt-4'}>
+        <div className={duos.length > 0 ? 'mt-5' : 'mt-4'}>
           <p className="text-sm text-recap-sub">{t.honors.most}</p>
           <ol className="mt-1.5 border-b border-white/10">
             {most.map((p, i) => <NameRow key={`${i}-${p.name}`} dense rank={ranks[i]} name={p.name} quarters={p.quarters} />)}
           </ol>
         </div>
-      )}
-      {team.perfect_attendance.length > 0 && (
-        <Panel label={t.honors.perfect} title={t.honors.perfectNames(team.perfect_attendance)} detail={t.honors.perfectDetail(team.events_total)} />
       )}
     </>
   )
@@ -279,7 +284,21 @@ export function MatesCard({ me }: { me: RecapMe }) {
   )
 }
 
-/** ⑤ 최고의 쿼터, 그 아래 최고의 날 */
+/** 최고의 쿼터에 한 편으로 뛴 사람들 — 한 줄에 한 명. 내 이름은 금빛으로 */
+function Lineup({ label, names, me }: { label: string; names: string[]; me?: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-sm font-bold text-recap-sub">{label}</p>
+      <ul className="mt-1 space-y-0.5">
+        {names.map((n, i) => (
+          <li key={`${i}-${n}`} className={`truncate text-[17px] leading-snug ${n === me ? 'font-bold text-recap-gold' : 'text-recap-ink'}`}>{n}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** ⑤ 최고의 쿼터와 그 쿼터에 뛴 양쪽 사람, 그 아래 최고의 날 */
 export function BestCard({ me }: { me: RecapMe }) {
   const q = me.best_quarter
   if (!q) return null
@@ -288,6 +307,12 @@ export function BestCard({ me }: { me: RecapMe }) {
       <Kicker>{t.best.kicker}</Kicker>
       <Duel left={{ label: t.best.us, value: q.our_score }} right={{ label: t.best.them, value: q.their_score }} />
       <Say>{t.best.when(q.date, q.quarter_no)}</Say>
+      {(q.our_names.length > 0 || q.their_names.length > 0) && (
+        <section aria-label={t.best.played} className="mt-3.5 grid grid-cols-2 gap-4 border-t border-white/10 pt-3">
+          <Lineup label={t.best.us} names={q.our_names} me={me.name} />
+          <Lineup label={t.best.them} names={q.their_names} />
+        </section>
+      )}
       {me.best_day && <Panel label={t.best.day} title={t.best.dayRecord(me.best_day.date, me.best_day.quarters, me.best_day.wins)} />}
     </>
   )

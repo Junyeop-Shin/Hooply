@@ -16,8 +16,8 @@
   - 편과 점수: 출전 줄의 `side` 가 BLACK 이면 첫째 칸 — 점수는 `black_score`, 선 팀은 `home_squad_no`.
     WHITE 면 둘째 칸 — `white_score`, `away_squad_no`. 3팀인 날은 쿼터마다 두 칸에 선 팀이 다르다 (quarter_service.list_quarters 와 같은 대응).
   - 승 · 무 · 패는 쿼터마다 그 사람의 편 기준.
-  - 팀 요약에 이름이 오르는 사람(개근 · 출전 상위 · 최고의 듀오)은 지금 팀에 있는 회원뿐이다 — 리더보드와 같은 명단.
-    게스트와 팀을 나간 사람은 인원 수와 "나와 같이 뛴 사람" 에만 남는다.
+  - 팀 요약에 이름이 오르는 사람(출전 상위 · 올해의 콤비)은 지금 팀에 있는 회원뿐이다 — 리더보드와 같은 명단.
+    게스트와 팀을 나간 사람은 인원 수와 "나와 같이 뛴 사람" · 최고의 쿼터 명단에만 남는다.
 
 남의 실력 수치 · 등급 · 잔차 · 마진은 내보내지 않는다 (설계 규칙 2). 승패 수가 여기서 내는 유일한 파생 숫자다.
 """
@@ -59,10 +59,9 @@ from app.schemas.recap import (
 )
 
 PARTNER_MIN_TOGETHER = 8  # 최고의 파트너: 같은 편으로 이만큼은 뛰어야 후보 (한두 번 같이 이긴 사람이 뽑히지 않게)
-DUO_MIN_TOGETHER = 10  # 최고의 듀오: 팀 전체에서 뽑는 것이라 조금 더 높게
-PERFECT_MIN_EVENTS = 3  # 개근: 일정이 이보다 적으면 뽑지 않는다 (한두 번 모인 팀에서 전원이 개근이 되지 않게)
+DUO_MIN_TOGETHER = 10  # 올해의 콤비: 팀 전체에서 뽑는 것이라 조금 더 높게
 BEST_DAY_MIN_QUARTERS = 3  # 최고의 날: 그날 이만큼은 뛰어야 후보
-TOP_N = 3  # 출전 상위 · 같이 뛴 사람은 세 명까지
+TOP_N = 3  # 출전 상위 · 같이 뛴 사람 · 올해의 콤비는 세 명(짝)까지
 
 
 # ---------------------------------------------------------------------------
@@ -150,14 +149,25 @@ class _Record:
         self.margin += margin
 
 
-def _best_pairing(records: Iterable[tuple[tuple[str, ...], _Record]], min_together: int) -> tuple[tuple[str, ...], _Record] | None:
-    """`min_together` 쿼터 이상 같이 뛰고 승이 패보다 많은 기록 중 (승 − 패) ÷ 함께 뛴 쿼터가 가장 높은 것.
+def _ranked_pairings(
+    records: Iterable[tuple[tuple[str, ...], _Record]], min_together: int, limit: int,
+) -> list[tuple[int, tuple[str, ...], _Record]]:
+    """`min_together` 쿼터 이상 같이 뛰고 승이 패보다 많은 기록을 (승 − 패) ÷ 함께 뛴 쿼터가 높은 순으로 `limit` 개까지.
 
-    같으면 더 많이 같이 뛴 쪽, 그것도 같으면 이름순. 조건을 채운 기록이 없으면 None — 지는 기록은 뽑지 않는다.
+    같으면 더 많이 같이 뛴 쪽, 그것도 같으면 이름순. 비율과 함께 뛴 쿼터가 모두 같으면 같은 순위다 (1 · 1 · 3).
+    조건을 채운 기록이 없으면 빈 목록 — 지는 기록은 뽑지 않는다.
     비율은 분수로 견준다 (소수로 바꾸면 5/15 와 4/12 가 어긋날 수 있다).
     """
     ok = [(names, r) for names, r in records if r.quarters >= min_together and r.wins > r.losses]
-    return min(ok, key=lambda x: (-Fraction(x[1].wins - x[1].losses, x[1].quarters), -x[1].quarters, x[0]), default=None)
+    ok.sort(key=lambda x: (-Fraction(x[1].wins - x[1].losses, x[1].quarters), -x[1].quarters, x[0]))
+    ranked: list[tuple[int, tuple[str, ...], _Record]] = []
+    for i, (names, r) in enumerate(ok[:limit]):
+        prev = ranked[-1] if ranked else None
+        same = prev is not None and (Fraction(prev[2].wins - prev[2].losses, prev[2].quarters), prev[2].quarters) == (
+            Fraction(r.wins - r.losses, r.quarters), r.quarters,
+        )
+        ranked.append((prev[0] if same else i + 1, names, r))
+    return ranked
 
 
 class Season:
@@ -248,14 +258,9 @@ class Season:
                 for pair in combinations(sorted(p for p in s.people if self._is_member(p)), 2):
                     duos[pair].add(s.margin)
 
-        perfect: list[str] = []
-        if len(self.events) >= PERFECT_MIN_EVENTS:
-            perfect = sorted(
-                self._name(p) for p, came in self._attended.items() if self._is_member(p) and len(came) == len(self.events)
-            )
         top = sorted(((n, self._name(p), p) for p, n in played.items() if self._is_member(p)), key=lambda x: (-x[0], x[1], x[2]))
-        duo = _best_pairing(
-            ((tuple(sorted((self._name(a), self._name(b)))), r) for (a, b), r in duos.items()), DUO_MIN_TOGETHER
+        best_duos = _ranked_pairings(
+            ((tuple(sorted((self._name(a), self._name(b)))), r) for (a, b), r in duos.items()), DUO_MIN_TOGETHER, TOP_N
         )
         return RecapTeam(
             team_name=team_name,
@@ -268,9 +273,10 @@ class Season:
             quarter_draws=draws,
             players_total=len(played),
             guests_total=sum(1 for p in played if self._is_guest(p)),
-            perfect_attendance=perfect,
             most_quarters=[RecapCount(name=name, quarters=n) for n, name, _ in top[:TOP_N]],
-            best_duo=RecapDuo(names=list(duo[0]), together=duo[1].quarters, wins=duo[1].wins, losses=duo[1].losses) if duo else None,
+            best_duos=[
+                RecapDuo(rank=rank, names=list(names), together=r.quarters, wins=r.wins, losses=r.losses) for rank, names, r in best_duos
+            ],
         )
 
     # --- 내 기록 ---
@@ -283,6 +289,7 @@ class Season:
         faced: Counter[int] = Counter()  # 상대편이던 사람
         days: dict[dt.date, _Record] = defaultdict(_Record)
         best_quarter: tuple[int, int, dt.date, int, int] | None = None  # (점수 차, 우리 득점, 날짜, 쿼터 번호, 상대 득점)
+        best_sides: tuple[_Side, _Side] | None = None  # 그 쿼터의 (내 편, 상대편)
         for g in self._games:
             mine = next((s for s in g.sides if me in s.people), None)
             if mine is None:
@@ -300,12 +307,13 @@ class Season:
                 # 가장 크게 이긴 쿼터 — 같으면 우리 득점이 많은 쪽, 그다음 늦은 날짜(같은 날이면 뒤 쿼터)
                 key = (mine.margin, mine.score, g.date, g.quarter_no, mine.other)
                 if best_quarter is None or key > best_quarter:
-                    best_quarter = key
+                    best_quarter, best_sides = key, (mine, theirs)
 
         came = self._attended.get(me, set())
         attendance = [e.id in came for e in self.events]
         teammates = sorted(((r.quarters, self._name(p), p) for p, r in mates.items()), key=lambda x: (-x[0], x[1], x[2]))
-        partner = _best_pairing((((self._name(p),), r) for p, r in mates.items()), PARTNER_MIN_TOGETHER)
+        partners = _ranked_pairings((((self._name(p),), r) for p, r in mates.items()), PARTNER_MIN_TOGETHER, 1)
+        partner = partners[0][1:] if partners else None
         most_faced = min(((-n, self._name(p), p) for p, n in faced.items()), default=None)
         # 3쿼터 이상 뛰고 1승 이상인 날 중 가장 많이 이긴 날 — 같으면 (승 − 패), 득실 합, 늦은 날짜 순
         good_days = [(r.wins, r.wins - r.losses, r.margin, day, r) for day, r in days.items() if r.quarters >= BEST_DAY_MIN_QUARTERS and r.wins >= 1]
@@ -327,8 +335,12 @@ class Season:
             ),
             most_faced=RecapCount(name=most_faced[1], quarters=-most_faced[0]) if most_faced else None,
             best_quarter=(
-                RecapBestQuarter(date=best_quarter[2], quarter_no=best_quarter[3], our_score=best_quarter[1], their_score=best_quarter[4])
-                if best_quarter else None
+                RecapBestQuarter(
+                    date=best_quarter[2], quarter_no=best_quarter[3], our_score=best_quarter[1], their_score=best_quarter[4],
+                    our_names=sorted(self._name(p) for p in best_sides[0].people),
+                    their_names=sorted(self._name(p) for p in best_sides[1].people),
+                )
+                if best_quarter and best_sides else None
             ),
             best_day=RecapBestDay(date=best_day[3], quarters=best_day[4].quarters, wins=best_day[0]) if best_day else None,
         )
@@ -340,8 +352,9 @@ class Season:
 
 
 def banner_end(year: int, tz: dt.tzinfo) -> dt.datetime:
-    """홈 띠를 내리는 시각 — 리캡 이듬해 1월 31일 23:59:59 (서비스 시간대). 띠가 내려가도 리캡 자체는 계속 볼 수 있다."""
-    return dt.datetime(year + 1, 1, 31, 23, 59, 59, tzinfo=tz)
+    """홈 띠를 내리는 시각 — 리캡 이듬해 1월 3일 23:59:59 (서비스 시간대). 띠가 내려가도 리캡 자체는 계속 볼 수 있다
+    (팀 화면 기록 탭의 "다시 보기" 줄)."""
+    return dt.datetime(year + 1, 1, 3, 23, 59, 59, tzinfo=tz)
 
 
 def load_season(db: Session, team_id: int, year: int, today: dt.date) -> Season:
@@ -427,6 +440,6 @@ def team_recap(db: Session, team: Team, me: Player, now: dt.datetime | None = No
         team_view = season.team_view(team.name)
         if me.id is not None:  # 가상 매니저(소속이 아닌 팀을 보는 전역 ADMIN)에게는 본인 기록이 없다
             me_view = season.me_view(me.id)
-    # 홈의 띠: 열린 때부터 이듬해 1월 말까지, 그리고 기록한 쿼터가 있을 때만 — 보여 줄 것이 없는 팀에는 띄우지 않는다
+    # 홈의 띠: 열린 때부터 이듬해 1월 3일까지, 그리고 기록한 쿼터가 있을 때만 — 보여 줄 것이 없는 팀에는 띄우지 않는다
     show_banner = is_open and now <= banner_end(year, tz) and team_view is not None and team_view.quarters_total > 0
     return RecapView(year=year, opens_at=opens_at, is_open=is_open, show_banner=show_banner, team=team_view, me=me_view)

@@ -5,6 +5,9 @@
  *   그 밖(받는 중 · 못 받음 · 보여 줄 때가 아님) → 아무것도 그리지 않는다. 홈의 다른 내용을 밀거나 오류로 가리지 않는다
  * 열렸는지는 서버가 정한다(is_open · show_banner) — 기기의 시계와 견주지 않는다.
  * 리캡 화면(pages/recap)과 같은 캐시를 써서, 배너를 누르면 다시 받지 않고 바로 열린다.
+ *
+ * RecapAgainLink — 팀 화면 기록 탭 맨 위의 한 줄. 홈 띠는 정해진 날(이듬해 1월 3일)에 내려가지만,
+ * 이 줄은 리캡이 열려 있고 기록한 쿼터가 있으면 늘 보여서 언제든 다시 볼 수 있다.
  */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -13,9 +16,21 @@ import { recapText as t } from '../lib/recap-text'
 import { BasketballOrnament, Snowfall } from './recap/scene'
 import './recap/recap.css'
 
+// 홈을 열 때마다 묻지 않게 10분은 그대로 쓴다. 못 받아도 다시 조르지 않는다 — 배너 · 다시 보기 줄은 없어도 되는 것이다
+const useRecap = (teamId: number) => useQuery({ queryKey: recapKey(teamId), queryFn: () => recapApi.get(teamId), staleTime: 10 * 60_000, retry: false })
+
+export function RecapAgainLink({ teamId }: { teamId: number }) {
+  const view = useRecap(teamId).data
+  if (!view?.is_open || !view.team || view.team.quarters_total === 0) return null
+  return (
+    <Link to={`/teams/${teamId}/recap`} state={{ from: `/teams/${teamId}` }} className="flex min-h-11 w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-ink">
+      <span>{t.banner.again(view.year)}</span><span aria-hidden>→</span>
+    </Link>
+  )
+}
+
 export function RecapBanner({ teamId }: { teamId: number }) {
-  // 홈을 열 때마다 묻지 않게 10분은 그대로 쓴다. 못 받아도 다시 조르지 않는다 — 배너는 없어도 되는 것이다
-  const recap = useQuery({ queryKey: recapKey(teamId), queryFn: () => recapApi.get(teamId), staleTime: 10 * 60_000, retry: false })
+  const recap = useRecap(teamId)
   const view = recap.data
   if (!view || recap.isError) return null
   const to = `/teams/${teamId}/recap`

@@ -29,8 +29,9 @@ class RecapCount(BaseModel):
 
 
 class RecapDuo(BaseModel):
-    """최고의 듀오 — 같은 편으로 10쿼터 이상 뛴 팀원 두 사람 중 (승 − 패) ÷ 함께 뛴 쿼터가 가장 높은 짝."""
+    """올해의 콤비 — 같은 편으로 10쿼터 이상 뛴 팀원 두 사람 중 (승 − 패) ÷ 함께 뛴 쿼터가 높은 짝."""
 
+    rank: int = Field(description="순위 (1부터). 비율과 함께 뛴 쿼터가 모두 같으면 같은 순위 — 1 · 1 · 3")
     names: list[str] = Field(min_length=2, max_length=2, description="두 사람 이름 (이름순)")
     together: int = Field(description="같은 편으로 뛴 쿼터 수")
     wins: int = Field(description="그중 이긴 쿼터 수")
@@ -53,6 +54,8 @@ class RecapBestQuarter(BaseModel):
     quarter_no: int
     our_score: int = Field(description="그 쿼터에 내 편이 넣은 점수")
     their_score: int = Field(description="상대편이 넣은 점수")
+    our_names: list[str] = Field(description="그 쿼터에 내 편으로 뛴 사람 (나 포함, 게스트 포함, 이름순)")
+    their_names: list[str] = Field(description="그 쿼터에 상대편으로 뛴 사람 (이름순)")
 
 
 class RecapBestDay(BaseModel):
@@ -76,9 +79,8 @@ class RecapTeam(BaseModel):
     quarter_draws: int = Field(description="비긴 쿼터 수")
     players_total: int = Field(description="한 쿼터라도 뛴 사람 수 (게스트 포함, 회원과 합친 게스트는 그 회원으로 한 번)")
     guests_total: int = Field(description="그중 아직 게스트인 사람 수 (회원과 합치지 않은 게스트)")
-    perfect_attendance: list[str] = Field(description="센 일정에 모두 참석한 팀원 이름 (이름순). 일정이 3번 미만이거나 없으면 빈 목록")
     most_quarters: list[RecapCount] = Field(description="출전 쿼터가 많은 팀원 3명")
-    best_duo: RecapDuo | None = Field(description="최고의 듀오. 조건을 채운 짝이 없으면 null")
+    best_duos: list[RecapDuo] = Field(description="올해의 콤비 세 짝까지 (순위순). 조건을 채운 짝이 없으면 빈 목록")
 
 
 class RecapMe(BaseModel):
@@ -109,6 +111,6 @@ class RecapView(BaseModel):
     year: int = Field(description="집계하는 해 (설정 `recap_year`)")
     opens_at: dt.datetime = Field(description="팀원에게 열리는 시각 (설정 `recap_open_at`, 시간대 포함)")
     is_open: bool = Field(description="지금이 `opens_at` 이후인지")
-    show_banner: bool = Field(description="홈 띠를 보일지 — 열린 뒤 이듬해 1월 31일 23:59:59 (Asia/Seoul) 까지, 기록한 쿼터가 있는 팀만")
+    show_banner: bool = Field(description="홈 띠를 보일지 — 열린 뒤 이듬해 1월 3일 23:59:59 (Asia/Seoul) 까지, 기록한 쿼터가 있는 팀만")
     team: RecapTeam | None = Field(description="팀 요약. 열리기 전의 팀원에게는 null")
     me: RecapMe | None = Field(description="내 기록. 열리기 전의 팀원, 그리고 이 팀 소속이 아닌 전역 ADMIN 에게는 null")

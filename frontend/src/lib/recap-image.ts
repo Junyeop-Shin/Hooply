@@ -203,8 +203,9 @@ export function layoutTeamImage({ year, team }: { year: number; team: RecapTeam 
   }
 
   const rows: [string, string][] = [[t.image.totals, t.image.totalsValue(team.events_total, team.quarters_total, team.players_total)]]
-  if (team.best_duo) rows.push([t.image.duo, t.image.duoValue(team.best_duo.names, team.best_duo.together, team.best_duo.wins, team.best_duo.losses)])
-  if (team.perfect_attendance.length > 0) rows.push([t.image.perfect, t.image.perfectValue(team.perfect_attendance, team.events_total)])
+  // 이미지에는 한 줄만 들어가 1위 콤비만 적는다 (세 짝은 화면의 올해의 주인공 장에)
+  const duo = team.best_duos[0]
+  if (duo) rows.push([t.image.duo, t.image.duoValue(duo.names, duo.together, duo.wins, duo.losses)])
   if (team.most_quarters.length > 0) rows.push([t.image.most, t.image.mostValue(team.most_quarters)])
 
   return {

@@ -11,11 +11,11 @@ import { L } from './i18n'
 
 // ── 계산 ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** 리캡의 한 장. cover = 표지, honors = 팀의 둘째 장(콤비 · 최다 출전 · 개근), quiet = 올해 뛴 쿼터가 없는 팀원에게 보여 주는 내 장 하나 */
+/** 리캡의 한 장. cover = 표지, honors = 팀의 둘째 장(올해의 콤비 세 짝 · 최다 출전), quiet = 올해 뛴 쿼터가 없는 팀원에게 보여 주는 내 장 하나 */
 export type RecapCardKind = 'cover' | 'team' | 'honors' | 'attendance' | 'court' | 'mates' | 'best' | 'quiet' | 'share'
 
 /** 올해의 주인공 장에 적을 것이 하나라도 있는지 */
-const hasHonors = (team: RecapTeam) => !!team.best_duo || team.perfect_attendance.length > 0 || team.most_quarters.length > 0
+const hasHonors = (team: RecapTeam) => team.best_duos.length > 0 || team.most_quarters.length > 0
 
 /**
  * 기록에서 보여 줄 장을 고른다. 맨 앞은 표지. 팀의 장은 늘(내용이 있으면) — 한 해의 점수, 그리고 적을 이름이 있으면 올해의 주인공.
@@ -146,9 +146,6 @@ function when(iso: string): string {
   )
 }
 
-/** 이름을 세 명까지만 적고 나머지는 수로 */
-const names = (list: string[]) => `${list.slice(0, 3).join(' · ')}${list.length > 3 ? L(` 외 ${list.length - 3}명`, ` +${list.length - 3} more`) : ''}`
-
 /** 같이 뛴 쿼터의 승패 — 영어는 "6W 5L in 11 quarters" */
 const record = (together: number, wins: number, losses: number) =>
   L(`${together}쿼터 ${wins}승 ${losses}패`, `${wins}W ${losses}L in ${many(together, 'quarter')}`)
@@ -158,7 +155,6 @@ const ONLY = L('단 ', 'Just ')
 
 // 화면(올해의 주인공 장)과 내보내는 팀 카드가 같이 쓰는 이름
 const DUO = L('올해의 콤비', 'Duo of the year')
-const PERFECT = L('개근', 'Perfect attendance')
 const MOST = L('최다 출전', 'Most quarters')
 
 export const recapText = {
@@ -223,9 +219,6 @@ export const recapText = {
     kicker: L('올해의 주인공', "This year's standouts"),
     duo: DUO,
     most: MOST,
-    perfect: PERFECT,
-    perfectNames: (list: string[]) => names(list),
-    perfectDetail: (total: number) => L(`모임 ${count(total)}번에 모두 나왔어요`, `Came to all ${many(total, 'event')}`),
   },
 
   // ② 참석
@@ -274,6 +267,7 @@ export const recapText = {
     us: L('우리', 'Us'),
     them: L('상대', 'Them'),
     when: (date: string, quarterNo: number) => L(`${day(date)} ${quarterNo}쿼터`, `${day(date)}, quarter ${quarterNo}`),
+    played: L('이 쿼터에 뛴 사람', 'Who played'),
     day: L('최고의 날', 'Best day'),
     dayRecord: (date: string, quarters: number, wins: number) => L(`${day(date)} · ${quarters}쿼터 중 ${wins}승`, `${day(date)} · won ${wins} of ${many(quarters, 'quarter')}`),
   },
@@ -335,8 +329,6 @@ export const recapText = {
     totalsValue: (events: number, quarters: number, players: number) => L(`${count(events)}번 · ${count(quarters)}쿼터 · ${count(players)}명`, `${count(events)} · ${count(quarters)} · ${count(players)}`),
     duo: DUO,
     duoValue: (pair: [string, string], together: number, wins: number, losses: number) => `${pair[0]} + ${pair[1]} · ${record(together, wins, losses)}`,
-    perfect: PERFECT,
-    perfectValue: (list: string[], total: number) => L(`${names(list)} (${total}번 모두)`, `${names(list)} (all ${total})`),
     most: MOST,
     mostValue: (list: { name: string; quarters: number }[]) => list.slice(0, 3).map((p) => `${p.name} ${p.quarters}`).join(' · '),
   },
@@ -348,6 +340,8 @@ export const recapText = {
     subNoTeam: L('우리 팀의 한 해와 내 기록', "Your team's year and your own"),
     go: L('리캡 열기', 'Open recap'),
     preview: (opensAt: string) => L(`리캡 미리 보기 (${when(opensAt)}에 팀원에게 열려요)`, `Preview recap (opens to members on ${when(opensAt)})`),
+    // 팀 화면 기록 탭의 한 줄 — 홈 띠가 내려간 뒤에도 다시 열 수 있게
+    again: (year: number) => L(`${year} 리캡 다시 보기`, `See the ${year} Recap again`),
   },
 }
 

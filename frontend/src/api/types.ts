@@ -844,9 +844,9 @@ export interface RecapTeam {
   quarter_draws: number
   players_total: number
   guests_total: number
-  perfect_attendance: string[]
   most_quarters: { name: string; quarters: number }[]
-  best_duo: { names: [string, string]; together: number; wins: number; losses: number } | null
+  /** 올해의 콤비 세 짝까지, 순위순. 비율과 함께 뛴 쿼터가 같으면 같은 rank (1 · 1 · 3) */
+  best_duos: { rank: number; names: [string, string]; together: number; wins: number; losses: number }[]
 }
 
 /** 내 한 해. 파트너 · 콤비는 등급이나 점수가 아니라 같이 뛴 쿼터의 승패로만 보여 준다 */
@@ -863,7 +863,8 @@ export interface RecapMe {
   teammates: { name: string; quarters: number }[]
   best_partner: { name: string; together: number; wins: number; losses: number } | null
   most_faced: { name: string; quarters: number } | null
-  best_quarter: { date: string; quarter_no: number; our_score: number; their_score: number } | null
+  /** our_names 는 나를 포함한 내 편, their_names 는 상대편 — 그 쿼터에 뛴 사람(게스트 포함), 이름순 */
+  best_quarter: { date: string; quarter_no: number; our_score: number; their_score: number; our_names: string[]; their_names: string[] } | null
   best_day: { date: string; quarters: number; wins: number } | null
 }
 

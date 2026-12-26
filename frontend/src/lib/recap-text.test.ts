@@ -5,13 +5,13 @@ import { count, fitScale, lightingPace, RANK_MIN_QUARTERS, rankNumbers, recapCar
 const team: RecapTeam = {
   team_name: '한강 농구회', first_date: '2026-03-07', last_date: '2026-12-19', events_total: 10, recorded_days: 8, quarters_total: 60,
   squads: [{ squad_no: 1, points: 700, quarter_wins: 28 }, { squad_no: 2, points: 690, quarter_wins: 26 }], quarter_draws: 6,
-  players_total: 30, guests_total: 9, perfect_attendance: ['김하늘'], most_quarters: [{ name: '김하늘', quarters: 40 }], best_duo: null,
+  players_total: 30, guests_total: 9, most_quarters: [{ name: '김하늘', quarters: 40 }], best_duos: [],
 }
 const me: RecapMe = {
   name: '김하늘', attended: 9, attendance: [true, true, false, true, true, true, true, true, true, true], quarters: 40, minutes: 330, points_for: 410,
   quarter_wins: 18, quarter_draws: 4, quarter_losses: 18,
   teammates: [{ name: '박도윤', quarters: 22 }], best_partner: null, most_faced: null,
-  best_quarter: { date: '2026-11-14', quarter_no: 3, our_score: 18, their_score: 7 }, best_day: null,
+  best_quarter: { date: '2026-11-14', quarter_no: 3, our_score: 18, their_score: 7, our_names: ['김하늘'], their_names: ['박도윤'] }, best_day: null,
 }
 const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, show_banner: true, team, me, ...over })
 
@@ -33,11 +33,10 @@ describe('recapCardKinds — 기록에 따라 보여 줄 장을 고른다', () =
     expect(recapCardKinds(view({ me: null }))).toEqual(['cover', 'team', 'honors', 'share'])
   })
 
-  it('콤비 · 개근 · 최다 출전 가운데 하나라도 있으면 올해의 주인공 장을 넣고, 하나도 없으면 뺀다', () => {
-    const bare = { ...team, perfect_attendance: [], most_quarters: [], best_duo: null }
+  it('콤비 · 최다 출전 가운데 하나라도 있으면 올해의 주인공 장을 넣고, 하나도 없으면 뺀다', () => {
+    const bare = { ...team, most_quarters: [], best_duos: [] }
     expect(recapCardKinds(view({ team: bare }))).toEqual(['cover', 'team', 'attendance', 'court', 'mates', 'best', 'share'])
-    expect(recapCardKinds(view({ team: { ...bare, best_duo: { names: ['박도윤', '이서준'], together: 14, wins: 10, losses: 4 } } }))).toContain('honors')
-    expect(recapCardKinds(view({ team: { ...bare, perfect_attendance: ['김하늘'] } }))).toContain('honors')
+    expect(recapCardKinds(view({ team: { ...bare, best_duos: [{ rank: 1, names: ['박도윤', '이서준'], together: 14, wins: 10, losses: 4 }] } }))).toContain('honors')
     expect(recapCardKinds(view({ team: { ...bare, most_quarters: [{ name: '김하늘', quarters: 40 }] } }))).toContain('honors')
   })
 
@@ -209,15 +208,7 @@ describe('recapText — 장마다의 문장', () => {
     expect(t.banner.preview('2026-12-27T19:00:00')).toBe('리캡 미리 보기 (12월 27일 저녁 7시에 팀원에게 열려요)')
   })
 
-  it('올해의 주인공 — 개근은 이름을 세 명까지만 적고, 몇 번의 모임인지 함께 말한다', () => {
-    expect(t.honors.perfectNames(['김하늘'])).toBe('김하늘')
-    expect(t.honors.perfectNames(['김하늘', '박도윤', '이서준', '최민재'])).toBe('김하늘 · 박도윤 · 이서준 외 1명')
-    expect(t.honors.perfectDetail(12)).toBe('모임 12번에 모두 나왔어요')
-  })
-
-  it('이미지의 줄 — 이름이 많으면 세 명까지만 적고 나머지는 수로', () => {
-    expect(t.image.perfectValue(['김하늘'], 12)).toBe('김하늘 (12번 모두)')
-    expect(t.image.perfectValue(['김하늘', '박도윤', '이서준', '최민재', '정우진'], 12)).toBe('김하늘 · 박도윤 · 이서준 외 2명 (12번 모두)')
+  it('이미지의 줄 — 콤비와 기록의 바탕', () => {
     expect(t.image.duoValue(['박도윤', '이서준'], 14, 10, 4)).toBe('박도윤 + 이서준 · 14쿼터 10승 4패')
     expect(t.image.footer(9, 78)).toBe('기록된 9일 · 78쿼터 기준')
   })
@@ -262,10 +253,7 @@ describe('recapText — 영어 화면 (docs/12)', () => {
     expect(en.best.when('2026-11-15', 4)).toBe('Nov 15, quarter 4')
     expect(en.best.dayRecord('2026-11-08', 7, 5)).toBe('Nov 8 · won 5 of 7 quarters')
     expect(en.image.bestQuarterValue('2026-11-15', 4, 18, 7)).toBe('Nov 15 Q4 · 18 : 7')
-    expect(en.image.perfectValue(['A', 'B', 'C', 'D', 'E'], 12)).toBe('A · B · C +2 more (all 12)')
     expect(en.share.sayMine(2026)).toBe('Your 2026 in one card')
-    expect(en.honors.perfectNames(['A', 'B', 'C', 'D', 'E'])).toBe('A · B · C +2 more')
-    expect(en.honors.perfectDetail(12)).toBe('Came to all 12 events')
     expect(en.cover.sayMine('Sky')).toBe("Sky's year")
     expect(en.cover.sayTeam).toBe("Our team's year")
     expect(en.cover.detail(12, 78)).toBe('From 12 events and 78 quarters')
@@ -288,7 +276,7 @@ describe('recapText — 영어 화면 (docs/12)', () => {
       en.mates.facedRecord(29), en.share.sayTeam(2026), en.share.messageTitleMine('Sky', 2026), en.share.messageTitleTeam('Hangang', 2026),
       en.share.messageMine(me), en.share.messageTeam({ ...team, team_name: 'Hangang' }),
       en.image.attendedUnit(10), en.image.partnerValue('Sky', 11, 6, 5), en.image.totalsValue(10, 60, 30), en.image.duoValue(['A', 'B'], 14, 10, 4),
-      en.banner.title(2026), en.banner.sub('Hangang'), en.honors.perfectNames(['A', 'B', 'C', 'D']), en.honors.perfectDetail(12),
+      en.banner.title(2026), en.banner.sub('Hangang'),
       en.cover.sayMine('Sky'), en.cover.detail(12, 78),
     )
     expect(texts.length).toBeGreaterThan(80)

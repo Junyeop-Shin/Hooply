@@ -26,14 +26,14 @@ from tests.test_ranking_assignment import club  # noqa: F401 — 12명 팀 픽�
 
 API = "/api/v1"
 KST = ZoneInfo("Asia/Seoul")
-OPENING = dt.datetime(2026, 12, 27, 19, 0, tzinfo=KST)  # 기본 설정의 열리는 시각
+OPENING = dt.datetime(2026, 12, 27, 13, 0, tzinfo=KST)  # 기본 설정의 열리는 시각
 AFTER = dt.datetime(2026, 12, 28, 12, 0, tzinfo=KST)  # 열린 다음 날 낮
 
 # 응답 계약 — 화면(frontend/src/api/types.ts)이 이 이름 그대로 읽는다. 실력 수치 · 등급 · 마진 칸은 없다
 VIEW_KEYS = {"year", "opens_at", "is_open", "show_banner", "team", "me"}
 TEAM_KEYS = {
     "team_name", "first_date", "last_date", "events_total", "recorded_days", "quarters_total", "squads", "quarter_draws",
-    "players_total", "guests_total", "perfect_attendance", "most_quarters", "best_duo",
+    "players_total", "guests_total", "most_quarters", "best_duos",
 }
 ME_KEYS = {
     "name", "attended", "attendance", "quarters", "minutes", "points_for", "quarter_wins", "quarter_draws", "quarter_losses",
@@ -100,14 +100,16 @@ def test_my_numbers_for_a_small_hand_made_season():
     assert [(t.name, t.quarters) for t in me.teammates] == [("나래", 7), ("다솜", 6), ("라온", 6)]
     assert me.best_partner is None  # 8쿼터 이상 같이 뛴 사람이 없다
     assert (me.most_faced.name, me.most_faced.quarters) == ("바다", 8)
-    # +8 이 두 번 — 우리 득점이 더 많은 쪽(12:4)
+    # +8 이 두 번 — 우리 득점이 더 많은 쪽(12:4). 그 쿼터에 뛴 양쪽 다섯 명씩(나 포함, 이름순)
     q = me.best_quarter
     assert (q.date, q.quarter_no, q.our_score, q.their_score) == (D("2026-03-08"), 1, 12, 4)
+    assert q.our_names == ["가람", "사랑", "아름", "자람", "차오"]
+    assert q.their_names == ["나래", "다솜", "라온", "마루", "바다"]
     # 3쿼터 이상 뛰고 1승 이상인 날 중 가장 많이 이긴 날. 3월 15일은 두 쿼터뿐이라 후보가 아니다
     assert (me.best_day.date, me.best_day.quarters, me.best_day.wins) == (D("2026-03-08"), 3, 3)
 
 
-# 검증: 팀 요약 — 일정 · 기록한 날 · 쿼터 · 팀별 득점과 이긴 쿼터 · 무승부 · 뛴 사람 · 게스트 · 개근 · 출전 상위 3
+# 검증: 팀 요약 — 일정 · 기록한 날 · 쿼터 · 팀별 득점과 이긴 쿼터 · 무승부 · 뛴 사람 · 게스트 · 출전 상위 3
 def test_team_numbers_for_a_small_hand_made_season():
     team = _small_season().team_view("일요농구")
     assert set(team.model_dump()) == TEAM_KEYS
@@ -116,9 +118,8 @@ def test_team_numbers_for_a_small_hand_made_season():
     assert [(s.squad_no, s.points, s.quarter_wins) for s in team.squads] == [(1, 63, 3), (2, 69, 3)]
     assert team.quarter_draws == 3
     assert (team.players_total, team.guests_total) == (12, 1)
-    assert team.perfect_attendance == ["나래", "다솜"]  # 네 번 다 온 회원 (마지막 날은 응답만)
     assert [(x.name, x.quarters) for x in team.most_quarters] == [("나래", 9), ("다솜", 9), ("라온", 9)]
-    assert team.best_duo is None  # 10쿼터 이상 같이 뛴 짝이 없다
+    assert team.best_duos == []  # 10쿼터 이상 같이 뛴 짝이 없다
 
 
 def _with_mates(rows) -> Season:
@@ -161,28 +162,46 @@ def _blocks(people, blocks) -> Season:
     return Season(events=[EventRow(1, D("2026-05-03"))], people=people, quarters=quarters, attended=[])
 
 
-# 검증: 최고의 듀오 — 둘 다 팀원이고 같은 편 10쿼터 이상. 게스트는 회원과 합친 뒤에야 낀다
+def _duos(team) -> list[tuple]:
+    return [(d.rank, d.names, d.together, d.wins, d.losses) for d in team.best_duos]
+
+
+# 검증: 올해의 콤비 — 둘 다 팀원이고 같은 편 10쿼터 이상. 게스트는 회원과 합친 뒤에야 낀다
 def test_best_duo_needs_ten_quarters_and_two_members():
     blocks = [
         ([1, 2], [8, 9], 10, 7),  # 가람 · 나래 10쿼터 7승 3패. 상대(아름 · 자람)는 3승 7패 — 지는 기록
         ([3, 4], [10, 11], 9, 9),  # 9쿼터 전승이지만 한 쿼터 모자란다
         ([5, 12], [6, 7], 12, 12),  # 12쿼터 전승 — 한 명이 게스트
     ]
-    duo = _blocks([*_members(), _guest()], blocks).team_view("팀").best_duo
-    assert (duo.names, duo.together, duo.wins, duo.losses) == (["가람", "나래"], 10, 7, 3)
+    assert _duos(_blocks([*_members(), _guest()], blocks).team_view("팀")) == [(1, ["가람", "나래"], 10, 7, 3)]
 
     # 그 게스트를 회원(하늘)과 합치면 그 회원의 기록이 된다
     merged = _blocks([*_members(), PersonRow(id=13, name="하늘"), _guest(merged_into=13)], blocks).team_view("팀")
-    assert (merged.best_duo.names, merged.best_duo.together, merged.best_duo.wins, merged.best_duo.losses) == (["마루", "하늘"], 12, 12, 0)
+    assert _duos(merged) == [(1, ["마루", "하늘"], 12, 12, 0), (2, ["가람", "나래"], 10, 7, 3)]
     assert (merged.players_total, merged.guests_total) == (12, 0)
 
     # 팀을 나간 사람(나래)은 팀 요약에 이름을 올리지 않는다 — 인원 수와, 같이 뛴 사람의 내 기록에는 남는다
     gone = _blocks([PersonRow(id=i, name=n, member=i != 2) for i, n in NAMES.items()], blocks[:1])
     left = gone.team_view("팀")
-    assert left.best_duo is None and left.players_total == 4
+    assert left.best_duos == [] and left.players_total == 4
     assert [(x.name, x.quarters) for x in left.most_quarters] == [("가람", 10), ("아름", 10), ("자람", 10)]
     partner = gone.me_view(1).best_partner
     assert (partner.name, partner.together, partner.wins, partner.losses) == ("나래", 10, 7, 3)
+
+
+# 검증: 올해의 콤비는 세 짝까지 — (승 − 패) ÷ 함께 → 더 많이 함께 → 이름순. 비율과 함께 뛴 쿼터가 모두 같으면 같은 순위 (1 · 1 · 3)
+def test_best_duos_are_the_top_three_with_shared_ranks():
+    blocks = [
+        ([1, 2], [8, 9], 10, 7),  # 가람 · 나래 10쿼터 7승 3패 (0.4) — 네 번째라 빠진다
+        ([3, 4], [10, 11], 10, 8),  # 다솜 · 라온 10쿼터 8승 2패 (0.6)
+        ([1, 3], [9, 10], 10, 8),  # 가람 · 다솜 10쿼터 8승 2패 (0.6) — 다솜 · 라온과 같은 순위, 이름순으로 앞
+        ([5, 6], [7, 8], 20, 14),  # 마루 · 바다 20쿼터 14승 6패 (0.4) — 가람 · 나래와 비율은 같지만 더 많이 같이 뛰었다
+    ]
+    assert _duos(_blocks(_members(), blocks).team_view("팀")) == [
+        (1, ["가람", "다솜"], 10, 8, 2),
+        (1, ["다솜", "라온"], 10, 8, 2),
+        (3, ["마루", "바다"], 20, 14, 6),
+    ]
 
 
 # 검증: 3팀인 날 — 쿼터마다 첫째 칸 · 둘째 칸에 선 팀이 다르다. 득점 · 승패 · 내 팀 색은 그 쿼터의 대진을 따른다
@@ -201,6 +220,7 @@ def test_three_squad_day_follows_the_matchup_of_each_quarter():
     assert (me.quarters, me.minutes, me.points_for) == (3, 24, 29)
     assert (me.quarter_wins, me.quarter_draws, me.quarter_losses) == (2, 1, 0)
     assert (me.best_quarter.quarter_no, me.best_quarter.our_score, me.best_quarter.their_score) == (4, 12, 5)
+    assert (me.best_quarter.our_names, me.best_quarter.their_names) == (["가람", "마루"], ["다솜", "라온"])
     assert (me.best_day.date, me.best_day.quarters, me.best_day.wins) == (D("2026-06-07"), 3, 2)
     assert [(t.name, t.quarters) for t in me.teammates] == [("나래", 2), ("마루", 1)]
     assert (me.most_faced.name, me.most_faced.quarters) == ("다솜", 2)  # 다솜 · 라온 두 번씩 — 이름순
@@ -229,8 +249,7 @@ def test_season_without_records_is_zeros_and_nulls():
     s = Season(events=[], people=[PersonRow(id=1, name="가람")], quarters=[], attended=[])
     assert s.team_view("새 팀").model_dump() == {
         "team_name": "새 팀", "first_date": None, "last_date": None, "events_total": 0, "recorded_days": 0, "quarters_total": 0,
-        "squads": [], "quarter_draws": 0, "players_total": 0, "guests_total": 0, "perfect_attendance": [], "most_quarters": [],
-        "best_duo": None,
+        "squads": [], "quarter_draws": 0, "players_total": 0, "guests_total": 0, "most_quarters": [], "best_duos": [],
     }
     assert s.me_view(1).model_dump() == {
         "name": "가람", "attended": 0, "attendance": [], "quarters": 0, "minutes": 0, "points_for": 0, "quarter_wins": 0,
@@ -239,16 +258,14 @@ def test_season_without_records_is_zeros_and_nulls():
     }
 
 
-# 검증: 개근은 일정이 3번 이상일 때만 — 한두 번 모인 팀에서 전원이 개근으로 뜨지 않게. 기록 없이 참석 응답만 있어도 센다
-def test_perfect_attendance_needs_three_events():
+# 검증: 기록 없이 참석 응답만 있어도 참석으로 센다
+def test_attendance_counts_responses_without_records():
     days = [EventRow(1, D("2026-02-01")), EventRow(2, D("2026-02-08")), EventRow(3, D("2026-02-15"))]
     came = [(e, p) for e in (1, 2, 3) for p in (1, 2)]
-    two = Season(events=days[:2], people=_members(), quarters=[], attended=came)
-    assert two.team_view("팀").perfect_attendance == [] and two.me_view(1).attendance == [True, True]
     three = Season(events=days, people=_members(), quarters=[], attended=came[:-1])  # 2번은 마지막 날 빠졌다
     view = three.team_view("팀")
-    assert view.perfect_attendance == ["가람"] and (view.events_total, view.recorded_days) == (3, 0)
-    assert three.me_view(2).attendance == [True, True, False]
+    assert (view.events_total, view.recorded_days) == (3, 0)
+    assert three.me_view(1).attendance == [True, True, True] and three.me_view(2).attendance == [True, True, False]
 
 
 # 검증: 최고의 쿼터 · 최고의 날의 동점 규칙 — 쿼터는 점수 차 → 우리 득점 → 늦은 날짜, 날은 승 → (승 − 패) → 득실 → 늦은 날짜
@@ -281,13 +298,15 @@ def test_best_quarter_and_best_day_tie_breaks():
     assert margin.best_day.date == D("2026-07-19")
 
 
-# 검증: 설정 — 기본은 2026년 · 12월 27일 19시(Asia/Seoul). 시간대 없이 적어도 서비스 시간대로 읽어 시간대가 붙는다
+# 검증: 설정 — 기본은 2026년 · 12월 27일 13시(Asia/Seoul).
+# 홈 띠는 이듬해 1월 3일 23:59:59 까지. 시간대 없이 적어도 서비스 시간대로 읽어 시간대가 붙는다
 def test_recap_settings_default_and_naive_value():
     s = Settings(_env_file=None, jwt_secret_key="j" * 40)
     assert s.recap_year == 2026 and s.recap_open_at == OPENING == DEFAULT_RECAP_OPEN_AT
+    assert OPENING == dt.datetime(2026, 12, 27, 13, 0, tzinfo=KST)
     naive = Settings(_env_file=None, jwt_secret_key="j" * 40, recap_open_at="2026-12-20T09:30:00")
     assert naive.recap_open_at.tzinfo is not None and naive.recap_open_at == dt.datetime(2026, 12, 20, 9, 30, tzinfo=KST)
-    assert recap_service.banner_end(2026, KST) == dt.datetime(2027, 1, 31, 23, 59, 59, tzinfo=KST)
+    assert recap_service.banner_end(2026, KST) == dt.datetime(2027, 1, 3, 23, 59, 59, tzinfo=KST)
 
 
 # ---------------------------------------------------------------------------
@@ -398,8 +417,7 @@ def test_recap_opens_for_members_and_previews_for_managers(client, signup, club,
     assert empty.status_code == 200, empty.text
     assert empty.json()["team"] == {
         "team_name": "수요농구", "first_date": None, "last_date": None, "events_total": 0, "recorded_days": 0, "quarters_total": 0,
-        "squads": [], "quarter_draws": 0, "players_total": 0, "guests_total": 0, "perfect_attendance": [], "most_quarters": [],
-        "best_duo": None,
+        "squads": [], "quarter_draws": 0, "players_total": 0, "guests_total": 0, "most_quarters": [], "best_duos": [],
     }
     assert empty.json()["me"] == {
         "name": "남의팀", "attended": 0, "attendance": [], "quarters": 0, "minutes": 0, "points_for": 0, "quarter_wins": 0,
@@ -420,7 +438,7 @@ def test_recap_opens_for_members_and_previews_for_managers(client, signup, club,
     for word in ("skill", "grade", "residual", "margin", "prior"):  # 설계 규칙 2 — 남의 실력 수치는 응답에 없다
         assert word not in r.text
 
-    # 경계 — 열리는 그 순간부터 열리고, 띠는 이듬해 1월 31일 23:59:59 (Asia/Seoul) 까지. 띠가 내려가도 내용은 계속 볼 수 있다
+    # 경계 — 열리는 그 순간부터 열리고, 띠는 이듬해 1월 3일 23:59:59 (Asia/Seoul) 까지. 띠가 내려가도 내용은 계속 볼 수 있다
     _open_at(monkeypatch, DEFAULT_RECAP_OPEN_AT)
     pid = club["pid"]["이정현"]
     before, n = _recap(tid, pid, OPENING - dt.timedelta(seconds=1))
@@ -428,9 +446,9 @@ def test_recap_opens_for_members_and_previews_for_managers(client, signup, club,
     assert before.opens_at == OPENING and n == 0  # 열리기 전 팀원 요청은 기록을 읽지 않는다
     at, _ = _recap(tid, pid, OPENING)
     assert at.is_open and at.show_banner and at.team.quarters_total == 1 and at.me.quarters == 1
-    last, _ = _recap(tid, pid, dt.datetime(2027, 1, 31, 23, 59, 59, tzinfo=KST))
+    last, _ = _recap(tid, pid, dt.datetime(2027, 1, 3, 23, 59, 59, tzinfo=KST))
     assert last.is_open and last.show_banner
-    gone, _ = _recap(tid, pid, dt.datetime(2027, 2, 1, 0, 0, 0, tzinfo=KST))
+    gone, _ = _recap(tid, pid, dt.datetime(2027, 1, 4, 0, 0, 0, tzinfo=KST))
     assert gone.is_open and not gone.show_banner and gone.team.quarters_total == 1 and gone.me.quarters == 1
 
 
@@ -489,9 +507,8 @@ def test_recap_counts_recorded_quarters_from_db(client, signup, club, monkeypatc
     assert [(s.squad_no, s.points, s.quarter_wins) for s in team.squads] == [(1, 21, 1), (2, 21, 0), (3, 14, 1)]
     assert team.quarter_draws == 2
     assert (team.players_total, team.guests_total) == (13, 0)  # 게스트는 합친 회원으로 한 번만
-    assert team.perfect_attendance == ["이정현", "최준용"]
     assert [(x.name, x.quarters) for x in team.most_quarters] == [("최준용", 4), ("이정현", 3), ("함지훈", 3)]
-    assert team.best_duo is None
+    assert team.best_duos == []
 
     assert (mine.attended, mine.attendance) == (3, [True, True, True])
     assert (mine.quarters, mine.minutes, mine.points_for) == (4, 32, 30)
