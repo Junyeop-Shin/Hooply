@@ -248,6 +248,28 @@ describe('api() — 잠든 서버가 깰 때까지 기다리기', () => {
     expect(getLoadingSnapshot().waking).toBe(false)
   })
 
+  // 운영에서 본 것 (2026-12-27): 30분 넘게 닫아 둔 앱을 열면 읽기는 서버에 닿아 401(토큰 만료)을 받는데, 토큰 갱신(서버로
+  // 직접)만 앞단에 막혀 실패했다 — 읽기가 그대로 실패해 기기에 남겨 둔 지난 화면과 "불러오지 못했어요" 알림이 계속 남았다
+  it('401 뒤의 토큰 갱신이 서버에 닿지 못하면 서버가 응답할 때까지 기다렸다가 다시 갱신하고 요청을 보낸다', async () => {
+    let awake = false
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (isHealth(url) || url.endsWith('/auth/refresh')) {
+        if (!awake) return blocked()
+        return isHealth(url) ? res(200, { status: 'ok' }) : res(200, { access_token: 'a3', refresh_token: 'r3', token_type: 'bearer' })
+      }
+      return authOf(init) === 'Bearer a3' ? res(200, { ok: 1 }) : res(401, { code: 'TOKEN_EXPIRED', message: '만료', details: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const p = api('/me')
+    await vi.advanceTimersByTimeAsync(WAKE_POLL_MS * 2)
+    expect(getLoadingSnapshot().waking).toBe(true)
+    awake = true
+    await vi.advanceTimersByTimeAsync(WAKE_POLL_MS)
+    await expect(p).resolves.toEqual({ ok: 1 })
+    expect(callsTo(fetchMock, '/auth/refresh')).toBe(2)  // 막힌 한 번 + 깬 뒤 한 번
+    expect(useAuthStore.getState().refreshToken).toBe('r3')  // 로그아웃하지 않았다
+  })
+
   it('끝내 응답이 없으면 기다리기를 멈추고 안내 문구로 실패한다', async () => {
     vi.stubGlobal('fetch', vi.fn(blocked))
     const caught = api('/me').catch((e: unknown) => e)

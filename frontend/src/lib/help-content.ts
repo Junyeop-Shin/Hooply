@@ -28,8 +28,9 @@ export const HELP_SECTIONS: HelpSection[] = [
         L('네. 로그인한 상태로 앱을 쓰면 마지막으로 접속한 시각을 남겨요(10분 단위). 언제 어떤 화면을 봤는지는 남기지 않아요.', 'Yes. While you are logged in, the app keeps the time you were last active (to the nearest 10 minutes). It doesn\'t keep which screens you looked at or when.'),
         L('매니저만 팀원 관리 화면에서 "접속 3일 전"처럼 볼 수 있어요. 안 들어오는 팀원에게 따로 연락할 때 쓰라고 둔 거예요.', 'Only managers see it, on the Manage members screen, as something like "Last seen 3 days ago". It is there so they can reach out to members who haven\'t been around.'),
       ] },
-      { q: L('앱을 열면 "지난번에 본 화면이에요"가 떠요.', 'When I open the app it says "Showing what you saw last time".'), a: [
-        L('서버가 잠에서 깨는 동안(처음 열면 최대 1분) 빈 화면 대신 지난번에 받은 홈 · 일정을 먼저 보여 줘요. 새 내용이 오면 저절로 바뀌고 알림도 사라져요.', 'While the server wakes up (up to a minute when you first open the app), you see the Home and events from last time instead of a blank screen. When fresh data arrives, the screen updates by itself and the notice goes away.'),
+      { q: L('앱을 열면 아래에 "최신 내용 확인 중"이 떠요.', 'When I open the app it says "Checking for updates" at the bottom.'), a: [
+        L('서버가 잠에서 깨는 동안(처음 열면 최대 1분) 빈 화면 대신 지난번에 받은 홈 · 일정을 먼저 보여 주고, 그사이 새 내용을 받아 와요. 새 내용이 오면 저절로 바뀌고 알림도 사라져요.', 'While the server wakes up (up to a minute when you first open the app), you see the Home and events from last time instead of a blank screen while fresh data loads. When it arrives, the screen updates by itself and the notice goes away.'),
+        L('끝내 받지 못하면 "최신 내용을 불러오지 못했어요 · 지난번 내용이에요"로 바뀌어요. 잠시 뒤 화면을 새로고침해 주세요.', 'If it can\'t load, the notice changes to "Couldn\'t load the latest · showing what you saw last time". Refresh the screen in a moment.'),
         L('지난번 내용은 이 기기에만 남고 일주일이 지나면 쓰지 않아요. 로그아웃하면 지워져요.', 'That saved copy stays only on this device and isn\'t used after a week. Logging out deletes it.'),
       ] },
       { q: L('"이달의 점수 차 순위"(코트 마진)는 실력인가요?', 'Is the "Monthly point difference ranking" (court margin) my skill?'), a: [

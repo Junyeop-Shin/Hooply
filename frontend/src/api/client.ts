@@ -129,8 +129,6 @@ function waitForServer(): Promise<ServerState> {
   return waking
 }
 
-let refreshing: Promise<boolean> | null = null  // 동시에 여러 요청이 401 을 받아도 refresh 는 한 번만
-
 /** 저장소(localStorage)에 다른 탭이 남긴 토큰이 있으면 그것으로 바꾼다. 바뀌었으면 true */
 async function adoptStoredTokens(current: string | null): Promise<boolean> {
   try { await useAuthStore.persist.rehydrate() } catch { return false }
@@ -142,27 +140,32 @@ async function adoptStoredTokens(current: string | null): Promise<boolean> {
  * access 만료 시 refresh. refresh 토큰은 한 번 쓰면 버려지므로(회전), 탭이 여러 개면 다른 탭이 먼저 바꿔 둔
  * 토큰이 저장소에 있을 수 있다 — 그때는 그 토큰을 받아 다시 시도하고, 로그아웃하지 않는다.
  */
-async function tryRefresh(): Promise<boolean> {
+/** ok = 새 토큰을 받았다 · failed = 받지 못했다 · unreachable = 서버에 닿지 못했다(앞단의 차단 · 연결 실패 — 시간 초과는 아니다) */
+type RefreshResult = 'ok' | 'failed' | 'unreachable'
+let refreshing: Promise<RefreshResult> | null = null  // 동시에 여러 요청이 401 을 받아도 refresh 는 한 번만
+
+async function tryRefresh(): Promise<RefreshResult> {
   if (refreshing) return refreshing
-  refreshing = (async () => {
+  refreshing = (async (): Promise<RefreshResult> => {
     const before = useAuthStore.getState().refreshToken
-    if (await adoptStoredTokens(before)) return true  // 다른 탭이 이미 회전했다
+    if (await adoptStoredTokens(before)) return 'ok'  // 다른 탭이 이미 회전했다
     const { refreshToken, setTokens, logout } = useAuthStore.getState()
-    if (!refreshToken) { if (before) logout(); return false }  // 다른 탭에서 로그아웃했다
+    if (!refreshToken) { if (before) logout(); return 'failed' }  // 다른 탭에서 로그아웃했다
     let res: Response
     try {
       res = await fetchWithTimeout(`${BASE}/auth/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': acceptLanguage }, body: JSON.stringify({ refresh_token: refreshToken }) })
-    } catch {
-      return false  // 네트워크 오류·시간 초과: 로그아웃하지 않고 이번 요청만 실패시킨다
+    } catch (e) {
+      // 네트워크 오류·시간 초과: 로그아웃하지 않고 이번 요청만 실패시킨다
+      return e instanceof ApiError ? 'failed' : 'unreachable'
     }
     if (res.status === 401 || res.status === 403) {
       // 이 요청이 오가는 사이 다른 탭이 회전했을 수 있다 — 그 토큰이 있으면 그것으로
-      if (await adoptStoredTokens(refreshToken)) return true
-      logout(); return false  // 토큰이 정말 만료·무효일 때만 로그아웃
+      if (await adoptStoredTokens(refreshToken)) return 'ok'
+      logout(); return 'failed'  // 토큰이 정말 만료·무효일 때만 로그아웃
     }
-    if (!res.ok) return false  // 서버 일시 오류
+    if (!res.ok) return 'failed'  // 서버 일시 오류
     setTokens((await res.json()) as TokenPair)
-    return true
+    return 'ok'
   })().finally(() => { refreshing = null })
   return refreshing
 }
@@ -230,7 +233,12 @@ export async function api<T>(
     // 비밀번호가 틀린 401(INVALID_CREDENTIALS)은 토큰 문제가 아니다 — 다시 보내면 서버가 틀린 횟수를 두 번 세어
     // 세 번째 시도에 벌써 잠겼다 (비밀번호 변경 · 계정 삭제의 현재 비밀번호 확인)
     const err = await parseError(res)
-    if (err.code === 'INVALID_CREDENTIALS' || !(await tryRefresh())) throw err
+    if (err.code === 'INVALID_CREDENTIALS') throw err
+    let refreshed = await tryRefresh()
+    // 요청은 서버에 닿았는데(401) 갱신만 닿지 못했다 — 갱신은 서버로 직접 가서(읽기와 달리 화면 주소를 거치지 않는다) 앞단에
+    // 막힐 수 있다. 서버가 응답할 때까지 기다렸다가 한 번 더 갱신한다. 401 은 요청이 처리되지 않았다는 뜻이라 쓰기도 다시 보내도 된다
+    if (refreshed === 'unreachable' && canWait && (await waitForServer()) !== 'timeout') refreshed = await tryRefresh()
+    if (refreshed !== 'ok') throw err
     res = await doFetch()
   }
 

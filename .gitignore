@@ -36,6 +36,8 @@ logs/
 # --- 테스트 산출물 ---
 frontend/test-results/
 frontend/playwright-report/
+# 화면 확인 도구(Playwright MCP)의 캡처 · 로그 — 운영 화면의 실명이 담긴다
+.playwright-mcp/
 
 # --- 생성물 (python3 docs/badges/badge_art.py 로 다시 만든다) ---
 docs/badges/svg/
