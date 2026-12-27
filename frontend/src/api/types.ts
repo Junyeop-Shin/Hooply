@@ -868,11 +868,14 @@ export interface RecapMe {
   best_day: { date: string; quarters: number; wins: number } | null
 }
 
-/** team · me 는 여는 시각 전의 팀원에게 null. me 는 팀에 속하지 않은 전역 관리자에게도 null */
+/** team · me 는 여는 시각 전의 팀원, 그리고 닫은 뒤(is_closed)에는 모두에게 null. me 는 팀에 속하지 않은 전역 관리자에게도 null */
 export interface RecapView {
   year: number
   opens_at: string
   is_open: boolean
+  /** 닫는 시각 — 이듬해 1월 3일 23:59:59 (Asia/Seoul). 홈 띠도 이때까지 */
+  closes_at: string
+  is_closed: boolean
   show_banner: boolean
   team: RecapTeam | null
   me: RecapMe | null

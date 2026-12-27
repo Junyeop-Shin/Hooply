@@ -42,7 +42,7 @@ const me: RecapMe = {
   best_quarter: { date: '2026-11-15', quarter_no: 4, our_score: 20, their_score: 6, our_names: ['김하늘', '박도윤', '이서준', '정우진', '최민재'], their_names: ['강태오', '오세훈', '윤서진', '임도현', '한지호'] }, best_day: { date: '2026-11-08', quarters: 7, wins: 5 },
 }
 // 여는 시각은 시간대 표기 없이 — 어느 시간대에서 돌려도 "저녁 7시" 로 읽힌다
-const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, show_banner: true, team, me, ...over })
+const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, closes_at: '2027-01-03T23:59:59', is_closed: false, show_banner: true, team, me, ...over })
 const detail = (role: TeamDetail['my_role']) => ({ id: 3, name: '한강 농구회', my_role: role, my_player_id: role ? 11 : null } as TeamDetail)
 const png = new File(['png'], 'recap.png', { type: 'image/png' })
 
@@ -477,6 +477,18 @@ describe('RecapPage — 여는 시각 전 · 불러오기', () => {
     renderRecap()
     expect(await screen.findByRole('heading', { name: '아직 열리지 않았어요' })).toBeInTheDocument()
     expect(screen.getByText('12월 27일 저녁 7시에 열려요. 그때 다시 와 주세요.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '다음 장' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: '팀 화면으로' }))
+    expect(await screen.findByText('팀 화면')).toBeInTheDocument()
+  })
+
+  it('닫은 뒤(이듬해 1월 3일이 지나면) 주소로 들어오면 끝났다는 화면과 돌아갈 길만 — 매니저도 같다', async () => {
+    vi.mocked(recapApi.get).mockResolvedValue(view({ is_closed: true, show_banner: false, team: null, me: null }))
+    vi.mocked(teamsApi.get).mockResolvedValue(detail('MANAGER'))
+    renderRecap()
+    expect(await screen.findByRole('heading', { name: '2026 리캡은 끝났어요' })).toBeInTheDocument()
+    expect(screen.getByText('1월 3일까지 볼 수 있었어요. 올해 연말에 다시 만나요.')).toBeInTheDocument()
+    expect(screen.queryByText(/열려요|기록이 없어요/)).toBeNull()
     expect(screen.queryByRole('button', { name: '다음 장' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: '팀 화면으로' }))
     expect(await screen.findByText('팀 화면')).toBeInTheDocument()

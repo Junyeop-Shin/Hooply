@@ -197,7 +197,7 @@
 | GET | `/teams/{team_id}/stats/leaderboard` | 팀 리더보드 | 200 · 403 |
 | GET | `/teams/{team_id}/stats/periods` | 리더보드 · 월간 랭킹에서 고를 수 있는 달 | 200 · 403 |
 | GET | `/teams/{team_id}/stats/monthly-margin` | 이달의 점수 차 순위(월간 코트 마진) (기록 탭, `?period=YYYY-MM`) | 200 · 400 · 403 |
-| GET | `/teams/{team_id}/recap` | 연말 리캡 — `RecapView {year, opens_at, is_open, show_banner, team, me}`. 쿼리 파라미터 없음(해 · 열리는 시각은 설정 `RECAP_YEAR` · `RECAP_OPEN_AT`). 부를 때마다 그 해 1월 1일 ~ 오늘의 취소하지 않은 일정과 쿼터 기록에서 다시 센다(합친 게스트는 그 회원으로, 3팀인 날은 쿼터마다 선 두 팀으로). 열리기 전에는 매니저만 미리 보고 팀원에게는 `team` · `me` 가 `null`, 소속이 아닌 전역 ADMIN 에게는 `me` 가 `null`. `show_banner` 는 열린 뒤 이듬해 1월 3일 23:59:59 까지이고 기록한 쿼터가 있는 팀만 `true`. 팀은 번호로만(1 블랙 · 2 화이트 · 3 레드), 실력 수치 · 등급 · 마진은 없다. 기록이 없는 팀은 0 · 빈 목록 · `null` | 200 · 403 · 404 |
+| GET | `/teams/{team_id}/recap` | 연말 리캡 — `RecapView {year, opens_at, is_open, closes_at, is_closed, show_banner, team, me}`. 쿼리 파라미터 없음(해 · 열리는 시각은 설정 `RECAP_YEAR` · `RECAP_OPEN_AT`). 부를 때마다 그 해 1월 1일 ~ 오늘의 취소하지 않은 일정과 쿼터 기록에서 다시 센다(합친 게스트는 그 회원으로, 3팀인 날은 쿼터마다 선 두 팀으로). 열리기 전에는 매니저만 미리 보고 팀원에게는 `team` · `me` 가 `null`, 소속이 아닌 전역 ADMIN 에게는 `me` 가 `null`. `show_banner` 는 열린 뒤 이듬해 1월 3일 23:59:59(`closes_at`) 까지이고 기록한 쿼터가 있는 팀만 `true`. 그 뒤에는 `is_closed` 가 `true` 이고 누구에게도(매니저 포함) `team` · `me` 가 `null` — 코드는 남겨 두고 이듬해 설정만 바꿔 다시 연다. 팀은 번호로만(1 블랙 · 2 화이트 · 3 레드), 실력 수치 · 등급 · 마진은 없다. 기록이 없는 팀은 0 · 빈 목록 · `null` | 200 · 403 · 404 |
 | GET | `/me/badges` | 내 배지 — 획득·진행도 (기록 탭) | 200 |
 | GET | `/me/tutorial` | 시작 안내 상태 + 체크리스트 단계 (서버가 실제 데이터로 판정) | 200 |
 | PUT | `/me/tutorial` | 시작 안내 상태·경로 변경, 닫은 첫 안내 기록 | 200 · 400 |

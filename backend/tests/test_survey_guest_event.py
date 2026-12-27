@@ -5,6 +5,7 @@
 """
 
 from datetime import UTC, datetime, timedelta
+from statistics import pstdev
 
 import pytest
 
@@ -125,6 +126,11 @@ def test_prior_zscore_within_team(client, team):
     by_name = {c["display_name"]: c for c in cards}
     top, bot = by_name["팀원0"], by_name["팀원4"]
     assert float(top["prior_overall"]) > 0 > float(bot["prior_overall"])
+    # z 1.0 = 쿼터당 1점 (PRIOR_SCALE). 2026-12 운영 기록(108쿼터)으로 재 보니 2점이면 점수 차를 약 2배 크게 내다봤다
+    # — 2점일 때 이 다섯 명은 [1.7, 1.2, 0.0, −1.2, −1.7] 였다. 이제 그 절반
+    priors = [float(by_name[f"팀원{i}"]["prior_overall"]) for i in range(5)]
+    assert all(abs(a - b) <= 0.1 for a, b in zip(priors, [0.85, 0.6, 0.0, -0.6, -0.85], strict=True)), priors
+    assert pstdev(priors) < 0.8, priors
     assert top["skill_grade"] in ("A", "B") and bot["skill_grade"] in ("D", "E")
     assert by_name["매니저"]["prior_overall"] is None  # 설문 미응답자는 그대로
     # 플레이어 뷰에는 수치가 없다

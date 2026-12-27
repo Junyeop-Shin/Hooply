@@ -13,7 +13,7 @@ const me: RecapMe = {
   teammates: [{ name: '박도윤', quarters: 22 }], best_partner: null, most_faced: null,
   best_quarter: { date: '2026-11-14', quarter_no: 3, our_score: 18, their_score: 7, our_names: ['김하늘'], their_names: ['박도윤'] }, best_day: null,
 }
-const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, show_banner: true, team, me, ...over })
+const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, closes_at: '2027-01-03T23:59:59', is_closed: false, show_banner: true, team, me, ...over })
 
 describe('recapCardKinds — 기록에 따라 보여 줄 장을 고른다', () => {
   it('기록이 다 있으면 표지 · 팀 · 올해의 주인공 · 참석 · 출전 · 같이 뛴 사람 · 최고의 쿼터 · 공유 순서다', () => {

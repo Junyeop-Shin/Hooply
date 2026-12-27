@@ -13,12 +13,12 @@ import datetime as dt
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import event as sa_event
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.core.config import DEFAULT_RECAP_OPEN_AT, Settings, get_settings
 from app.db.session import SessionLocal, engine
 from app.models import Event, EventAttendance, Player, Quarter, QuarterLineup, Team, User
-from app.models.enums import AttendanceStatus, EventStatus, GlobalRole, Side
+from app.models.enums import AttendanceStatus, EventStatus, GlobalRole, Side, TeamRole
 from app.services import recap_service
 from app.services.recap_service import EventRow, PersonRow, QuarterRow, Season
 from tests.test_quarters import BOT5, TOP5, _event, _lineups
@@ -30,7 +30,7 @@ OPENING = dt.datetime(2026, 12, 27, 0, 0, tzinfo=KST)  # 기본 설정의 열리
 AFTER = dt.datetime(2026, 12, 28, 12, 0, tzinfo=KST)  # 열린 다음 날 낮
 
 # 응답 계약 — 화면(frontend/src/api/types.ts)이 이 이름 그대로 읽는다. 실력 수치 · 등급 · 마진 칸은 없다
-VIEW_KEYS = {"year", "opens_at", "is_open", "show_banner", "team", "me"}
+VIEW_KEYS = {"year", "opens_at", "is_open", "closes_at", "is_closed", "show_banner", "team", "me"}
 TEAM_KEYS = {
     "team_name", "first_date", "last_date", "events_total", "recorded_days", "quarters_total", "squads", "quarter_draws",
     "players_total", "guests_total", "most_quarters", "best_duos",
@@ -438,18 +438,24 @@ def test_recap_opens_for_members_and_previews_for_managers(client, signup, club,
     for word in ("skill", "grade", "residual", "margin", "prior"):  # 설계 규칙 2 — 남의 실력 수치는 응답에 없다
         assert word not in r.text
 
-    # 경계 — 열리는 그 순간부터 열리고, 띠는 이듬해 1월 3일 23:59:59 (Asia/Seoul) 까지. 띠가 내려가도 내용은 계속 볼 수 있다
+    # 경계 — 열리는 그 순간부터 열리고, 이듬해 1월 3일 23:59:59 (Asia/Seoul) 까지 띠와 내용이 보인다
     _open_at(monkeypatch, DEFAULT_RECAP_OPEN_AT)
     pid = club["pid"]["이정현"]
     before, n = _recap(tid, pid, OPENING - dt.timedelta(seconds=1))
-    assert (before.is_open, before.show_banner, before.team, before.me) == (False, False, None, None)
+    assert (before.is_open, before.show_banner, before.team, before.me, before.is_closed) == (False, False, None, None, False)
     assert before.opens_at == OPENING and n == 0  # 열리기 전 팀원 요청은 기록을 읽지 않는다
     at, _ = _recap(tid, pid, OPENING)
-    assert at.is_open and at.show_banner and at.team.quarters_total == 1 and at.me.quarters == 1
+    assert at.is_open and at.show_banner and at.team.quarters_total == 1 and at.me.quarters == 1 and not at.is_closed
     last, _ = _recap(tid, pid, dt.datetime(2027, 1, 3, 23, 59, 59, tzinfo=KST))
-    assert last.is_open and last.show_banner
-    gone, _ = _recap(tid, pid, dt.datetime(2027, 1, 4, 0, 0, 0, tzinfo=KST))
-    assert gone.is_open and not gone.show_banner and gone.team.quarters_total == 1 and gone.me.quarters == 1
+    assert last.is_open and last.show_banner and last.team is not None and not last.is_closed
+    assert last.closes_at == dt.datetime(2027, 1, 3, 23, 59, 59, tzinfo=KST)
+    # 그 뒤에는 닫는다 (2026-12-28 사용자: "다음주까지만 보여주기로 했으니까") — 팀원도 매니저도 내용을 받지 않고 기록도 읽지 않는다.
+    # 코드는 그대로 두어 이듬해에 설정(RECAP_YEAR · RECAP_OPEN_AT)만 바꿔 다시 연다
+    with SessionLocal() as db:
+        mgr = db.scalar(select(Player.id).where(Player.team_id == tid, Player.role == TeamRole.MANAGER))
+    for who in (pid, mgr):
+        gone, n = _recap(tid, who, dt.datetime(2027, 1, 4, 0, 0, 0, tzinfo=KST))
+        assert (gone.is_closed, gone.show_banner, gone.team, gone.me, n) == (True, False, None, None, 0)
 
 
 # 검증: DB 에서 읽은 기록으로 — 세는 일정(그 해 · 오늘까지 · 취소 제외), 합친 게스트는 회원으로, 3팀 대진, 응답 없이 뛴 사람의 참석,

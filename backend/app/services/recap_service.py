@@ -352,8 +352,9 @@ class Season:
 
 
 def banner_end(year: int, tz: dt.tzinfo) -> dt.datetime:
-    """홈 띠를 내리는 시각 — 리캡 이듬해 1월 3일 23:59:59 (서비스 시간대). 띠가 내려가도 리캡 자체는 계속 볼 수 있다
-    (팀 화면 기록 탭의 "다시 보기" 줄)."""
+    """리캡을 닫는 시각 — 리캡 이듬해 1월 3일 23:59:59 (서비스 시간대). 홈 띠도 이때 내려간다.
+    처음에는 띠만 내리고 팀 화면의 "다시 보기" 줄로 계속 보게 했다가, 2026-12-28 에 "다음 주까지만 보여 주기로" 해서 함께 닫는다.
+    코드는 남겨 둔다 — 이듬해에 설정(`recap_year` · `recap_open_at`)만 바꾸면 다시 열린다."""
     return dt.datetime(year + 1, 1, 3, 23, 59, 59, tzinfo=tz)
 
 
@@ -416,6 +417,7 @@ def load_season(db: Session, team_id: int, year: int, today: dt.date) -> Season:
 
 def team_recap(db: Session, team: Team, me: Player, now: dt.datetime | None = None) -> RecapView:
     """팀의 연말 리캡. 열리는 시각(`recap_open_at`) 전에는 매니저만 미리 보고, 팀원에게는 `team` · `me` 를 비워 준다.
+    닫는 시각(`banner_end`) 뒤에는 매니저에게도 비워 준다(기록도 읽지 않는다).
 
     `me` 는 이 팀에서의 호출자 행. 전역 ADMIN 이 소속이 아닌 팀을 보면 id 가 없는 가상 매니저가 오므로 팀 요약만 준다.
     `now` 는 테스트가 열리기 전 · 후를 시계를 건드리지 않고 보려고 받는다 — 라우터는 넘기지 않는다(지금 시각).
@@ -432,14 +434,19 @@ def team_recap(db: Session, team: Team, me: Player, now: dt.datetime | None = No
         opens_at = opens_at.replace(tzinfo=tz)
     year = settings.recap_year
     is_open = now >= opens_at
+    closes_at = banner_end(year, tz)
+    is_closed = now > closes_at
 
     team_view: RecapTeam | None = None
     me_view: RecapMe | None = None
-    if is_open or me.role == TeamRole.MANAGER:  # 열리기 전의 팀원 요청은 기록을 읽지 않는다
+    if not is_closed and (is_open or me.role == TeamRole.MANAGER):  # 열리기 전의 팀원 · 닫은 뒤의 요청은 기록을 읽지 않는다
         season = load_season(db, team.id, year, now.astimezone(tz).date())
         team_view = season.team_view(team.name)
         if me.id is not None:  # 가상 매니저(소속이 아닌 팀을 보는 전역 ADMIN)에게는 본인 기록이 없다
             me_view = season.me_view(me.id)
-    # 홈의 띠: 열린 때부터 이듬해 1월 3일까지, 그리고 기록한 쿼터가 있을 때만 — 보여 줄 것이 없는 팀에는 띄우지 않는다
-    show_banner = is_open and now <= banner_end(year, tz) and team_view is not None and team_view.quarters_total > 0
-    return RecapView(year=year, opens_at=opens_at, is_open=is_open, show_banner=show_banner, team=team_view, me=me_view)
+    # 홈의 띠: 열린 때부터 닫을 때(이듬해 1월 3일)까지, 그리고 기록한 쿼터가 있을 때만 — 보여 줄 것이 없는 팀에는 띄우지 않는다
+    show_banner = is_open and team_view is not None and team_view.quarters_total > 0
+    return RecapView(
+        year=year, opens_at=opens_at, is_open=is_open, closes_at=closes_at, is_closed=is_closed, show_banner=show_banner,
+        team=team_view, me=me_view,
+    )

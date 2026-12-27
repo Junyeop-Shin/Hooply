@@ -52,7 +52,8 @@ export function RecapPage() {
     )
   }
   const view = recap.data
-  // 내용이 안 왔다 = 아직 볼 수 없는 사람(여는 시각 전의 팀원). 내용은 왔는데 기록한 쿼터가 없으면 보여 줄 장이 없다
+  // 내용이 안 왔다 = 아직 볼 수 없는 사람(여는 시각 전의 팀원) 이거나 닫은 뒤(이듬해 1월 3일이 지났다 — 매니저도).
+  // 내용은 왔는데 기록한 쿼터가 없으면 보여 줄 장이 없다
   if (!view.team || view.team.quarters_total === 0) return <NotYet view={view} empty={view.team !== null || view.is_open} onBack={() => nav(home, { replace: true })} />
   return <Deck teamId={id} view={view} team={view.team} onClose={() => goBack(home)} />
 }
@@ -192,8 +193,8 @@ function NotYet({ view, empty, onBack }: { view: RecapView; empty: boolean; onBa
         <Garland total={6} lit={0} />
         <main className="relative z-2 flex flex-1 flex-col items-center justify-center px-7 pb-28 text-center">
           <p className="text-base font-semibold text-recap-gold">{t.title(view.year)}</p>
-          <h1 className="mt-2 text-2xl font-bold text-recap-ink">{empty ? t.empty.title : t.notOpen.title}</h1>
-          <p className="mt-2 text-[17px] text-recap-sub">{empty ? t.empty.body : t.notOpen.body(view.opens_at)}</p>
+          <h1 className="mt-2 text-2xl font-bold text-recap-ink">{view.is_closed ? t.closed.title(view.year) : empty ? t.empty.title : t.notOpen.title}</h1>
+          <p className="mt-2 text-[17px] text-recap-sub">{view.is_closed ? t.closed.body : empty ? t.empty.body : t.notOpen.body(view.opens_at)}</p>
           <button type="button" onClick={onBack} className="mt-7 min-h-12 rounded-xl border border-white/45 bg-recap-night/55 px-6 text-base font-bold text-recap-ink">{t.notOpen.back}</button>
         </main>
         <SnowGround />

@@ -83,7 +83,8 @@ def _member_priors(db: Session, team_id: int) -> list[Decimal]:
 
 
 def grade_to_prior(db: Session, team_id: int, grade: int, priors: list[Decimal] | None = None) -> Decimal:
-    """등급 1~5 → prior_overall. 회원 prior 가 5개 이상이면 그 분포의 분위수, 아니면 선형(등급 3 = 0점).
+    """등급 1~5 → prior_overall. 회원 prior 가 5개 이상이면 그 분포의 분위수, 아니면 선형(등급 3 = 0점, 한 칸 0.5점 —
+    개인 실력 표준편차 1점(survey_service.PRIOR_SCALE)의 절반).
     여러 게스트를 한 번에 계산할 때는 회원 분포(priors)를 한 번 읽어 넘긴다."""
     if priors is None:
         priors = _member_priors(db, team_id)
@@ -91,7 +92,7 @@ def grade_to_prior(db: Session, team_id: int, grade: int, priors: list[Decimal] 
         q = (grade - 0.5) / 5.0
         idx = min(int(q * len(priors)), len(priors) - 1)
         return Decimal(priors[idx]).quantize(Decimal("0.1"))
-    return Decimal(str((grade - 3) * 1.0)).quantize(Decimal("0.1"))
+    return Decimal(str((grade - 3) * 0.5)).quantize(Decimal("0.1"))
 
 
 def apply_guest_grade(db: Session, guest: Player, grade: int | None, by_user_id: int | None) -> None:

@@ -240,7 +240,7 @@ function TeamDetail({ id }: { id: number }) {
           </>
         ) : tab === 'records' ? (
           <>
-            {/* 연말 리캡을 언제든 다시 — 홈 띠가 내려간 뒤에도 (components/recap-banner) */}
+            {/* 연말 리캡을 다시 — 닫을 때(이듬해 1월 3일)까지 (components/recap-banner) */}
             <RecapAgainLink teamId={id} />
             <RecordsTab teamId={id} myPlayerId={t.my_player_id} newMonth={newMonth} />
           </>

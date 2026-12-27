@@ -5933,6 +5933,11 @@ components:
           format: date-time
         is_open:
           type: boolean
+        closes_at:
+          type: string
+          format: date-time
+        is_closed:
+          type: boolean
         show_banner:
           type: boolean
         team:
@@ -5946,6 +5951,8 @@ components:
       - year
       - opens_at
       - is_open
+      - closes_at
+      - is_closed
       - show_banner
       - team
       - me

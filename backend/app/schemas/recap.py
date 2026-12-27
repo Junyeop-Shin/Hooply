@@ -106,11 +106,14 @@ class RecapView(BaseModel):
     """`GET /teams/{team_id}/recap` 응답.
 
     열리는 시각 전에는 매니저만 미리 본다 — 팀원에게는 `team` · `me` 가 null 이고 화면은 `opens_at` 으로 안내한다.
+    닫는 시각(`closes_at`) 뒤에는 누구에게도 `team` · `me` 를 주지 않는다 — 코드는 남겨 두고 이듬해 설정만 바꿔 다시 연다.
     """
 
     year: int = Field(description="집계하는 해 (설정 `recap_year`)")
     opens_at: dt.datetime = Field(description="팀원에게 열리는 시각 (설정 `recap_open_at`, 시간대 포함)")
     is_open: bool = Field(description="지금이 `opens_at` 이후인지")
+    closes_at: dt.datetime = Field(description="닫는 시각 — 이듬해 1월 3일 23:59:59 (Asia/Seoul). 홈 띠도 이때까지")
+    is_closed: bool = Field(description="지금이 `closes_at` 뒤인지. 그러면 `team` · `me` 가 null 이고 `show_banner` 는 false")
     show_banner: bool = Field(description="홈 띠를 보일지 — 열린 뒤 이듬해 1월 3일 23:59:59 (Asia/Seoul) 까지, 기록한 쿼터가 있는 팀만")
-    team: RecapTeam | None = Field(description="팀 요약. 열리기 전의 팀원에게는 null")
-    me: RecapMe | None = Field(description="내 기록. 열리기 전의 팀원, 그리고 이 팀 소속이 아닌 전역 ADMIN 에게는 null")
+    team: RecapTeam | None = Field(description="팀 요약. 열리기 전의 팀원, 그리고 닫은 뒤에는 모두에게 null")
+    me: RecapMe | None = Field(description="내 기록. 열리기 전의 팀원, 이 팀 소속이 아닌 전역 ADMIN, 그리고 닫은 뒤에는 모두에게 null")

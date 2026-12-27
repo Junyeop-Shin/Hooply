@@ -43,4 +43,14 @@ def test_guest_is_graded_against_members_not_counted(client, club):
 
 def test_absolute_fallback_and_cuts():
     assert [g for _, g in GRADE_CUTS] == [SkillGrade.A, SkillGrade.B, SkillGrade.C, SkillGrade.D]
-    assert absolute_grade(Decimal("2.0")) == SkillGrade.A and absolute_grade(Decimal("-2.1")) == SkillGrade.E and absolute_grade(0) == SkillGrade.C
+    # 절대 구간은 개인 실력 표준편차 1점(PRIOR_SCALE)에 맞춘다: A ≥ +1 · B ≥ +0.5 · C ≥ −0.5 · D ≥ −1 · E
+    cases = {"1.0": SkillGrade.A, "0.9": SkillGrade.B, "0.5": SkillGrade.B, "0.4": SkillGrade.C, "0": SkillGrade.C,
+             "-0.5": SkillGrade.C, "-0.6": SkillGrade.D, "-1.0": SkillGrade.D, "-1.1": SkillGrade.E}
+    assert {v: absolute_grade(Decimal(v)) for v in cases} == cases
+
+
+def test_guest_grade_linear_fallback_matches_prior_scale():
+    """회원 사전값이 5개보다 적으면 게스트 등급은 선형 — 등급 한 칸 = 0.5점(표준편차 1점의 절반), 등급 3 = 0점."""
+    from app.services.guest_service import grade_to_prior
+
+    assert [grade_to_prior(None, 0, g, priors=[]) for g in (1, 3, 5)] == [Decimal("-1.0"), Decimal("0.0"), Decimal("1.0")]

@@ -133,7 +133,8 @@ class Settings(BaseSettings):
     recap_year: int = 2026
     # 팀원에게 열리는 시각. 그 전에는 매니저만 미리 본다. 환경 변수로 줄 때는 시간대를 붙인 ISO 형식으로
     # (RECAP_OPEN_AT=2026-12-27T00:00:00+09:00). 시간대 없이 적으면 위 `timezone`(Asia/Seoul)의 벽시계로 읽는다 (_recap_open_at_aware).
-    # 홈 띠는 열린 뒤 이듬해(recap_year + 1) 1월 3일 23:59:59 까지 보인다 (팀 화면 기록 탭의 "다시 보기" 줄은 그 뒤에도 남는다) — 따로 설정하지 않고 계산한다 (recap_service.banner_end)
+    # 리캡(홈 띠 · 팀 화면 기록 탭의 "다시 보기" 줄 · 리캡 화면)은 이듬해(recap_year + 1) 1월 3일 23:59:59 에 닫는다 — 따로 설정하지 않고
+    # 계산한다 (recap_service.banner_end). 닫아도 코드는 그대로다: 이듬해에 RECAP_YEAR · RECAP_OPEN_AT 만 바꾸면 다시 열린다
     recap_open_at: datetime = DEFAULT_RECAP_OPEN_AT
 
     @property

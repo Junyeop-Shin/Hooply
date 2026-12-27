@@ -6,8 +6,8 @@
  * 열렸는지는 서버가 정한다(is_open · show_banner) — 기기의 시계와 견주지 않는다.
  * 리캡 화면(pages/recap)과 같은 캐시를 써서, 배너를 누르면 다시 받지 않고 바로 열린다.
  *
- * RecapAgainLink — 팀 화면 기록 탭 맨 위의 한 줄. 홈 띠는 정해진 날(이듬해 1월 3일)에 내려가지만,
- * 이 줄은 리캡이 열려 있고 기록한 쿼터가 있으면 늘 보여서 언제든 다시 볼 수 있다.
+ * RecapAgainLink — 팀 화면 기록 탭 맨 위의 한 줄. 리캡이 열려 있고 기록한 쿼터가 있는 동안 보인다.
+ * 서버가 닫으면(이듬해 1월 3일이 지나면 team 이 null) 홈 띠와 함께 사라진다 — 코드는 이듬해에 다시 쓰려고 남겨 둔다.
  */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'

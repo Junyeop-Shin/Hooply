@@ -53,10 +53,10 @@ def effective_skill(player: Player) -> Decimal | None:
 
 
 def absolute_grade(skill: Decimal | float) -> SkillGrade:
-    """절대 구간 (쿼터당 득실 기여, 점): A ≥ +2 · B ≥ +1 · C ≥ −1 · D ≥ −2 · E. 개인 실력 SD 약 2점 가정(9.2절).
+    """절대 구간 (쿼터당 득실 기여, 점): A ≥ +1 · B ≥ +0.5 · C ≥ −0.5 · D ≥ −1 · E. 개인 실력 SD 약 1점(survey_service.PRIOR_SCALE).
     팀 회원이 `GRADE_MIN_POOL` 보다 적을 때만 쓴다."""
     v = float(skill)
-    return SkillGrade.A if v >= 2 else SkillGrade.B if v >= 1 else SkillGrade.C if v >= -1 else SkillGrade.D if v >= -2 else SkillGrade.E
+    return SkillGrade.A if v >= 1 else SkillGrade.B if v >= 0.5 else SkillGrade.C if v >= -0.5 else SkillGrade.D if v >= -1 else SkillGrade.E
 
 
 def _team_pool(db: Session, team_id: int) -> list[float]:

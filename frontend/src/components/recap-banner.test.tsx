@@ -14,7 +14,7 @@ import { recapApi, recapKey } from '../api/recap'
 import { RecapBanner, RecapAgainLink } from './recap-banner'
 
 const team = { team_name: '한강 농구회', events_total: 12, recorded_days: 9, quarters_total: 78, squads: [] } as unknown as RecapTeam
-const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, show_banner: true, team, me: null, ...over })
+const view = (over: Partial<RecapView> = {}): RecapView => ({ year: 2026, opens_at: '2026-12-27T19:00:00', is_open: true, closes_at: '2027-01-03T23:59:59', is_closed: false, show_banner: true, team, me: null, ...over })
 
 function renderBanner() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })

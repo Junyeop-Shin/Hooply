@@ -178,6 +178,11 @@ export const recapText = {
     body: (opensAt: string) => L(`${when(opensAt)}에 열려요. 그때 다시 와 주세요.`, `It opens on ${when(opensAt)}. Come back then.`),
     back: L('팀 화면으로', 'Go to team'),
   },
+  /** 닫은 뒤(이듬해 1월 3일이 지나면) 주소로 들어왔을 때 */
+  closed: {
+    title: (year: number) => L(`${year} 리캡은 끝났어요`, `The ${year} Recap has ended`),
+    body: L('1월 3일까지 볼 수 있었어요. 올해 연말에 다시 만나요.', 'It was open until January 3. See you again at the end of this year.'),
+  },
   empty: {
     title: L('아직 보여 줄 기록이 없어요', 'No records to show yet'),
     body: L('경기 기록이 쌓이면 리캡이 만들어져요.', 'The recap is made once game records build up.'),
@@ -340,7 +345,7 @@ export const recapText = {
     subNoTeam: L('우리 팀의 한 해와 내 기록', "Your team's year and your own"),
     go: L('리캡 열기', 'Open recap'),
     preview: (opensAt: string) => L(`리캡 미리 보기 (${when(opensAt)}에 팀원에게 열려요)`, `Preview recap (opens to members on ${when(opensAt)})`),
-    // 팀 화면 기록 탭의 한 줄 — 홈 띠가 내려간 뒤에도 다시 열 수 있게
+    // 팀 화면 기록 탭의 한 줄 — 리캡을 닫을 때(이듬해 1월 3일)까지 다시 열 수 있게
     again: (year: number) => L(`${year} 리캡 다시 보기`, `See the ${year} Recap again`),
   },
 }
