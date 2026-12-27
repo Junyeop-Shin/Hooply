@@ -177,6 +177,31 @@ def test_dropped_from_ranking_returns_to_grade(client, club):
     assert prior(gid) != ranked and prior(gid) > graded
 
 
+# 검증: 정렬에 없는 게스트의 등급 사전값은 이번 저장으로 바뀐 회원 분포를 따른다 — 예전에는 바뀌기 전 분포를 읽어
+# 한 박자 늦었다(세션이 autoflush=False 라 아직 DB 에 안 쓴 회원 값을 못 봤다). 2026-12 사전값 폭을 절반으로 줄였을 때
+# 정렬을 다시 저장해도 등급만 있는 게스트 9명이 예전 폭에 남아서 드러났다
+def test_unranked_guest_grade_follows_new_member_priors(client, club):
+    from app.services.guest_service import grade_to_prior
+
+    m, tid, pid = club["manager"], club["team_id"], club["pid"]
+    names = [n for n, *_ in ROSTER]
+    ev = client.post(f"{API}/teams/{tid}/events", json={"event_date": "2026-09-06"}, headers=m).json()["id"]
+    gid = client.post(f"{API}/events/{ev}/guests", json={"display_name": "등급게스트", "skill_grade": 5}, headers=m).json()["player"]["id"]
+
+    def prior(p):
+        return float(client.get(f"{API}/players/{p}/stats", headers=m).json()["prior_overall"])
+
+    before = prior(gid)
+    # 설문과 거꾸로 나눈 칸 — 설문 z 와 반반 섞여 회원 분포가 좁아진다(게스트는 정렬에 넣지 않는다)
+    ids = [pid[n] for n in reversed(names)]
+    tiers = [1, 1, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5]
+    assert client.post(f"{API}/teams/{tid}/rankings", json={"player_ids": ids, "tiers": tiers}, headers=m).status_code == 201
+    members = sorted(prior(pid[n]) for n in names)
+    expected = float(grade_to_prior(None, tid, 5, priors=members))
+    assert expected != before  # 분포가 실제로 바뀐 경우여야 시험이 뜻이 있다
+    assert prior(gid) == expected
+
+
 # 검증: 단골 게스트(두 번 이상 온 사람)를 불러와 실력 정렬에 넣으면, 게스트도 정렬 순위가 사전값에 들어간다
 def test_regular_guests_join_ranking(client, club):
     m, tid, pid = club["manager"], club["team_id"], club["pid"]

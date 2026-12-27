@@ -602,6 +602,9 @@ def recompute_team_priors(db: Session, team_id: int) -> int:
                     ref_type="team_recompute", ref_id=team_id, reason=L(f"{reason} (응답자 {n}명)", f"{reason} ({n} respondent{'' if n == 1 else 's'})"),
                 )
             )
+    # 정렬에 없는 게스트의 등급 값은 회원 사전값 분포를 DB 에서 읽는다 — 세션이 autoflush=False 라 먼저 써 두지 않으면
+    # 바뀌기 전 분포로 계산했다(한 번 늦게 따라왔다)
+    db.flush()
     _reset_unranked(db, team_id, set(players))
     db.flush()
     # 사전값이 바뀌면 Elo 출발점이 바뀌므로 쿼터 기록을 다시 재생한다 (쿼터가 없으면 skill_overall = prior)
